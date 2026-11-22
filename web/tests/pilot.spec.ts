@@ -381,7 +381,9 @@ test("task wording separates device drafts, team sign-in and draft settings", as
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByText("TEAM WORKSPACE", { exact: true })).toBeVisible();
+  await expect(page.getByText("TEAM WORKSPACE", { exact: true })).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("heading", {
       name: "Team sign-in is not ready",
@@ -555,6 +557,9 @@ test("login-first landing keeps legacy browser tools separate and never asks nor
     page.getByRole("heading", { name: "Sign in to TeamStats", exact: true }),
   ).toBeVisible();
   await expect(
+    page.getByText("Plan the work. Record what happened. Review it together."),
+  ).toHaveCount(0);
+  await expect(
     page.getByRole("textbox", { name: "Project URL", exact: true }),
   ).toHaveCount(0);
   await expect(
@@ -596,6 +601,9 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
     );
   });
   await page.goto("http://teamstats-pilot.example/");
+  await expect(
+    page.getByRole("navigation", { name: "Workspace navigation", exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Sign in to TeamStats", exact: true }),
   ).toBeVisible();

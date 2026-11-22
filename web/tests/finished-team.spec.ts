@@ -243,6 +243,24 @@ for (const width of [390, 1024, 1440])
       ).toBe("none");
     }
     await screenshot(page, "season-results-" + width);
+    if (width === 390) {
+      await page
+        .getByRole("button", { name: "After-game stats", exact: true })
+        .click();
+      await page.locator(".shared-team button.session-row").first().click();
+      const gameTabs = page.getByRole("navigation", {
+        name: "Team game section",
+      });
+      await expect(
+        gameTabs.getByRole("button", { name: "Team results" }),
+      ).toBeVisible();
+      await expect(
+        gameTabs.getByRole("button", { name: "Review & history" }),
+      ).toBeVisible();
+      await expect(
+        gameTabs.getByRole("button", { name: "Enter stats" }),
+      ).toHaveCount(0);
+    }
   });
 
 test("actual local Edge relay supports browser preflight and verified PDF viewing", async ({

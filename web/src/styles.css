@@ -410,6 +410,9 @@ ul {
   margin: 0 auto;
   min-height: calc(100vh - 140px);
 }
+.workspace-team-only {
+  grid-template-columns: minmax(0, 1fr);
+}
 .sidebar {
   border-right: 1px solid var(--border);
   padding: 28px 16px;
@@ -1766,35 +1769,11 @@ button {
   flex-direction: column;
   justify-content: center;
 }
-.sign-in-wordmark {
-  font-size: 1.2rem;
-  font-weight: 850;
-  letter-spacing: -0.03em;
-}
-.sign-in-wordmark span {
-  color: #f0b8c8;
-}
 .sign-in-intro h2 {
   font-size: 2.8rem;
   line-height: 1.08;
-  margin: 40px 0 20px;
+  margin: 0;
   color: inherit;
-}
-.sign-in-intro p {
-  color: #f6dce4;
-  max-width: 28ch;
-  font-size: 1.1rem;
-}
-.sign-in-ledger {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  border-top: 1px solid #ba738b;
-  padding-top: 24px;
-  margin-top: 40px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
 }
 .sign-in-form {
   padding: 36px;
@@ -1818,9 +1797,6 @@ button {
 .sign-in-form .entry-fields {
   min-width: 0;
 }
-.workspace:has(.sign-in-page) .context-bar {
-  display: none;
-}
 @media (max-width: 900px) {
   .sign-in-page {
     grid-template-columns: 1fr;
@@ -1832,10 +1808,6 @@ button {
   }
   .sign-in-intro h2 {
     font-size: 2rem;
-    margin: 20px 0 12px;
-  }
-  .sign-in-ledger {
-    display: none;
   }
   .sign-in-form {
     padding: 24px;
@@ -1871,11 +1843,6 @@ button {
   .sign-in-intro h2 {
     font-size: 1.45rem;
     margin: 8px 0;
-  }
-  .sign-in-intro p {
-    font-size: 0.95rem;
-    margin: 0;
-    max-width: none;
   }
   .sign-in-form {
     padding: 20px 24px;

@@ -68,6 +68,8 @@ export function Connected({
 }: {
   navigationGuard: NavigationGuard;
 }) {
+  const emailEnabled = import.meta.env.VITE_EMAIL_SIGN_IN_ENABLED === "true";
+  const googleEnabled = import.meta.env.VITE_GOOGLE_SIGN_IN_ENABLED === "true";
   const [url, setUrl] = useState(""),
     [publicKey, setPublicKey] = useState(""),
     [client, setClient] = useState<SupabaseClient | null>(null),
@@ -397,20 +399,11 @@ export function Connected({
     return (
       <section className="sign-in-page" aria-label="TeamStats account access">
         <div className="sign-in-intro">
-          <div className="sign-in-wordmark">
-            TEAM<span>STATS</span>
-          </div>
           <h2>
             Practice plans.
             <br />
             Game stats.
           </h2>
-          <p>Plan the work. Record what happened. Review it together.</p>
-          <div className="sign-in-ledger" aria-hidden="true">
-            <span>PLAN</span>
-            <span>RECORD</span>
-            <span>REVIEW</span>
-          </div>
         </div>
         <div className="sign-in-form">
           <h1>
@@ -424,18 +417,16 @@ export function Connected({
                     ? "Sign in by email"
                     : "Sign in to TeamStats"}
           </h1>
-          <p>
-            {authMode === "signup"
-              ? "Verify your email, then request access from the team owner."
-              : "Use your team account. Your saved drafts stay separate."}
-          </p>
-          {!client ? (
+          {authMode === "signup" && (
+            <p>Verify your email, then request team access.</p>
+          )}
+          {!client || (!emailEnabled && !googleEnabled && !recovering) ? (
             <Empty title="Team sign-in is not ready">
               Ask the team owner to finish setting up team sign-in.
             </Empty>
           ) : (
             <>
-              {!recovering && (
+              {!recovering && emailEnabled && (
                 <Tabs
                   items={["Sign in", "Create account"]}
                   value={authMode === "signup" ? "Create account" : "Sign in"}
@@ -455,7 +446,7 @@ export function Connected({
                   {message}
                 </p>
               )}
-              {import.meta.env.VITE_EMAIL_SIGN_IN_ENABLED === "true" ? (
+              {emailEnabled || recovering ? (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -555,25 +546,25 @@ export function Connected({
                     </button>
                   </fieldset>
                 </form>
-              ) : (
-                <p>Email sign-in is not available yet.</p>
-              )}
+              ) : null}
               {!recovering && (
                 <div className="sign-in-options">
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => {
-                      setAuthMode(authMode === "reset" ? "signin" : "reset");
-                      setError("");
-                      setMessage("");
-                    }}
-                  >
-                    {authMode === "reset"
-                      ? "Back to sign in"
-                      : "Reset password"}
-                  </button>
-                  {import.meta.env.VITE_GOOGLE_SIGN_IN_ENABLED === "true" && (
+                  {emailEnabled && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => {
+                        setAuthMode(authMode === "reset" ? "signin" : "reset");
+                        setError("");
+                        setMessage("");
+                      }}
+                    >
+                      {authMode === "reset"
+                        ? "Back to sign in"
+                        : "Reset password"}
+                    </button>
+                  )}
+                  {googleEnabled && (
                     <button
                       type="button"
                       disabled={pending}
@@ -582,7 +573,7 @@ export function Connected({
                       Continue with Google
                     </button>
                   )}
-                  {import.meta.env.VITE_EMAIL_SIGN_IN_ENABLED === "true" && (
+                  {emailEnabled && (
                     <details>
                       <summary>Use an email link instead</summary>
                       <button
@@ -600,37 +591,30 @@ export function Connected({
                   )}
                 </div>
               )}
-              <p className="muted">
-                On a shared device, sign out when you finish. Signing in does
-                not grant team membership or staff access.
-              </p>
             </>
           )}
         </div>
       </section>
     );
+  const awaitingAccess = admission?.has_access === false;
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>{user ? "Team" : "Sign in to TeamStats"}</h1>
-          {!team && (
-            <p>
-              Sign in to work with your team. Drafts saved only in this browser
-              stay here.
-            </p>
+      {!team && !awaitingAccess && (
+        <div className="page-heading">
+          <div>
+            <h1>Team</h1>
+          </div>
+          {client && !team && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void verify(true)}
+            >
+              {pending ? "Checking…" : "Check sign-in"}
+            </button>
           )}
         </div>
-        {client && !team && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => void verify(true)}
-          >
-            {pending ? "Checking…" : "Check sign-in"}
-          </button>
-        )}
-      </div>
+      )}
       {error && (
         <Notice error>
           {error}
@@ -643,9 +627,9 @@ export function Connected({
           </button>
         </Notice>
       )}
-      <details className="account-details" open={!team}>
+      <details className="account-details" open={!team && !awaitingAccess}>
         <summary>Account and team{user ? " · verified" : ""}</summary>
-        {team && client && (
+        {(team || awaitingAccess) && client && (
           <button
             type="button"
             disabled={pending}
@@ -672,6 +656,9 @@ export function Connected({
                 Sign out of this browser
               </button>
             </div>
+            <p className="muted">
+              On a shared device, sign out when you finish.
+            </p>
             {teams.length > 0 && (
               <label className="field">
                 Team
@@ -1159,9 +1146,18 @@ function SharedTeam({
   return (
     <section className="shared-team">
       <div className="section-heading">
-        <h2>{team.name}</h2>
+        <h1>{team.name}</h1>
         <details className="team-authority">
           <summary>Team access</summary>
+          {access && (
+            <p className="muted">
+              {access.is_owner
+                ? "Team owner · access verified"
+                : access.can_propose_stats
+                  ? "Team member · can enter draft stats"
+                  : "Team member · access verified"}
+            </p>
+          )}
 
           <div className="actions">
             <button type="button" disabled={busy} onClick={() => void load()}>
@@ -1180,15 +1176,6 @@ function SharedTeam({
       </div>
       {error && <Notice error>{error}</Notice>}
       {busy && <p role="status">Loading your team…</p>}
-      {access && (
-        <p className="muted">
-          {access.is_owner
-            ? "Team owner · access verified"
-            : access.can_propose_stats
-              ? "Team member · can enter draft stats"
-              : "Team member · access verified"}{" "}
-        </p>
-      )}
       {manage && access && (
         <section className="create-form team-administration">
           <h3>Manage team</h3>
@@ -2136,7 +2123,13 @@ function SharedGame({
         </span>
       </div>
       <Tabs
-        items={["Accepted summary", "Draft entry", "Review & history"]}
+        items={[
+          "Accepted summary",
+          ...(access.can_propose_stats || view === "Draft entry"
+            ? ["Draft entry"]
+            : []),
+          "Review & history",
+        ]}
         value={view}
         onChange={setView}
         label="Team game section"
@@ -2452,14 +2445,16 @@ function SharedGame({
                     : "First submission"}
                 </p>
                 <div className="actions">
-                  {v.author_user_id === actor && v.status === "draft" && (
-                    <button
-                      type="button"
-                      onClick={() => void openWorking(v.dataset_type)}
-                    >
-                      Edit this draft
-                    </button>
-                  )}
+                  {access.can_propose_stats &&
+                    v.author_user_id === actor &&
+                    v.status === "draft" && (
+                      <button
+                        type="button"
+                        onClick={() => void openWorking(v.dataset_type)}
+                      >
+                        Edit this draft
+                      </button>
+                    )}
                   {v.author_user_id === actor && v.status === "completed" && (
                     <button
                       type="button"

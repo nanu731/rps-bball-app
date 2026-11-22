@@ -135,6 +135,9 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   await expect(
     page.getByRole("heading", { name: "Awaiting owner approval", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Check sign-in", exact: true }),
+  ).toBeHidden();
   const ownRequest = () =>
     page.evaluate(
       async ({ apiRoot, key }) => {

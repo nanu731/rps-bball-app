@@ -322,16 +322,17 @@ export default function App() {
           )}
         </div>
       </header>
-      <div className="workspace">
-        <aside className="sidebar">
-          <nav aria-label="Workspace navigation">
-            {[
-              ["Workspace", "calendar"],
-              ["Shared team", "user"],
-              ["Setup", "list"],
-            ]
-              .filter(([name]) => localTools || name === "Shared team")
-              .map(([name, icon]) => (
+      <div
+        className={localTools ? "workspace" : "workspace workspace-team-only"}
+      >
+        {localTools && (
+          <aside className="sidebar">
+            <nav aria-label="Workspace navigation">
+              {[
+                ["Workspace", "calendar"],
+                ["Shared team", "user"],
+                ["Setup", "list"],
+              ].map(([name, icon]) => (
                 <button
                   type="button"
                   key={name}
@@ -352,8 +353,7 @@ export default function App() {
                   {taskLabel(name)}
                 </button>
               ))}
-          </nav>
-          {localTools && (
+            </nav>
             <div className="sidebar-note">
               <strong>
                 {demo ? "Sample demo" : "My drafts · browser backups"}
@@ -382,25 +382,19 @@ export default function App() {
                 }}
               />
             </div>
-          )}
-        </aside>
+          </aside>
+        )}
         <main id="main">
-          <div className={`context-bar ${demo ? "demo" : ""}`}>
-            <span>
-              {demo
-                ? "SAMPLE DEMO · TEST ONLY"
-                : screen === "Shared team"
-                  ? "TEAM WORKSPACE"
-                  : "ONLY IN THIS BROWSER"}
-            </span>
-            <span>
-              {screen === "Shared team" && !demo
-                ? "Your team access applies here"
-                : dirty
-                  ? "Unsaved draft changes"
-                  : "Not sent to your team"}
-            </span>
-          </div>
+          {(demo || screen !== "Shared team") && (
+            <div className={`context-bar ${demo ? "demo" : ""}`}>
+              <span>
+                {demo ? "SAMPLE DEMO · TEST ONLY" : "ONLY IN THIS BROWSER"}
+              </span>
+              <span>
+                {dirty ? "Unsaved draft changes" : "Not sent to your team"}
+              </span>
+            </div>
+          )}
           {demo && (
             <p className="demo-note muted">
               TEST ONLY sample data. Demo entries stay separate from your drafts
