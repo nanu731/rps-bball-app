@@ -255,6 +255,17 @@ export function Results({
   } catch (e) {
     calculationError = entryError(e);
   }
+  const hasBoxScores = data?.versions.some(
+    (v) => v.dataset_type === "box_scores",
+  );
+  const hasPaintTouches = data?.versions.some(
+    (v) => v.dataset_type === "player_paint_touches",
+  );
+  const hasPossessions = data?.versions.some(
+    (v) =>
+      v.dataset_type === "our_possessions" ||
+      v.dataset_type === "opponent_possessions",
+  );
   const charts = data ? selectedCharts(data, choices) : null;
   const events =
     charts?.charts.flatMap((chart) =>
@@ -380,260 +391,326 @@ export function Results({
       )}
       {busy && <p role="status">Loading published results…</p>}
       {calculationError && <Notice error>{calculationError}</Notice>}
+      {!busy && !error && !data && !(scope === "Game" ? gameID : seasonID) && (
+        <Empty title={scope === "Game" ? "Choose a game" : "Choose a season"}>
+          {scope === "Game" && !games.length
+            ? "There are no team games yet."
+            : scope === "Season" && !seasons.length
+              ? "There are no team seasons yet."
+              : "Select one above to see its published results."}
+        </Empty>
+      )}
       {data && !data.games.length ? (
-        <Empty title="No games assigned to this season">
-          The owner can assign games in Season setup. No dates or games are
-          included automatically.
+        scope === "Season" ? (
+          <Empty title="No games in this season yet">
+            Games will appear here when the team owner adds them to the season.
+          </Empty>
+        ) : (
+          <Empty title="No results for this game">
+            Choose another game above.
+          </Empty>
+        )
+      ) : data && !data.versions.length && !data.charts.length ? (
+        <Empty title="No results published yet">
+          Stat sheets and shot charts will appear here once shared with the
+          team.
         </Empty>
       ) : (
         totals &&
         data && (
           <>
             <p>
-              {data.games.length} games included. Blank values are not treated
-              as zero. Rebounds require both offensive and defensive counts in
-              each contributing player record.
+              {data.games.length} {data.games.length === 1 ? "game" : "games"}{" "}
+              included.
             </p>
-            {!data.versions.length && (
-              <Notice>
-                No published after-game stat sheets yet. Saved drafts and
-                entries waiting for verification are not totals.
-              </Notice>
-            )}
-            <Scroller label="Published game and season totals">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Statistic</th>
-                    <th>Entered total</th>
-                    <th>Coverage</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {BOX_FIELDS.map(([key, , label]) => row(key, label))}
-                  {row("rebounds", "Total rebounds")}
-                  {row("paintTouches", "Player paint touches")}
-                </tbody>
-              </table>
-            </Scroller>
-            <h3>Shooting from box scores</h3>
-            <p>
-              Each percentage uses only records with both makes and misses
-              entered. It is not an average of player or game percentages.
-            </p>
-            <Scroller label="Published shooting percentages">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Shot</th>
-                    <th>Makes / attempts</th>
-                    <th>Percentage</th>
-                    <th>Coverage</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(totals.shooting).map(([type, s]) => (
-                    <tr key={type}>
-                      <th>
-                        {type === "twos"
-                          ? "Twos"
-                          : type === "threes"
-                            ? "Threes"
-                            : "Free throws"}
-                      </th>
-                      <td>
-                        {s.makes} / {s.attempts}
-                      </td>
-                      <td>
-                        {s.percentage === null
-                          ? "Unavailable"
-                          : s.percentage.toFixed(1) + "%"}
-                      </td>
-                      <td>
-                        {s.missing
-                          ? `Entered-data percentage · ${s.missing} incomplete or missing records`
-                          : "Published records"}
-                      </td>
+            {hasBoxScores || hasPaintTouches ? (
+              <Scroller label="Published game and season totals">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Statistic</th>
+                      <th>Entered total</th>
+                      <th>Coverage</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Scroller>
-            <h3>Possession sheets</h3>
-            <p>
-              Each team’s entered records are independent. These counts do not
-              establish complete game coverage or chronological alignment
-              between teams.
-            </p>
-            {(["ours", "opponent"] as const).map((team) => {
-              const p = totals.possessions[team];
-              return (
-                <section key={team}>
-                  <h4>
-                    {team === "ours" ? "Our team" : "Opponent"} · {p.records}{" "}
-                    published possession records
-                  </h4>
-                  <p>
-                    {p.missingGames} games have no published sheet. Turnovers:{" "}
-                    {p.turnovers.yes} Yes · {p.turnovers.no} No ·{" "}
-                    {p.turnovers.unanswered} Not answered.
-                  </p>
-                  <p>
-                    Real Possessions:{" "}
-                    <strong>{display(p.realPossessions)}</strong> ·{" "}
-                    {p.realPossessions.missing
-                      ? "Entered-data subtotal"
-                      : "Published entered-data calculation"}
-                    . {missing(p.realPossessions)}. Formula: possession records
-                    − Yes turnovers + offensive rebounds; only games with all
-                    required inputs contribute.
-                  </p>
-                  <Scroller
-                    label={`${team === "ours" ? "Our team" : "Opponent"} possession totals`}
-                  >
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Statistic</th>
-                          <th>Entered-data subtotal</th>
-                          <th>Missing inputs</th>
+                  </thead>
+                  <tbody>
+                    {hasBoxScores &&
+                      BOX_FIELDS.map(([key, , label]) => row(key, label))}
+                    {hasBoxScores && row("rebounds", "Total rebounds")}
+                    {hasPaintTouches &&
+                      row("paintTouches", "Player paint touches")}
+                  </tbody>
+                </table>
+              </Scroller>
+            ) : null}
+            <h3>Shooting from box scores</h3>
+            {hasBoxScores ? (
+              <>
+                <p>
+                  Each percentage uses only records with both makes and misses
+                  entered. It is not an average of player or game percentages.
+                </p>
+                <Scroller label="Published shooting percentages">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Shot</th>
+                        <th>Makes / attempts</th>
+                        <th>Percentage</th>
+                        <th>Coverage</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(totals.shooting).map(([type, s]) => (
+                        <tr key={type}>
+                          <th>
+                            {type === "twos"
+                              ? "Twos"
+                              : type === "threes"
+                                ? "Threes"
+                                : "Free throws"}
+                          </th>
+                          <td>
+                            {!s.hasEntries
+                              ? "Not entered"
+                              : `${s.makes} / ${s.attempts}`}
+                          </td>
+                          <td>
+                            {s.percentage === null
+                              ? "Unavailable"
+                              : s.percentage.toFixed(1) + "%"}
+                          </td>
+                          <td>
+                            {s.missing
+                              ? `Entered-data percentage · ${s.missing} incomplete or missing records`
+                              : "Published records"}
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {Object.entries(p.fields).map(([key, s]) => (
-                          <tr key={key}>
-                            <th>
-                              {POS_FIELDS.find(
-                                ([field]) => field === key,
-                              )?.[2] ?? "Statistic"}
-                            </th>
-                            <td>{display(s)}</td>
-                            <td>{missing(s)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </Scroller>
-                </section>
-              );
-            })}
-            <h3>Shot charts</h3>
-            <p>
-              Recorded attempts only. Chart points are separate from box-score
-              points and are never added together.
-            </p>
-            {charts &&
-              (charts.missing.length > 0 || charts.ambiguous.length > 0) && (
-                <Notice>
-                  {charts.missing.length} games have no included published
-                  chart. {charts.ambiguous.length} games need an explicit chart
-                  choice and are excluded until selected.
-                </Notice>
-              )}
-            {data.games
-              .filter(
-                (g) => data.charts.filter((c) => c.game_id === g.id).length > 1,
-              )
-              .map((g) => (
-                <label className="field" key={g.id}>
-                  Shot chart for {g.opponent}
-                  <select
-                    value={choices[g.id] ?? ""}
-                    onChange={(e) =>
-                      setChoices({ ...choices, [g.id]: e.target.value })
-                    }
-                  >
-                    <option value="">Choose one published chart</option>
-                    {data.charts
-                      .filter((c) => c.game_id === g.id)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.title}
-                        </option>
                       ))}
-                  </select>
-                </label>
-              ))}
-            <div className="segmented">
-              <button
-                type="button"
-                aria-pressed={side === "ours"}
-                onClick={() => setSide("ours")}
-              >
-                Our team
-              </button>
-              <button
-                type="button"
-                aria-pressed={side === "opponent"}
-                onClick={() => setSide("opponent")}
-              >
-                Opponent
-              </button>
-            </div>
-            <CourtDiagram events={events as Capture[]} team={side} />
-            <h4>Other recorded game stats</h4>
-            <p>
-              Only selected published charts are included. Rules and versions
-              stay separate; event times and game-clock readings are not summed.
-            </p>
-            {!eventGroups.length && (
-              <p>No other events recorded in these selected charts.</p>
+                    </tbody>
+                  </table>
+                </Scroller>
+              </>
+            ) : (
+              <p>No box scores published yet.</p>
             )}
-            {eventGroups.map((group) => (
-              <details key={group.template.id + ":" + group.template.version}>
-                <summary>
-                  {group.template.name} · rule {group.template.version} ·{" "}
-                  {group.events.length} observations
-                </summary>
-                <p>{group.template.definition}</p>
-                {group.total && (
-                  <p>
-                    {group.template.kind === "count"
-                      ? `${group.total.made} entered count`
-                      : `${group.total.made} makes / ${group.total.attempts} paired attempts${group.total.attempts ? ` · ${((100 * group.total.made) / group.total.attempts).toFixed(1)}%` : " · Percentage unavailable"}`}{" "}
-                    · {group.total.missing} incomplete observations.
-                    Entered-data subtotal; coverage may be incomplete.
-                  </p>
-                )}
-                <ol>
-                  {group.events.map((event) => (
-                    <li key={event.id}>
-                      {event.playerID
-                        ? (roster.find((p) => p.id === event.playerID)?.name ??
-                          "Player not in current roster")
-                        : "Team"}{" "}
-                      · {event.period}, clock {event.clock} seconds.
-                      {Object.entries(event.values ?? {}).map(
-                        ([key, value]) => (
-                          <span key={key}>
-                            {" "}
-                            {key === "count" && group.template.kind === "timed"
-                              ? "Event time (seconds)"
-                              : key === "made"
-                                ? "Makes"
-                                : key === "attempts"
-                                  ? "Attempts"
-                                  : "Count"}
-                            : {value === "" ? "Not entered" : value}.
-                          </span>
-                        ),
-                      )}
-                      {event.note && <p>{event.note}</p>}
-                    </li>
+            <h3>Possession sheets</h3>
+            {hasPossessions ? (
+              <>
+                <p>
+                  Each team’s entered records are independent. These counts do
+                  not establish complete game coverage or chronological
+                  alignment between teams.
+                </p>
+                {(["ours", "opponent"] as const).map((team) => {
+                  const p = totals.possessions[team];
+                  if (p.missingGames === data.games.length)
+                    return (
+                      <p key={team}>
+                        No {team === "ours" ? "team" : "opponent"} possession
+                        sheets published yet.
+                      </p>
+                    );
+                  return (
+                    <section key={team}>
+                      <h4>
+                        {team === "ours" ? "Our team" : "Opponent"} ·{" "}
+                        {p.records} published possession records
+                      </h4>
+                      <p>
+                        {p.missingGames} games have no published sheet.
+                        Turnovers: {p.turnovers.yes} Yes · {p.turnovers.no} No ·{" "}
+                        {p.turnovers.unanswered} Not answered.
+                      </p>
+                      <p>
+                        Real Possessions:{" "}
+                        <strong>{display(p.realPossessions)}</strong> ·{" "}
+                        {p.realPossessions.missing
+                          ? "Entered-data subtotal"
+                          : "Published entered-data calculation"}
+                        . {missing(p.realPossessions)}. Formula: possession
+                        records − Yes turnovers + offensive rebounds; only games
+                        with all required inputs contribute.
+                      </p>
+                      <Scroller
+                        label={`${team === "ours" ? "Our team" : "Opponent"} possession totals`}
+                      >
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Statistic</th>
+                              <th>Entered-data subtotal</th>
+                              <th>Missing inputs</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {Object.entries(p.fields).map(([key, s]) => (
+                              <tr key={key}>
+                                <th>
+                                  {POS_FIELDS.find(
+                                    ([field]) => field === key,
+                                  )?.[2] ?? "Statistic"}
+                                </th>
+                                <td>{display(s)}</td>
+                                <td>{missing(s)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </Scroller>
+                    </section>
+                  );
+                })}
+              </>
+            ) : (
+              <p>No possession sheets published yet.</p>
+            )}
+            <h3>Shot charts</h3>
+            {data.charts.length ? (
+              <>
+                <p>
+                  Recorded attempts only. Chart points are separate from
+                  box-score points and are never added together.
+                </p>
+                {charts &&
+                  (charts.missing.length > 0 ||
+                    charts.ambiguous.length > 0) && (
+                    <Notice>
+                      {charts.missing.length} games have no included published
+                      chart. {charts.ambiguous.length} games need an explicit
+                      chart choice and are excluded until selected.
+                    </Notice>
+                  )}
+                {data.games
+                  .filter(
+                    (g) =>
+                      data.charts.filter((c) => c.game_id === g.id).length > 1,
+                  )
+                  .map((g) => (
+                    <label className="field" key={g.id}>
+                      Shot chart for {g.opponent}
+                      <select
+                        value={choices[g.id] ?? ""}
+                        onChange={(e) =>
+                          setChoices({ ...choices, [g.id]: e.target.value })
+                        }
+                      >
+                        <option value="">Choose one published chart</option>
+                        {data.charts
+                          .filter((c) => c.game_id === g.id)
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.title}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
                   ))}
-                </ol>
-              </details>
-            ))}
-            <p>
-              Court:{" "}
-              {attempts.filter((e) => e.kind === "shot" && e.made).length} makes
-              / {attempts.filter((e) => e.kind === "shot").length} recorded
-              field goals. Free throws:{" "}
-              {attempts.filter((e) => e.kind === "freeThrow" && e.made).length}{" "}
-              makes / {attempts.filter((e) => e.kind === "freeThrow").length}{" "}
-              recorded attempts. {charts?.charts.length} selected game charts.
-              Coverage may be incomplete.
-            </p>
+                {charts?.charts.length ? (
+                  <>
+                    <div className="segmented">
+                      <button
+                        type="button"
+                        aria-pressed={side === "ours"}
+                        onClick={() => setSide("ours")}
+                      >
+                        Our team
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={side === "opponent"}
+                        onClick={() => setSide("opponent")}
+                      >
+                        Opponent
+                      </button>
+                    </div>
+                    {attempts.some((event) => event.kind === "shot") ? (
+                      <CourtDiagram events={events as Capture[]} team={side} />
+                    ) : (
+                      <p>No court shots recorded for this selection.</p>
+                    )}
+                    <h4>Other recorded game stats</h4>
+                    <p>
+                      Only selected published charts are included. Rules and
+                      versions stay separate; event times and game-clock
+                      readings are not summed.
+                    </p>
+                    {!eventGroups.length && (
+                      <p>No other events recorded in these selected charts.</p>
+                    )}
+                    {eventGroups.map((group) => (
+                      <details
+                        key={group.template.id + ":" + group.template.version}
+                      >
+                        <summary>
+                          {group.template.name} · rule {group.template.version}{" "}
+                          · {group.events.length} observations
+                        </summary>
+                        <p>{group.template.definition}</p>
+                        {group.total && (
+                          <p>
+                            {group.template.kind === "count"
+                              ? `${group.total.made} entered count`
+                              : `${group.total.made} makes / ${group.total.attempts} paired attempts${group.total.attempts ? ` · ${((100 * group.total.made) / group.total.attempts).toFixed(1)}%` : " · Percentage unavailable"}`}{" "}
+                            · {group.total.missing} incomplete observations.
+                            Entered-data subtotal; coverage may be incomplete.
+                          </p>
+                        )}
+                        <ol>
+                          {group.events.map((event) => (
+                            <li key={event.id}>
+                              {event.playerID
+                                ? (roster.find((p) => p.id === event.playerID)
+                                    ?.name ?? "Player not in current roster")
+                                : "Team"}{" "}
+                              · {event.period}, clock {event.clock} seconds.
+                              {Object.entries(event.values ?? {}).map(
+                                ([key, value]) => (
+                                  <span key={key}>
+                                    {" "}
+                                    {key === "count" &&
+                                    group.template.kind === "timed"
+                                      ? "Event time (seconds)"
+                                      : key === "made"
+                                        ? "Makes"
+                                        : key === "attempts"
+                                          ? "Attempts"
+                                          : "Count"}
+                                    : {value === "" ? "Not entered" : value}.
+                                  </span>
+                                ),
+                              )}
+                              {event.note && <p>{event.note}</p>}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    ))}
+                    {attempts.length > 0 && (
+                      <p>
+                        {(["shot", "freeThrow"] as const).map((kind) => {
+                          const recorded = attempts.filter(
+                            (event) => event.kind === kind,
+                          );
+                          return recorded.length > 0 ? (
+                            <span key={kind}>
+                              {kind === "shot" ? "Court" : "Free throws"}:{" "}
+                              {recorded.filter((event) => event.made).length} of{" "}
+                              {recorded.length} made.{" "}
+                            </span>
+                          ) : null;
+                        })}
+                        Coverage may be incomplete.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p>Choose a published chart above to see its results.</p>
+                )}
+              </>
+            ) : (
+              <p>No shot charts published yet.</p>
+            )}
           </>
         )
       )}

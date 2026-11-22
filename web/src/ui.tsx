@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { count, validCount } from "./domain.ts";
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
@@ -114,11 +114,13 @@ export function Tabs({
   value,
   onChange,
   label,
+  labels,
 }: {
   items: string[];
   value: string;
   onChange: (v: string) => void;
   label: string;
+  labels?: Record<string, string>;
 }) {
   return (
     <nav className="tabs" aria-label={label}>
@@ -129,7 +131,7 @@ export function Tabs({
           aria-current={value === v ? "page" : undefined}
           onClick={() => onChange(v)}
         >
-          {taskLabel(v)}
+          {labels?.[v] ?? taskLabel(v)}
         </button>
       ))}
     </nav>
@@ -178,31 +180,46 @@ export function Scroller({
   label: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const scroller = ref.current;
+    if (!scroller) return;
+    const measure = () =>
+      setOverflow(scroller.scrollWidth > scroller.clientWidth);
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    if (scroller.firstElementChild)
+      observer.observe(scroller.firstElementChild);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   return (
     <>
-      <div className="scroll-guidance">
-        <span>Swipe or use the arrows to see more stats.</span>
-        <span>
-          <button
-            type="button"
-            aria-label={`Scroll ${label} left`}
-            onClick={() =>
-              ref.current?.scrollBy({ left: -300, behavior: "instant" })
-            }
-          >
-            ← Previous
-          </button>
-          <button
-            type="button"
-            aria-label={`Scroll ${label} right`}
-            onClick={() =>
-              ref.current?.scrollBy({ left: 300, behavior: "instant" })
-            }
-          >
-            Next →
-          </button>
-        </span>
-      </div>
+      {overflow && (
+        <div className="scroll-guidance">
+          <span>Swipe or use the arrows to see more stats.</span>
+          <span>
+            <button
+              type="button"
+              aria-label={`Scroll ${label} left`}
+              onClick={() =>
+                ref.current?.scrollBy({ left: -300, behavior: "instant" })
+              }
+            >
+              ← Previous
+            </button>
+            <button
+              type="button"
+              aria-label={`Scroll ${label} right`}
+              onClick={() =>
+                ref.current?.scrollBy({ left: 300, behavior: "instant" })
+              }
+            >
+              Next →
+            </button>
+          </span>
+        </div>
+      )}
       <div
         ref={ref}
         className="table-scroll"

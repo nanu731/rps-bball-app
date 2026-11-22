@@ -44,6 +44,8 @@ export function PracticePlans({
   revision,
   editable,
   dirty,
+  sessionBlocked,
+  builderAvailable,
   onDenied,
 }: {
   server: CoreServer;
@@ -53,6 +55,8 @@ export function PracticePlans({
   revision: number;
   editable: boolean;
   dirty: boolean;
+  sessionBlocked: boolean;
+  builderAvailable?: boolean;
   onDenied: () => void;
 }) {
   const key = `teamstats-plan:${encodeURIComponent(server.namespace)}:${team}:${actor}:${practice}`;
@@ -487,17 +491,50 @@ export function PracticePlans({
     </section>
   );
   return (
-    <section className="shared-practice-plan">
+    <section
+      className="shared-practice-plan"
+      id="shared-practice-plan"
+      tabIndex={-1}
+    >
       <div className="section-heading">
         <h3>Shared practice plan</h3>
         <button type="button" disabled={busy} onClick={() => void load()}>
           Refresh shared plan
         </button>
       </div>
-      <p>
-        Plans can be shared before practice. Sharing a plan does not verify or
-        publish collected statistics.
-      </p>
+      {editable && (
+        <>
+          <button
+            type="button"
+            disabled={
+              !loaded ||
+              busy ||
+              dirty ||
+              sessionBlocked ||
+              !!share ||
+              !builderAvailable
+            }
+            onClick={() => void sharePlan(null)}
+          >
+            Share saved builder plan
+          </button>
+          {dirty ? (
+            <p>Save the team draft before sharing its plan.</p>
+          ) : sessionBlocked ? (
+            <p>
+              Wait for the current practice change to finish before sharing.
+            </p>
+          ) : builderAvailable === false ? (
+            <p>Add and save a drill before sharing the builder plan.</p>
+          ) : builderAvailable === undefined ? (
+            <p>Open the saved practice draft to share its builder plan.</p>
+          ) : (
+            <p>
+              Share the saved plan with the team. Practice stats stay separate.
+            </p>
+          )}
+        </>
+      )}
       {error && <Notice error>{error}</Notice>}
       {busy && <p role="status">Working with the practice plan…</p>}
       {loaded && !plans.length && (
@@ -528,21 +565,7 @@ export function PracticePlans({
         </>
       )}
       {editable && (
-        <details>
-          <summary>Share a plan or upload a PDF</summary>
-          <p>
-            Use Plan below to edit the builder. Save your team draft first, then
-            share its saved plan. PDF upload is separate from the builder and is
-            not converted into editable drills.
-          </p>
-          <button
-            type="button"
-            disabled={busy || dirty || !!share}
-            onClick={() => void sharePlan(null)}
-          >
-            Share saved builder plan
-          </button>
-          {dirty && <p>Save the team draft before sharing its plan.</p>}
+        <>
           {share && (
             <Notice>
               Plan sharing is unconfirmed. Check the shared plan before another
@@ -552,115 +575,118 @@ export function PracticePlans({
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || sessionBlocked}
                 onClick={() => void sharePlan(share.pdf, share)}
               >
                 Retry same plan share
               </button>
             </Notice>
           )}
-          <label className="field">
-            PDF plan title
-            <input
-              maxLength={120}
-              value={title}
-              disabled={busy || !!upload}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            Practice plan PDF · maximum 5 MB
-            <input
-              type="file"
-              accept="application/pdf,.pdf"
-              disabled={busy || !!upload}
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null);
-                setReady(null);
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            disabled={busy || !!upload || !file || !title.trim()}
-            onClick={startUpload}
-          >
-            Upload PDF draft
-          </button>
-          {upload && (
-            <Notice>
-              Upload outcome is not confirmed. Keep the original PDF; the
-              selected file itself is not backed up here.
-              {!upload.version && (
+          <details>
+            <summary>Upload a practice plan PDF</summary>
+            <label className="field">
+              PDF plan title
+              <input
+                maxLength={120}
+                value={title}
+                disabled={busy || !!upload}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              Practice plan PDF · maximum 5 MB
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                disabled={busy || !!upload}
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null);
+                  setReady(null);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={busy || !!upload || !file || !title.trim()}
+              onClick={startUpload}
+            >
+              Upload PDF draft
+            </button>
+            {upload && (
+              <Notice>
+                Upload outcome is not confirmed. Keep the original PDF; the
+                selected file itself is not backed up here.
+                {!upload.version && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        const version = await reserve(upload);
+                        remember("upload", { ...upload, version: version.id });
+                        await load();
+                      })
+                    }
+                  >
+                    Retry same upload reservation
+                  </button>
+                )}
+                <button type="button" disabled={busy} onClick={reconcile}>
+                  Check PDF upload status
+                </button>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() =>
                     void run(async () => {
-                      const version = await reserve(upload);
-                      remember("upload", { ...upload, version: version.id });
-                      await load();
+                      const versions = await server.rows<FileVersion>(
+                        "file_resource_versions",
+                        "id,revision,resource_id,status,sha256,byte_count",
+                        { team_id: team, operation_id: upload.operation },
+                      );
+                      if (
+                        versions.length !== 1 ||
+                        versions[0].status !== "failed"
+                      )
+                        throw Error(
+                          "The previous upload is not confirmed failed. Check its status first.",
+                        );
+                      remember("upload", null);
+                      setReady(null);
                     })
                   }
                 >
-                  Retry same upload reservation
+                  Start another upload after confirmed failure
                 </button>
-              )}
-              <button type="button" disabled={busy} onClick={reconcile}>
-                Check PDF upload status
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const versions = await server.rows<FileVersion>(
-                      "file_resource_versions",
-                      "id,revision,resource_id,status,sha256,byte_count",
-                      { team_id: team, operation_id: upload.operation },
-                    );
-                    if (
-                      versions.length !== 1 ||
-                      versions[0].status !== "failed"
-                    )
-                      throw Error(
-                        "The previous upload is not confirmed failed. Check its status first.",
-                      );
-                    remember("upload", null);
-                    setReady(null);
-                  })
-                }
-              >
-                Start another upload after confirmed failure
-              </button>
-            </Notice>
-          )}
-          {ready && fileDrafts.every((v) => v.id !== ready.id) && (
-            <Notice>
-              PDF uploaded and validated. It is not shared yet.
-              <button
-                type="button"
-                disabled={busy || !!share}
-                onClick={() => void sharePlan(ready.id)}
-              >
-                Share validated PDF
-              </button>
-            </Notice>
-          )}
-          {fileDrafts.map((v) => (
-            <section key={v.id} aria-label="Validated PDF draft">
-              <h4>{v.title || "Untitled PDF draft"}</h4>
-              <p>Validated PDF draft · not shared</p>
-              <button
-                type="button"
-                disabled={busy || !!share}
-                onClick={() => void sharePlan(v.id)}
-              >
-                Share validated PDF
-              </button>
-            </section>
-          ))}
-        </details>
+              </Notice>
+            )}
+            {ready && fileDrafts.every((v) => v.id !== ready.id) && (
+              <Notice>
+                PDF uploaded and validated. It is not shared yet.
+                <button
+                  type="button"
+                  disabled={busy || sessionBlocked || !!share}
+                  onClick={() => void sharePlan(ready.id)}
+                >
+                  Share validated PDF
+                </button>
+              </Notice>
+            )}
+            {fileDrafts.map((v) => (
+              <section key={v.id} aria-label="Validated PDF draft">
+                <h4>{v.title || "Untitled PDF draft"}</h4>
+                <p>Validated PDF draft · not shared</p>
+                <button
+                  type="button"
+                  disabled={busy || sessionBlocked || !!share}
+                  onClick={() => void sharePlan(v.id)}
+                >
+                  Share validated PDF
+                </button>
+              </section>
+            ))}
+          </details>
+        </>
       )}
       {plans.length > 1 && (
         <details>

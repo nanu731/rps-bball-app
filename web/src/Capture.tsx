@@ -433,6 +433,45 @@ export function CaptureEntry({
                 records one observed attempt.
               </p>
             </div>
+            <h3>Free throws</h3>
+            <div className="actions">
+              <button
+                type="button"
+                disabled={
+                  blocked ||
+                  (team === "ours" && !selected) ||
+                  (correctedKind !== undefined && correctedKind !== "freeThrow")
+                }
+                onClick={() => void push("freeThrow", true)}
+              >
+                Free throw made
+              </button>
+              <button
+                type="button"
+                disabled={
+                  blocked ||
+                  (team === "ours" && !selected) ||
+                  (correctedKind !== undefined && correctedKind !== "freeThrow")
+                }
+                onClick={() => void push("freeThrow", false)}
+              >
+                Free throw missed
+              </button>
+              <button
+                type="button"
+                disabled={blocked || !s.changes.length}
+                onClick={() => {
+                  try {
+                    void save({ ...s, changes: undoChange(s.changes) });
+                  } catch (e) {
+                    setIssue(entryError(e));
+                  }
+                }}
+              >
+                <Icon name="undo" />
+                Undo last change
+              </button>
+            </div>
             <div className="court-caption">
               <span>Schematic half court · on the line counts as 2 points</span>
               <span>{point ? "Location selected" : "Select a location"}</span>
@@ -472,34 +511,6 @@ export function CaptureEntry({
                 ? (selected?.name ?? "Choose a player")
                 : "Opponent"}
             </h3>
-            <h3>Free throws</h3>
-            <p className="muted">
-              Separate from court locations. Record one observed attempt.
-            </p>
-            <div className="actions">
-              <button
-                type="button"
-                disabled={
-                  blocked ||
-                  (team === "ours" && !selected) ||
-                  (correctedKind !== undefined && correctedKind !== "freeThrow")
-                }
-                onClick={() => void push("freeThrow", true)}
-              >
-                Free throw made
-              </button>
-              <button
-                type="button"
-                disabled={
-                  blocked ||
-                  (team === "ours" && !selected) ||
-                  (correctedKind !== undefined && correctedKind !== "freeThrow")
-                }
-                onClick={() => void push("freeThrow", false)}
-              >
-                Free throw missed
-              </button>
-            </div>
             <h3>Other game stats</h3>
             <label className="field">
               What to track
@@ -596,20 +607,6 @@ export function CaptureEntry({
       </fieldset>
       <div className="section-heading">
         <h2>Recorded shots & stats</h2>
-        <button
-          type="button"
-          disabled={blocked || !s.changes.length}
-          onClick={() => {
-            try {
-              void save({ ...s, changes: undoChange(s.changes) });
-            } catch (e) {
-              setIssue(entryError(e));
-            }
-          }}
-        >
-          <Icon name="undo" />
-          Undo last change
-        </button>
       </div>
       <p className="muted">
         {events.length} entries · {known} recorded points across both teams, not

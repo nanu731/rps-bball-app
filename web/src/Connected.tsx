@@ -796,6 +796,7 @@ function SharedTeam({
     [newID, setNewID] = useState(id),
     [uncertain, setUncertain] = useState(false),
     [section, setSection] = useState("Published results"),
+    [chartGame, setChartGame] = useState<Game | null>(null),
     [adminTarget, setAdminTarget] = useState(""),
     [adminCap, setAdminCap] = useState("sessions.record"),
     [adminRole, setAdminRole] = useState("player"),
@@ -812,6 +813,7 @@ function SharedTeam({
     setRoster([]);
     setRevisions([]);
     setGame(null);
+    setChartGame(null);
     setManage(false);
     setMembers([]);
     setIdentities([]);
@@ -1522,7 +1524,10 @@ function SharedTeam({
           items={["Published results", "After-game stats", "Practices & shots"]}
           value={section}
           onChange={(next) => {
-            if (navigationGuard.current()) setSection(next);
+            if (navigationGuard.current() && next !== section) {
+              setChartGame(null);
+              setSection(next);
+            }
           }}
           label="Team section"
         />
@@ -1548,6 +1553,12 @@ function SharedTeam({
           games={games}
           onDenied={conceal}
           navigationGuard={navigationGuard}
+          chartGame={chartGame}
+          onBackToGame={() => {
+            if (!navigationGuard.current()) return;
+            setChartGame(null);
+            setSection("After-game stats");
+          }}
         />
       ) : game && access ? (
         <>
@@ -1568,6 +1579,18 @@ function SharedTeam({
             access={access}
             roster={roster}
             rosterHistory={revisions}
+            onOpenCharts={
+              access.is_owner ||
+              access.capabilities.some((cap) =>
+                ["sessions.record", "sessions.manage"].includes(cap),
+              )
+                ? () => {
+                    if (!navigationGuard.current()) return;
+                    setChartGame(game);
+                    setSection("Practices & shots");
+                  }
+                : undefined
+            }
             onDenied={conceal}
             navigationGuard={navigationGuard}
           />
@@ -1674,6 +1697,7 @@ function SharedGame({
   access,
   roster,
   rosterHistory,
+  onOpenCharts,
   onDenied,
 }: {
   server: CoreServer;
@@ -1682,6 +1706,7 @@ function SharedGame({
   access: Access;
   roster: Player[];
   rosterHistory: Player[];
+  onOpenCharts?: () => void;
   onDenied: () => void;
   navigationGuard: NavigationGuard;
 }) {
@@ -2116,11 +2141,11 @@ function SharedGame({
             game
           </p>
         </div>
-        <span>
-          Separate stat sheets
-          <br />
-          Only published stats appear in team results
-        </span>
+        {onOpenCharts && (
+          <button type="button" onClick={onOpenCharts}>
+            Game shot recording
+          </button>
+        )}
       </div>
       <Tabs
         items={[
@@ -2189,8 +2214,8 @@ function SharedGame({
       {view === "Accepted summary" && loaded && (
         <>
           {accepted.length === 0 ? (
-            <Empty title="No published stats yet">
-              Drafts and stats waiting for review are not team results yet.
+            <Empty title="No stat sheets published for this game yet">
+              Open Published results to check for a shot chart.
             </Empty>
           ) : (
             <>

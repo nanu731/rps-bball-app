@@ -96,7 +96,7 @@ test("player opens independently shared PDF and retained history without editing
     section.getByText("Current shared plan", { exact: false }),
   ).toBeVisible();
   await expect(
-    section.getByText("Share a plan or upload a PDF", { exact: true }),
+    section.getByText("Upload a practice plan PDF", { exact: true }),
   ).toHaveCount(0);
   await section
     .getByRole("button", { name: "Open PDF version " + current, exact: true })
@@ -129,7 +129,7 @@ test("manager PDF upload lost reply reconciles after reload, shares once and pre
   let section = page.locator(".shared-practice-plan");
   await section
     .locator("summary")
-    .filter({ hasText: "Share a plan or upload a PDF" })
+    .filter({ hasText: "Upload a practice plan PDF" })
     .click();
   const uploadTitle = "TEST ONLY recovered PDF " + randomUUID().slice(0, 8);
   await section.getByLabel("PDF plan title", { exact: true }).fill(uploadTitle);
@@ -157,7 +157,7 @@ test("manager PDF upload lost reply reconciles after reload, shares once and pre
   section = page.locator(".shared-practice-plan");
   await section
     .locator("summary")
-    .filter({ hasText: "Share a plan or upload a PDF" })
+    .filter({ hasText: "Upload a practice plan PDF" })
     .click();
   await section
     .getByRole("button", { name: "Check PDF upload status", exact: true })
@@ -294,10 +294,6 @@ test("definite plan and upload refusals release pending controls without blind w
     .click();
   await page.getByRole("button").filter({ hasText: plan.title }).click();
   const section = page.locator(".shared-practice-plan");
-  await section
-    .locator("summary")
-    .filter({ hasText: "Share a plan or upload a PDF" })
-    .click();
   await page.route("**/rpc/web_plan_share", (r) =>
     r.fulfill({
       status: 409,
@@ -325,6 +321,7 @@ test("definite plan and upload refusals release pending controls without blind w
       body: JSON.stringify({ code: "PT409" }),
     }),
   );
+  await section.getByText("Upload a practice plan PDF", { exact: true }).click();
   await section
     .getByLabel("PDF plan title", { exact: true })
     .fill("TEST ONLY rejected reservation");
@@ -410,7 +407,7 @@ test("confirmed absent pre-storage upload releases controls and starts a fresh o
   const section = page.locator(".shared-practice-plan");
   await section
     .locator("summary")
-    .filter({ hasText: "Share a plan or upload a PDF" })
+    .filter({ hasText: "Upload a practice plan PDF" })
     .click();
   await section
     .getByLabel("PDF plan title", { exact: true })

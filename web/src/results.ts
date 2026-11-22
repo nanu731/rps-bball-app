@@ -51,18 +51,21 @@ export function summarizeResults(results: Results, playerID?: string) {
       makes: 0,
       attempts: 0,
       percentage: null as number | null,
+      hasEntries: false,
       missing: 0,
     },
     threes: {
       makes: 0,
       attempts: 0,
       percentage: null as number | null,
+      hasEntries: false,
       missing: 0,
     },
     freeThrows: {
       makes: 0,
       attempts: 0,
       percentage: null as number | null,
+      hasEntries: false,
       missing: 0,
     },
   };
@@ -135,6 +138,7 @@ export function summarizeResults(results: Results, playerID?: string) {
           misses = numeric(row.values?.[prefix + "Missed"]);
         if (makes === null || misses === null) total.missing++;
         else {
+          total.hasEntries = true;
           total.makes = add(total.makes, makes);
           total.attempts = add(total.attempts, add(makes, misses));
         }

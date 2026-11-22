@@ -92,6 +92,21 @@ test("unpublished games and absent players remain missing, duplicate datasets an
   big.versions[0].records[0].values!.points = Number.MAX_SAFE_INTEGER;
   assert.throws(() => summarizeResults(big), /large/i);
 });
+test("a paired zero remains entered even if another game has no box score", () => {
+  const f = fixture();
+  f.versions = [
+    {
+      ...f.versions[0],
+      records: [{ playerID: "zero", values: { twosMade: 0, twosMissed: 0 } }],
+    },
+  ];
+  const shooting = summarizeResults(f, "zero").shooting;
+  assert.equal(shooting.twos.hasEntries, true);
+  assert.equal(shooting.twos.attempts, 0);
+  assert.equal(shooting.twos.percentage, null);
+  assert.ok(shooting.twos.missing > 0);
+  assert.equal(shooting.threes.hasEntries, false);
+});
 test("multiple accepted charts for a game require an explicit choice; they are never summed or silently picked", () => {
   const f = fixture();
   f.charts = [

@@ -630,3 +630,313 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
     page.getByText(/previous draft|Your saved drafts could not be opened/),
   ).toHaveCount(0);
 });
+
+test("published results, recording shortcuts and saved plan sharing", async ({
+  page,
+}) => {
+  page.setDefaultTimeout(7000);
+  const team = "test-team";
+  const actor = "test-manager";
+  const api = "http://127.0.0.1:59999";
+  const game = {
+    id: "test-game",
+    team_id: team,
+    date: "2037-01-03",
+    opponent: "TEST ONLY A",
+    home_away: "home",
+    game_type: "regularSeason",
+    publication_generation: 0,
+  };
+  const otherGame = { ...game, id: "other-game", opponent: "TEST ONLY B" };
+  const practice = {
+    id: "test-practice",
+    team_id: team,
+    kind: "practice",
+    title: "TEST ONLY plan",
+    session_date: game.date,
+    revision: 1,
+    status: "draft",
+    recorder_user_id: actor,
+    clock_user_id: actor,
+    assignment_revision: 1,
+    clock_revision: 0,
+    clock_seconds: 0,
+    clock_period: "Quarter 1",
+  };
+  const chart = {
+    ...practice,
+    id: "test-chart",
+    kind: "game",
+    game_id: game.id,
+    title: "TEST ONLY A chart",
+  };
+  const user = {
+    id: actor,
+    email: "test@example.invalid",
+    email_confirmed_at: "2037-01-01",
+    aud: "authenticated",
+    role: "authenticated",
+  };
+  const capabilities = ["sessions.record", "sessions.manage", "plans.manage"];
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.addInitScript(
+    ({ api, user }) => {
+      localStorage.setItem(
+        "teamstats-web-public-config",
+        JSON.stringify({
+          url: api,
+          key: "sb_publishable_test_only_browser_fixture",
+        }),
+      );
+      localStorage.setItem(
+        "teamstats-web-auth:" + api,
+        JSON.stringify({
+          access_token: "TEST_ONLY",
+          refresh_token: "TEST_ONLY",
+          user,
+          expires_at: Date.now() / 1000 + 3600,
+        }),
+      );
+    },
+    { api, user },
+  );
+  let chartPublished = false;
+  let boxPublished = false;
+  let sharedPlan: object[] = [];
+  let resultFails = false;
+  let shareRequests = 0;
+  const entry = {
+    id: practice.id,
+    kind: "practice",
+    title: practice.title,
+    date: game.date,
+    venue: "home",
+    season: "regularSeason",
+    protocol: "",
+    players: [],
+    spots: Array.from({ length: 9 }, (_, index) => "Spot " + (index + 1)),
+    plan: [
+      {
+        id: "test-drill",
+        name: "Test drill",
+        minutes: "5",
+        instructions: "Test only",
+      },
+    ],
+    shooting: {},
+    ft: {},
+    observations: [],
+    changes: [],
+    savedAt: "2037-01-03T00:00:00Z",
+  };
+  await page.route(api + "/**", async (route) => {
+    const request = route.request();
+    const name = new URL(request.url()).pathname.split("/").at(-1)!;
+    const headers = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "*",
+    };
+    if (request.method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers });
+    if (name === "web_results" && resultFails)
+      return route.fulfill({ status: 500, json: { code: "500" }, headers });
+    const args = request.postDataJSON?.();
+    if (name === "web_plan_share") {
+      shareRequests++;
+      expect(args.p_expected_revision).toBe(1);
+      expect(args.p_pdf_version_id).toBeNull();
+      sharedPlan = [
+        {
+          id: "test-shared-plan",
+          kind: "builder",
+          revision: 1,
+          is_current: true,
+          operation_id: args.p_operation_id,
+          builder: entry,
+          shared_at: entry.savedAt,
+        },
+      ];
+    }
+    const replies: Record<string, unknown> = {
+      user,
+      web_signup_status: { has_access: true, configured: true, request: null },
+      team_access: {
+        team_id: team,
+        user_id: actor,
+        capabilities,
+        access_revision: 1,
+        is_owner: false,
+        can_propose_stats: true,
+      },
+      teams: [{ id: team, name: "TEST ONLY team" }],
+      games: [game, otherGame],
+      web_results: {
+        games: [args?.p_game_id === otherGame.id ? otherGame : game],
+        versions: boxPublished
+          ? [
+              {
+                id: "test-sheet",
+                game_id: game.id,
+                dataset_type: "box_scores",
+                records: [
+                  {
+                    playerID: "test-player",
+                    values: { points: 0, twosMade: 0, twosMissed: 0 },
+                  },
+                ],
+              },
+            ]
+          : [],
+        charts: chartPublished
+          ? [
+              {
+                id: chart.id,
+                game_id: game.id,
+                title: chart.title,
+                snapshot_id: "test-snapshot",
+                players: [],
+                events: [
+                  {
+                    id: "test-ft",
+                    kind: "freeThrow",
+                    team: "ours",
+                    made: true,
+                  },
+                ],
+              },
+            ]
+          : [],
+      },
+      web_sessions: [
+        practice,
+        chart,
+        {
+          ...chart,
+          id: "other-chart",
+          game_id: otherGame.id,
+          title: "TEST ONLY B chart",
+        },
+      ],
+      web_session_state: {
+        session: practice,
+        document: { schema: 1, session: entry },
+        document_scope: "working",
+        server_time: entry.savedAt,
+      },
+      web_plan_list: sharedPlan,
+      web_plan_share: { id: "test-shared-plan", revision: 1, kind: "builder" },
+    };
+    return route.fulfill({ json: replies[name] ?? [], headers });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Team", exact: true }).click();
+  const resultsGame = page.getByRole("combobox", {
+    name: "Results game",
+    exact: true,
+  });
+  await resultsGame.selectOption(game.id);
+  await expect(
+    page.getByText("No results published yet", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".published-results table")).toHaveCount(0);
+  chartPublished = true;
+  await page
+    .getByRole("button", { name: "Refresh results", exact: true })
+    .click();
+  await expect(
+    page.getByText("No box scores published yet.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Free throws: 1 of 1 made.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No court shots recorded for this selection.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  boxPublished = true;
+  await page
+    .getByRole("button", { name: "Refresh results", exact: true })
+    .click();
+  const totals = page.getByRole("region", {
+    name: "Published game and season totals",
+    exact: true,
+  });
+  const more = page.getByRole("button", {
+    name: "Scroll Published game and season totals right",
+    exact: true,
+  });
+  await expect(totals.getByRole("row", { name: /^Points 0 / })).toBeVisible();
+  await page.setViewportSize({ width: 1360, height: 1000 });
+  await expect(more).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(more).toBeVisible();
+  await more.click();
+  await expect
+    .poll(() => totals.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(0);
+  expect(
+    await totals.evaluate((el) => getComputedStyle(el).scrollbarWidth),
+  ).toBe("none");
+  await page.setViewportSize({ width: 820, height: 1180 });
+  resultFails = true;
+  await page
+    .getByRole("button", { name: "Refresh results", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Retry results", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No results published yet", { exact: true }),
+  ).toHaveCount(0);
+
+  await page
+    .getByRole("button", { name: "After-game stats", exact: true })
+    .click();
+  await page.getByRole("button", { name: /^TEST ONLY A / }).click();
+  await page
+    .getByRole("button", { name: "Game shot recording", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: /TEST ONLY A chart.*Record shots/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("TEST ONLY B chart", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Create team shot chart", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to game", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Practices & shots", exact: true })
+    .click();
+  await page.getByRole("button", { name: /^TEST ONLY plan / }).click();
+  const share = page.getByRole("button", {
+    name: "Share saved builder plan",
+    exact: true,
+  });
+  await expect(share).toBeEnabled();
+  await page
+    .getByRole("button", { name: "Log practice stats", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Shooting", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await share.click();
+  await expect(
+    page.getByText("Current shared plan", { exact: false }),
+  ).toBeVisible();
+  expect(shareRequests).toBe(1);
+  await page
+    .getByRole("textbox", { name: "Drill name", exact: true })
+    .fill("Unsaved test drill");
+  await expect(share).toBeDisabled();
+  await expect(
+    page.getByText("Save the team draft before sharing its plan.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+});

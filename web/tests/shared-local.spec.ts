@@ -563,12 +563,14 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   expect(
     await viewer.evaluate(() => document.documentElement.scrollWidth),
   ).toBe(1024);
-  await viewer
-    .getByRole("button", {
-      name: "Scroll Recorded-shot totals right",
-      exact: true,
-    })
-    .click();
+  const ledger = viewer.getByRole("region", { name: "Recorded-shot totals" });
+  const scrollRight = viewer.getByRole("button", {
+    name: "Scroll Recorded-shot totals right",
+    exact: true,
+  });
+  if (await ledger.evaluate((el) => el.scrollWidth > el.clientWidth))
+    await scrollRight.click();
+  else await expect(scrollRight).toHaveCount(0);
   await expect(
     viewer.getByRole("columnheader", { name: "Observed %", exact: true }),
   ).toBeInViewport();
