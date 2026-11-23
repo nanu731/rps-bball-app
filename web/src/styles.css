@@ -95,7 +95,9 @@ button:hover:not(:disabled) {
   background: var(--soft);
 }
 button:active:not(:disabled) {
+  border-color: var(--accent);
   background: var(--soft);
+  filter: brightness(0.9);
   transform: translateY(1px);
 }
 button:disabled {
@@ -109,6 +111,10 @@ button.primary {
 }
 button.primary:hover:not(:disabled) {
   filter: brightness(1.12);
+  background: var(--fill);
+}
+button.primary:active:not(:disabled) {
+  filter: brightness(0.88);
   background: var(--fill);
 }
 button.secondary {
@@ -1147,7 +1153,7 @@ pre {
   }
 }
 @media (max-width: 1100px) {
-  .workspace {
+  .workspace:not(.workspace-team-only) {
     grid-template-columns: 180px minmax(0, 1fr);
   }
   .workspace > main {
@@ -1796,6 +1802,13 @@ button {
 }
 .sign-in-form .entry-fields {
   min-width: 0;
+}
+.capture-feedback:empty,
+.sign-in-form [role="status"]:empty {
+  margin: 0;
+}
+.sign-in-form form > button {
+  margin-top: 8px;
 }
 @media (max-width: 900px) {
   .sign-in-page {

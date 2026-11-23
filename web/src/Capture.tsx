@@ -56,6 +56,7 @@ export function CaptureEntry({
     ),
     [remaining, setRemaining] = useState(""),
     [issue, setIssue] = useState(""),
+    [captureStatus, setCaptureStatus] = useState(""),
     [clockOpen, setClockOpen] = useState(false),
     [eventValues, setEventValues] = useState<Values>({});
   useEffect(() => {
@@ -73,7 +74,21 @@ export function CaptureEntry({
     setPoint(p);
     setValue(shotValueAt(p));
   };
+  const saveChange = async (
+    changes: Session["changes"],
+    confirmation: string,
+  ) => {
+    setCaptureStatus("Saving change…");
+    const saved = await save({ ...s, changes });
+    setCaptureStatus(
+      saved
+        ? confirmation
+        : "Save could not be confirmed. Check the save message.",
+    );
+    return saved;
+  };
   const push = async (kind: Capture["kind"], made: boolean | null) => {
+    setCaptureStatus("");
     try {
       if (team === "ours" && !selected)
         throw Error("Choose a player from this practice or game first.");
@@ -122,12 +137,28 @@ export function CaptureEntry({
         period: prior?.period ?? s.clock.period,
         clock: prior?.clock ?? Math.ceil(clockSeconds(s.clock)),
       };
-      if (await save({ ...s, changes: recordChange(s.changes, e) })) {
+      const confirmation = prior
+        ? "Correction saved."
+        : kind === "event"
+          ? "Event saved."
+          : `${kind === "freeThrow" ? "Free throw" : `${value}-point shot`} ${made ? "made" : "missed"} · saved.`;
+      if (await saveChange(recordChange(s.changes, e), confirmation)) {
         setPoint(null);
         setCorrect(null);
         setIssue("");
       }
     } catch (e) {
+      setCaptureStatus("");
+      setIssue(entryError(e));
+    }
+  };
+  const undoLast = async () => {
+    setIssue("");
+    setCaptureStatus("");
+    try {
+      await saveChange(undoChange(s.changes), "Last change undone.");
+    } catch (e) {
+      setCaptureStatus("");
       setIssue(entryError(e));
     }
   };
@@ -460,18 +491,15 @@ export function CaptureEntry({
               <button
                 type="button"
                 disabled={blocked || !s.changes.length}
-                onClick={() => {
-                  try {
-                    void save({ ...s, changes: undoChange(s.changes) });
-                  } catch (e) {
-                    setIssue(entryError(e));
-                  }
-                }}
+                onClick={() => void undoLast()}
               >
                 <Icon name="undo" />
                 Undo last change
               </button>
             </div>
+            <p role="status" className="capture-feedback">
+              {captureStatus}
+            </p>
             <div className="court-caption">
               <span>Schematic half court · on the line counts as 2 points</span>
               <span>{point ? "Location selected" : "Select a location"}</span>

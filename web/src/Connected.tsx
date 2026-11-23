@@ -63,6 +63,17 @@ const capabilityLabel = (cap: string) =>
     "sessions.publish": "Publish own session entries",
     "sessions.reopen": "Allow session corrections",
   })[cap] ?? "Unknown access";
+const authProgress = {
+  send: "Requesting sign-in email…",
+  verify: "Checking code…",
+  out: "Signing out…",
+  google: "Opening Google…",
+  signin: "Signing in…",
+  signup: "Creating account…",
+  reset: "Requesting reset email…",
+  update: "Saving password…",
+};
+
 export function Connected({
   navigationGuard,
 }: {
@@ -78,6 +89,9 @@ export function Connected({
     [email, setEmail] = useState(""),
     [otp, setOTP] = useState(""),
     [pending, setPending] = useState(false),
+    [authAction, setAuthAction] = useState<keyof typeof authProgress | null>(
+      null,
+    ),
     [sent, setSent] = useState(false),
     [authMode, setAuthMode] = useState("signin"),
     [password, setPassword] = useState(""),
@@ -248,18 +262,9 @@ export function Connected({
       data.subscription.unsubscribe();
     };
   }, [client]);
-  const auth = async (
-    action:
-      | "send"
-      | "verify"
-      | "out"
-      | "google"
-      | "signin"
-      | "signup"
-      | "reset"
-      | "update",
-  ) => {
+  const auth = async (action: keyof typeof authProgress) => {
     if (!client || pending) return;
+    setAuthAction(action);
     setPending(true);
     setError("");
     setMessage("");
@@ -376,7 +381,7 @@ export function Connected({
           );
         setSent(true);
         setMessage(
-          "Sign-in email requested. Check your inbox for the link or code.",
+          "Email requested. Check your inbox and Spam. Open the sign-in link in this browser.",
         );
       } else {
         const { error } = await client.auth.verifyOtp({
@@ -392,6 +397,7 @@ export function Connected({
     } catch (e) {
       setError(entryError(e));
     } finally {
+      setAuthAction(null);
       setPending(false);
     }
   };
@@ -414,7 +420,7 @@ export function Connected({
                 : authMode === "update"
                   ? "Choose a new password"
                   : authMode === "email"
-                    ? "Sign in by email"
+                    ? "Sign in with an email link"
                     : "Sign in to TeamStats"}
           </h1>
           {authMode === "signup" && (
@@ -428,26 +434,47 @@ export function Connected({
             <>
               {!recovering && emailEnabled && (
                 <Tabs
-                  items={["Sign in", "Create account"]}
-                  value={authMode === "signup" ? "Create account" : "Sign in"}
+                  items={["Sign in", "Email link", "Create account"]}
+                  value={
+                    authMode === "signup"
+                      ? "Create account"
+                      : authMode === "email"
+                        ? "Email link"
+                        : "Sign in"
+                  }
                   onChange={(v) => {
-                    setAuthMode(v === "Create account" ? "signup" : "signin");
+                    setAuthMode(
+                      v === "Create account"
+                        ? "signup"
+                        : v === "Email link"
+                          ? "email"
+                          : "signin",
+                    );
+                    setSent(false);
+                    setOTP("");
                     setError("");
                     setMessage("");
                     setPassword("");
                     setConfirmation("");
                   }}
+                  disabled={pending}
                   label="Account action"
                 />
               )}
               {error && <Notice error>{error}</Notice>}
-              {message && (
-                <p role="status" className="receipt">
-                  {message}
-                </p>
-              )}
+              <p
+                role="status"
+                className={message && !pending ? "receipt" : "muted"}
+              >
+                {pending
+                  ? authAction
+                    ? authProgress[authAction]
+                    : "Checking sign-in…"
+                  : message}
+              </p>
               {emailEnabled || recovering ? (
                 <form
+                  aria-busy={pending}
                   onSubmit={(e) => {
                     e.preventDefault();
                     void auth(
@@ -475,6 +502,7 @@ export function Connected({
                           autoComplete="username"
                           required
                           value={email}
+                          readOnly={authMode === "email" && sent}
                           onChange={(e) => setEmail(e.target.value)}
                         />
                       </label>
@@ -517,34 +545,57 @@ export function Connected({
                         </label>
                       </>
                     )}
-                    {authMode === "email" && sent && (
-                      <label className="field">
-                        Email code
-                        <input
-                          value={otp}
-                          onChange={(e) => setOTP(e.target.value)}
-                          autoComplete="one-time-code"
-                          inputMode="numeric"
-                          required
-                        />
-                      </label>
+                    {authMode === "email" && sent ? (
+                      <details>
+                        <summary>Use a code instead</summary>
+                        <label className="field">
+                          Email code
+                          <input
+                            value={otp}
+                            onChange={(e) => setOTP(e.target.value)}
+                            autoComplete="one-time-code"
+                            inputMode="numeric"
+                            required
+                          />
+                        </label>
+                        <button className="primary" type="submit">
+                          {authAction === "verify"
+                            ? authProgress.verify
+                            : "Verify code"}
+                        </button>
+                      </details>
+                    ) : (
+                      <button className="primary" type="submit">
+                        {pending
+                          ? authAction && authAction !== "google"
+                            ? authProgress[authAction]
+                            : "Please wait…"
+                          : authMode === "signup"
+                            ? "Create account"
+                            : authMode === "reset"
+                              ? "Request reset email"
+                              : authMode === "update"
+                                ? "Save new password"
+                                : authMode === "email"
+                                  ? "Email me a sign-in link"
+                                  : "Sign in"}
+                      </button>
                     )}
-                    <button className="primary" type="submit">
-                      {pending
-                        ? "Please wait…"
-                        : authMode === "signup"
-                          ? "Create account"
-                          : authMode === "reset"
-                            ? "Request reset email"
-                            : authMode === "update"
-                              ? "Save new password"
-                              : authMode === "email"
-                                ? sent
-                                  ? "Verify code"
-                                  : "Request sign-in email"
-                                : "Sign in"}
-                    </button>
                   </fieldset>
+                  {authMode === "email" && sent && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => {
+                        setSent(false);
+                        setOTP("");
+                        setMessage("");
+                        setError("");
+                      }}
+                    >
+                      Change email or try again
+                    </button>
+                  )}
                 </form>
               ) : null}
               {!recovering && (
@@ -570,24 +621,10 @@ export function Connected({
                       disabled={pending}
                       onClick={() => void auth("google")}
                     >
-                      Continue with Google
+                      {authAction === "google"
+                        ? authProgress.google
+                        : "Continue with Google"}
                     </button>
-                  )}
-                  {emailEnabled && (
-                    <details>
-                      <summary>Use an email link instead</summary>
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() => {
-                          setAuthMode("email");
-                          setSent(false);
-                          setError("");
-                        }}
-                      >
-                        Email me a sign-in link or code
-                      </button>
-                    </details>
                   )}
                 </div>
               )}

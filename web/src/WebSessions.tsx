@@ -1113,7 +1113,11 @@ export function WebSessions({
                       )}
                       <div className="shared-save">
                         <span>
-                          {dirty ? "Unsaved changes" : "Saved entries loaded"}
+                          {busy && pending?.action === "save"
+                            ? "Saving draft…"
+                            : dirty
+                              ? "Unsaved changes"
+                              : "Saved entries loaded"}
                         </span>
                         <button
                           type="button"
@@ -1126,7 +1130,9 @@ export function WebSessions({
                           }
                           onClick={() => void save(draft!)}
                         >
-                          Save team draft
+                          {busy && pending?.action === "save"
+                            ? "Saving draft…"
+                            : "Save team draft"}
                         </button>
                         <button
                           type="button"

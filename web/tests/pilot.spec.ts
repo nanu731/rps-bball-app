@@ -136,12 +136,18 @@ test("game court provisional selection, explicit value, FT, correction Undo and 
   await expect(
     page.getByText("TEST ONLY Player A · FT miss", { exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByText("Free throw missed · saved.", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Undo last change", exact: true })
     .click();
   await expect(
     page.getByText("TEST ONLY Player A · FT miss", { exact: true }),
   ).toHaveCount(0);
+  await expect(
+    page.getByText("Last change undone.", { exact: true }),
+  ).toBeVisible();
   await page.getByText("Set game clock", { exact: true }).click();
   const period = page.getByRole("combobox", { name: "Period", exact: true });
   await expect(period.locator("option")).toHaveText([
@@ -600,7 +606,14 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
       }),
     );
   });
+  await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto("http://teamstats-pilot.example/");
+  const form = page.locator(".sign-in-form");
+  const intro = page.locator(".sign-in-intro");
+  const formBox = (await form.boundingBox())!;
+  const introBox = (await intro.boundingBox())!;
+  expect(formBox.x).toBeGreaterThanOrEqual(introBox.x + introBox.width - 1);
+  expect(formBox.width).toBeGreaterThanOrEqual(280);
   await expect(
     page.getByRole("navigation", { name: "Workspace navigation", exact: true }),
   ).toHaveCount(0);

@@ -115,12 +115,14 @@ export function Tabs({
   onChange,
   label,
   labels,
+  disabled = false,
 }: {
   items: string[];
   value: string;
   onChange: (v: string) => void;
   label: string;
   labels?: Record<string, string>;
+  disabled?: boolean;
 }) {
   return (
     <nav className="tabs" aria-label={label}>
@@ -128,6 +130,7 @@ export function Tabs({
         <button
           key={v}
           type="button"
+          disabled={disabled}
           aria-current={value === v ? "page" : undefined}
           onClick={() => onChange(v)}
         >
