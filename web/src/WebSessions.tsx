@@ -1,7 +1,9 @@
+import { SharedSpotRecorder } from "./SharedSpotRecorder.tsx";
 import { PracticePlans } from "./PracticePlans.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Session, Template, Ledger } from "./domain.ts";
 import {
+  currentObservations,
   entryError,
   id,
   newSession,
@@ -51,6 +53,7 @@ type Reply = {
   document: Document | null;
   server_time: string;
   document_scope?: "working" | "accepted" | "unavailable";
+  spot_hoops?: Record<string, boolean>;
   document_snapshot_id?: string;
   document_revision?: number;
   operation_id?: string;
@@ -120,6 +123,7 @@ export function WebSessions({
   chartGame: Game | null;
   onBackToGame: () => void;
 }) {
+  const [station, setStation] = useState<string | null>(null);
   const [clockNow, setClockNow] = useState(Date.now);
   const bufferKey = `teamstats-web-session-buffer:${encodeURIComponent(server.namespace)}:${team}:${actor}`;
   const [rows, setRows] = useState<WebRow[]>([]),
@@ -220,7 +224,11 @@ export function WebSessions({
       else fail(e);
     }
   };
-  const state = async (sessionID: string, replace = true) => {
+  const state = async (
+    sessionID: string,
+    replace = true,
+    requireReadback = false,
+  ) => {
     const gen = ++generation.current;
     if (replace) {
       gate.current = true;
@@ -234,7 +242,13 @@ export function WebSessions({
       });
       if (error) throw new ServerError(error.code);
       const r = data as Reply;
-      if (gen !== generation.current) return;
+      if (gen !== generation.current) {
+        if (requireReadback)
+          throw Error(
+            "The practice changed during reload. Retry to confirm the saved entries.",
+          );
+        return;
+      }
       validateReply(r);
       setReply(r);
       rowRef.current = r.session;
@@ -271,6 +285,7 @@ export function WebSessions({
       }
     } catch (e) {
       if (gen === generation.current) fail(e);
+      if (requireReadback) throw e;
     } finally {
       if (replace && gen === generation.current) {
         gate.current = false;
@@ -597,6 +612,88 @@ export function WebSessions({
   const listedRows = chartGame
     ? rows.filter((row) => row.kind === "game" && row.game_id === chartGame.id)
     : rows;
+  const canUseHoop =
+    withClock?.kind === "practice" &&
+    current?.status === "draft" &&
+    isWorking &&
+    can("sessions.record");
+  const unfinishedHoops =
+    withClock?.kind === "practice"
+      ? currentObservations(withClock.observations)
+          .filter(
+            (o) =>
+              o.template.id === "92b0e320-f0e6-44c9-bd56-f9b5e27daa02" &&
+              o.values.count !== "5" &&
+              Object.hasOwn(reply?.spot_hoops ?? {}, o.note),
+          )
+          .map((o) => o.note)
+      : [];
+  const scope = bufferKey + ":" + selected;
+  async function appendActivity(name: string) {
+    if (
+      !selected ||
+      !current ||
+      !can("sessions.manage") ||
+      gate.current ||
+      pending ||
+      dirty
+    ) {
+      setError("Save your other changes before adding an activity.");
+      return false;
+    }
+    gate.current = true;
+    setBusy(true);
+    const key = scope + ":activity";
+    try {
+      const stored = sessionStorage.getItem(key);
+      const cmd = stored
+        ? (JSON.parse(stored) as { name: string; operation: string })
+        : { name, operation: id() };
+      if (cmd.name !== name)
+        throw Error("Retry the previous activity first: " + cmd.name);
+      sessionStorage.setItem(key, JSON.stringify(cmd));
+      const receipt = await server.command<{
+        session_id: string;
+        operation_id: string;
+      }>(team, "web_append_practice_activity", {
+        p_session_id: selected,
+        p_command_id: cmd.operation,
+        p_name: name,
+      });
+      if (
+        receipt?.session_id !== selected ||
+        receipt.operation_id !== cmd.operation
+      )
+        throw Error("The activity could not be confirmed. Try again.");
+      await state(selected, false, true);
+      sessionStorage.removeItem(key);
+      setReceipt("Activity added to practice.");
+      setError("");
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    } finally {
+      gate.current = false;
+      setBusy(false);
+    }
+  }
+  if (selected && station === selected && canUseHoop && withClock)
+    return (
+      <SharedSpotRecorder
+        key={scope}
+        session={withClock}
+        actor={actor}
+        claims={reply?.spot_hoops}
+        canManage={can("sessions.manage")}
+        revision={current!.revision}
+        server={server}
+        team={team}
+        storageKey={scope + ":hoop"}
+        refresh={() => state(selected, false, true)}
+        back={() => setStation(null)}
+      />
+    );
   return (
     <section className="web-sessions">
       {chartGame && !selected && (
@@ -859,17 +956,15 @@ export function WebSessions({
                     : statusLabel(current!.status)}{" "}
                 </span>
               </div>
-              {canRecord && withClock?.kind === "practice" && (
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy || !!pending || tab === "Shooting"}
-                    onClick={() => setTab("Shooting")}
-                  >
-                    Log practice stats
-                  </button>
-                </div>
+              {canUseHoop && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || dirty || !!pending}
+                  onClick={() => setStation(selected)}
+                >
+                  Record at a hoop
+                </button>
               )}
               {current!.kind === "game" &&
                 current!.status === "draft" &&
@@ -1060,7 +1155,12 @@ export function WebSessions({
                             ? [
                                 "Plan",
                                 "Shooting",
-                                "FT conditioning",
+                                ...(Object.keys(withClock.ft).length ||
+                                withClock.plan.some((p) =>
+                                  /free.throw conditioning/i.test(p.name),
+                                )
+                                  ? ["FT conditioning"]
+                                  : []),
                                 "Collection",
                                 "Results",
                               ]
@@ -1084,6 +1184,16 @@ export function WebSessions({
                         >
                           <Practice
                             shared
+                            onOpenHoop={
+                              canUseHoop && !dirty
+                                ? () => setStation(selected)
+                                : undefined
+                            }
+                            onAddActivity={
+                              can("sessions.manage")
+                                ? appendActivity
+                                : undefined
+                            }
                             canRecord={canRecord}
                             session={withClock}
                             onChange={change}
@@ -1137,11 +1247,23 @@ export function WebSessions({
                         </button>
                         <button
                           type="button"
-                          disabled={dirty || busy || !!pending || !canRecord}
+                          disabled={
+                            dirty ||
+                            busy ||
+                            !!pending ||
+                            !canRecord ||
+                            !!unfinishedHoops.length
+                          }
                           onClick={() => void command("submit")}
                         >
                           Send for review
                         </button>
+                        {!!unfinishedHoops.length && (
+                          <p>
+                            Finish and save {unfinishedHoops.join(", ")} before
+                            sending this practice for review.
+                          </p>
+                        )}
                       </div>
                     </>
                   ) : withClock.kind === "practice" ? (

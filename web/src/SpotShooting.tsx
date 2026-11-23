@@ -138,6 +138,19 @@ export function SpotShooting({
   const [chart, setChart] = useState("");
   const [message, setMessage] = useState("");
   const scoped = records.filter((o) => o.note === hoop);
+  const otherStations = new Map(
+    records
+      .filter(
+        (o) =>
+          o.template.id === member.id &&
+          o.playerID &&
+          o.note !== hoop &&
+          runOf(o.note) === run,
+      )
+      .map((o) => [o.playerID, o.note.split(" / ")[0]]),
+  );
+  const validSelection =
+    picked.length > 0 && picked.every((player) => !otherStations.has(player));
   const group = scoped
     .filter((o) => o.template.id === member.id)
     .flatMap((o) => s.players.filter((p) => p.id === o.playerID));
@@ -171,7 +184,7 @@ export function SpotShooting({
     setMessage("");
   }
   function start() {
-    if (!picked.length) return;
+    if (!validSelection) return;
     if (round) {
       const kept = group.filter((p) => picked.includes(p.id));
       const added = picked.filter((id) => !kept.some((p) => p.id === id));
@@ -373,6 +386,9 @@ export function SpotShooting({
                   <label key={p.id}>
                     <input
                       type="checkbox"
+                      disabled={
+                        otherStations.has(p.id) && !picked.includes(p.id)
+                      }
                       checked={picked.includes(p.id)}
                       onChange={(e) =>
                         setPicked(
@@ -383,6 +399,9 @@ export function SpotShooting({
                       }
                     />{" "}
                     #{p.number} {p.name}
+                    {otherStations.has(p.id)
+                      ? " · " + otherStations.get(p.id)
+                      : ""}
                     {picked.includes(p.id)
                       ? " · " + (picked.indexOf(p.id) + 1)
                       : ""}
@@ -393,7 +412,7 @@ export function SpotShooting({
             <button
               type="button"
               className="primary"
-              disabled={!picked.length}
+              disabled={!validSelection}
               onClick={start}
             >
               {round ? "Resume rotation" : "Start rotation 1"}

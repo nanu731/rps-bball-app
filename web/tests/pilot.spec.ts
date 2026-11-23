@@ -14,9 +14,7 @@ async function demo(page: import("@playwright/test").Page) {
   ).toBeVisible();
 }
 
-test("practice station collection, missing versus zero, save/reopen and plan PDF", async ({
-  page,
-}) => {
+test("practice timeline entry, save/reopen and plan PDF", async ({ page }) => {
   await demo(page);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
@@ -34,9 +32,8 @@ test("practice station collection, missing versus zero, save/reopen and plan PDF
     format: "A4",
     printBackground: true,
   });
-  await page.getByRole("button", { name: "Shooting", exact: true }).click();
-  await page.getByLabel("Spot 1 makes", { exact: true }).fill("0");
-  await page.getByLabel("Spot 1 attempts", { exact: true }).fill("0");
+  await page.getByLabel("Activity name", { exact: true }).fill("Stretches");
+  await page.getByRole("button", { name: "Add activity", exact: true }).click();
   await page
     .getByRole("button", { name: "Save in this browser", exact: true })
     .click();
@@ -56,13 +53,12 @@ test("practice station collection, missing versus zero, save/reopen and plan PDF
   await page
     .getByRole("button", { name: /TEST ONLY shooting practice/ })
     .click();
+  await expect(page.getByText("Stretches", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Shooting", exact: true }).click();
-  await expect(page.getByLabel("Spot 1 makes", { exact: true })).toHaveValue(
-    "0",
-  );
-  await expect(page.getByLabel("Spot 2 makes", { exact: true })).toHaveValue(
-    "",
-  );
+  await expect(
+    page.getByRole("button", { name: "Start rotation 1", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Spot 1 makes", { exact: true })).toHaveCount(0);
 });
 
 test("court locations automatically select shot value, with manual override and explicit recording", async ({
@@ -671,7 +667,8 @@ test("team results, recording, roster and saved plan sharing", async ({
     session_date: game.date,
     revision: 1,
     status: "draft",
-    recorder_user_id: actor,
+    author_user_id: "other-manager",
+    recorder_user_id: "other-manager",
     clock_user_id: actor,
     assignment_revision: 1,
     clock_revision: 0,
@@ -681,6 +678,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   const chart = {
     ...practice,
     id: "test-chart",
+    recorder_user_id: actor,
     kind: "game",
     game_id: game.id,
     title: "TEST ONLY A chart",
@@ -739,7 +737,14 @@ test("team results, recording, roster and saved plan sharing", async ({
     venue: "home",
     season: "regularSeason",
     protocol: "",
-    players: [],
+    players: [
+      {
+        id: "42cbd8f2-3832-48c1-a9d7-1f14b19f1e81",
+        name: "Test Player",
+        number: "00",
+        version: 1,
+      },
+    ],
     spots: Array.from({ length: 9 }, (_, index) => "Spot " + (index + 1)),
     plan: [
       {
@@ -751,10 +756,19 @@ test("team results, recording, roster and saved plan sharing", async ({
     ],
     shooting: {},
     ft: {},
-    observations: [],
+    observations: [] as import("../src/domain").Observation[],
     changes: [],
     savedAt: "2037-01-03T00:00:00Z",
   };
+  let hoopOperation: string | undefined;
+  let hoopRequests = 0;
+  let handoffRequests = 0;
+  let recordedByThisUser: boolean | undefined;
+  let releaseClaim!: () => void;
+  const claimHeld = new Promise<void>((resolve) => {
+    releaseClaim = resolve;
+  });
+  let activityRequests = 0;
   await page.route(api + "/**", async (route) => {
     const request = route.request();
     const name = new URL(request.url()).pathname.split("/").at(-1)!;
@@ -767,6 +781,98 @@ test("team results, recording, roster and saved plan sharing", async ({
     if (name === "web_results" && resultFails)
       return route.fulfill({ status: 500, json: { code: "500" }, headers });
     const args = request.postDataJSON?.();
+    if (name === "web_take_over_spot_hoop") {
+      handoffRequests++;
+      expect(args).toMatchObject({
+        p_team_id: team,
+        p_session_id: practice.id,
+        p_hoop: "Hoop 1",
+        p_expected_revision: practice.revision,
+      });
+      if (handoffRequests === 1) {
+        practice.revision++;
+        return route.fulfill({ status: 409, json: { code: "PT409" }, headers });
+      }
+      recordedByThisUser = true;
+      return route.fulfill({
+        json: {
+          session_id: practice.id,
+          hoop: "Hoop 1",
+          recorder_user_id: actor,
+        },
+        headers,
+      });
+    }
+    if (name === "web_save_spot_hoop") {
+      hoopRequests++;
+      expect(args).toMatchObject({
+        p_team_id: team,
+        p_session_id: practice.id,
+        p_hoop: "Hoop 1",
+      });
+      const rows: typeof entry.observations = args.p_observations;
+      const receipt = () => ({
+        operation_id: args.p_command_id,
+        session: { id: practice.id },
+        count: entry.observations.length,
+      });
+      if (!args.p_expected_count) {
+        expect(rows.map((row) => row.template.name)).toEqual([
+          "Spot shooting group",
+          "Spot shooting rotation",
+          "Spot shooting turn",
+        ]);
+        expect(entry.observations).toHaveLength(0);
+        await claimHeld;
+        recordedByThisUser = true;
+        entry.observations.push(...rows);
+        practice.revision++;
+        return route.fulfill({ json: receipt(), headers });
+      }
+      expect(args.p_expected_count).toBe(3);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].values).toMatchObject({ made: "1", attempts: "1" });
+      if (!hoopOperation) {
+        hoopOperation = args.p_command_id;
+        entry.observations.push(...rows);
+        practice.revision++;
+        return route.fulfill({ status: 503, json: { code: "503" }, headers });
+      }
+      expect(args.p_command_id).toBe(hoopOperation);
+      expect(rows[0]).toEqual(entry.observations.at(-1));
+      return route.fulfill({ json: receipt(), headers });
+    }
+    if (name === "web_append_practice_activity") {
+      activityRequests++;
+      expect(args).toMatchObject({
+        p_team_id: team,
+        p_session_id: practice.id,
+        p_name: "Scrimmage",
+      });
+      entry.observations.push({
+        id: args.p_command_id,
+        playerID: null,
+        at: new Date().toISOString(),
+        note: args.p_name,
+        values: {},
+        template: {
+          id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa05",
+          version: 1,
+          name: "Practice activity",
+          kind: "note",
+          definition: "Activity completed during this practice.",
+        },
+      });
+      practice.revision++;
+      return route.fulfill({
+        json: {
+          session_id: practice.id,
+          operation_id: args.p_command_id,
+          revision: practice.revision,
+        },
+        headers,
+      });
+    }
     if (name === "web_plan_share") {
       shareRequests++;
       expect(args.p_expected_revision).toBe(1);
@@ -861,6 +967,10 @@ test("team results, recording, roster and saved plan sharing", async ({
         },
       ],
       web_session_state: {
+        spot_hoops:
+          recordedByThisUser === undefined
+            ? {}
+            : { "Hoop 1": recordedByThisUser },
         session: practice,
         document: { schema: 1, session: entry },
         document_scope: "working",
@@ -1036,9 +1146,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     exact: true,
   });
   await expect(share).toBeEnabled();
-  await page
-    .getByRole("button", { name: "Log practice stats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Shooting", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Shooting", exact: true }),
   ).toHaveAttribute("aria-current", "page");
@@ -1057,6 +1165,124 @@ test("team results, recording, roster and saved plan sharing", async ({
       exact: true,
     }),
   ).toBeVisible();
+
+  await page.getByText("Saved and unsaved entries", { exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Reload saved entries", exact: true })
+    .click();
+  const recordHoop = page.getByRole("button", {
+    name: "Record at a hoop",
+    exact: true,
+  });
+  await recordHoop.click();
+  const saveHoop = page.getByRole("button", {
+    name: "Save hoop to practice",
+    exact: true,
+  });
+  await page.getByRole("checkbox", { name: /Test Player/ }).check();
+  await page
+    .getByRole("button", { name: "Start rotation 1", exact: true })
+    .click();
+  const make = page.getByRole("button", {
+    name: "Make for Test Player",
+    exact: true,
+  });
+  await expect(make).toBeDisabled();
+  releaseClaim();
+  await expect(
+    page.getByText("Hoop 1 is ready. Record shots on the coach’s call.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await make.click();
+  await expect(page.getByText(/Save this hoop before leaving/)).toBeVisible();
+  expect(hoopRequests).toBe(1);
+  await page
+    .getByRole("button", { name: "Back to practice", exact: true })
+    .click();
+  await recordHoop.click();
+  await expect(
+    page.getByText("Last: Test Player · Make · Right elbow", { exact: true }),
+  ).toBeVisible();
+  await saveHoop.click();
+  await expect(
+    page.getByText("Recover hoop entries", { exact: true }),
+  ).toBeVisible();
+  await saveHoop.click();
+  await expect(
+    page.getByText("Hoop 1 saved to practice.", { exact: true }),
+  ).toBeVisible();
+  await expect(saveHoop).toBeDisabled();
+  expect(hoopRequests).toBe(3);
+  await page
+    .getByRole("button", { name: "Back to practice", exact: true })
+    .click();
+  const timeline = page.getByRole("region", {
+    name: "Practice timeline",
+    exact: true,
+  });
+  await timeline.getByLabel("Activity name").fill("Scrimmage");
+  await timeline
+    .getByRole("button", { name: "Add activity", exact: true })
+    .click();
+  await expect(timeline.getByText("Scrimmage", { exact: true })).toBeVisible();
+  expect(activityRequests).toBe(1);
+  recordedByThisUser = false; // A different manager claimed the station before it reopened.
+  await page
+    .getByRole("button", { name: "Back to practices & shots", exact: true })
+    .click();
+  await page.getByRole("button", { name: /^TEST ONLY plan / }).click();
+  await expect(timeline.getByText("Scrimmage", { exact: true })).toBeVisible();
+  await recordHoop.click();
+  await expect(
+    page.getByText("Last: Test Player · Make · Right elbow", { exact: true }),
+  ).toBeVisible();
+  await expect(saveHoop).toBeDisabled();
+  await expect(make).toBeDisabled();
+  await expect(
+    page.getByText(/Another manager is recording at this hoop/),
+  ).toBeVisible();
+  await page.getByText("Change hoop recorder", { exact: true }).click();
+  const takeover = page.getByRole("button", {
+    name: "Take over this hoop",
+    exact: true,
+  });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await takeover.click();
+  expect(handoffRequests).toBe(0);
+  page.once("dialog", (dialog) => dialog.accept());
+  await takeover.click();
+  await expect(
+    page.getByText(/This practice changed. Check the latest entries/),
+  ).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await takeover.click();
+  await expect(
+    page.getByText("You’re recording at Hoop 1.", { exact: true }),
+  ).toBeVisible();
+  expect(handoffRequests).toBe(2);
+  await page
+    .getByRole("button", { name: "Miss for Test Player", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Back to practice", exact: true })
+    .click();
+  await page.evaluate(() => {
+    const key = Object.keys(sessionStorage).find((k) => k.endsWith(":hoop"));
+    if (!key) throw Error("Expected a buffered hoop");
+    const draft = JSON.parse(sessionStorage.getItem(key)!);
+    draft.rows = [null];
+    sessionStorage.setItem(key, JSON.stringify(draft));
+  });
+  await recordHoop.click();
+  await expect(
+    page.getByRole("heading", { name: "Hoop draft needs recovery" }),
+  ).toBeVisible();
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download saved copy" }).click();
+  expect((await downloaded).suggestedFilename()).toBe("hoop-draft.json");
+  expect(hoopRequests).toBe(3);
 });
 
 test("spot shooting saves player-specific shot charts and physical rotation ordering", async ({
@@ -1084,14 +1310,15 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
   } else {
     await openPractice();
     await button("Shooting").click();
-    await button("Spot shooting").click();
   }
   await page.getByRole("checkbox", { name: /TEST ONLY Player A/ }).check();
   await page.getByRole("checkbox", { name: /TEST ONLY Player B/ }).check();
   await button("Start rotation 1").click();
-  for (let i = 0; i < 20; i++)
+  for (let i = 0; i < 40; i++)
     await button("Make for TEST ONLY Player A").click();
+  await button("Next shooter").click();
   await button("Miss for TEST ONLY Player B").click();
+  await button("Next shooter").click();
   await button("Next rotation").click();
   const left = await button("Left elbow").boundingBox(),
     right = await button("Right elbow").boundingBox();
@@ -1099,9 +1326,11 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
   expect(left!.y).toBe(right!.y);
   await button("Left elbow").click();
   await button("Miss for TEST ONLY Player A").click();
-  await button("Next rotation").click();
-  await button("Next rotation").click();
-  await button("Finish drill").click();
+  for (const action of ["Next rotation", "Next rotation", "Finish drill"]) {
+    await button("Next shooter").click();
+    await button("Next shooter").click();
+    await button(action).click();
+  }
   await button("Save in this browser").click();
   await page.reload();
   if (!tabletPreview) {

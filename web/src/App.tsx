@@ -578,7 +578,12 @@ export default function App() {
                         ? [
                             "Plan",
                             "Shooting",
-                            "FT conditioning",
+                            ...(Object.keys(session.ft).length ||
+                            session.plan.some((p) =>
+                              /free.throw conditioning/i.test(p.name),
+                            )
+                              ? ["FT conditioning"]
+                              : []),
                             "Collection",
                             "Results",
                           ]

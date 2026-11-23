@@ -1,0 +1,393 @@
+import { useRef, useState } from "react";
+import {
+  emptyLedger,
+  entryError,
+  id,
+  validateLedger,
+  type Observation,
+  type Session,
+} from "./domain.ts";
+import { CoreServer, ServerError } from "./server.ts";
+import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
+import { download } from "./ui.tsx";
+
+type Batch = {
+  hoop: string;
+  expected: number;
+  rows: Observation[];
+  operation: string;
+  sent: boolean;
+};
+
+export function SharedSpotRecorder({
+  session,
+  server,
+  team,
+  canManage,
+  claims,
+  actor,
+  revision,
+  storageKey,
+  back,
+  refresh,
+}: {
+  session: Session;
+  server: CoreServer;
+  team: string;
+  canManage: boolean;
+  claims?: Record<string, boolean>;
+  actor: string;
+  revision: number;
+  storageKey: string;
+  back: () => void;
+  refresh: () => Promise<void>;
+}) {
+  const [batch, setBatch] = useState<Batch | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      if (!raw) return null;
+      const value = JSON.parse(raw) as Batch;
+      if (
+        !value ||
+        typeof value.hoop !== "string" ||
+        !/^Hoop [1-9]\d?(?: \/ Run [1-9]\d{0,7})?$/.test(value.hoop) ||
+        typeof value.operation !== "string" ||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
+          value.operation,
+        ) ||
+        !Number.isSafeInteger(value.expected) ||
+        value.expected < 0 ||
+        typeof value.sent !== "boolean" ||
+        !Array.isArray(value.rows) ||
+        !value.rows.length ||
+        value.rows.some(
+          (row) =>
+            !row ||
+            !row.template ||
+            !isSpotObservation(row) ||
+            typeof row.note !== "string" ||
+            row.note.split(" · ")[0] !== value.hoop ||
+            !row.values ||
+            typeof row.values !== "object" ||
+            Array.isArray(row.values),
+        )
+      )
+        throw Error();
+      const known = new Set(session.observations.map((o) => o.id));
+      validateLedger({
+        ...emptyLedger(),
+        sessions: [
+          {
+            ...session,
+            observations: [
+              ...session.observations,
+              ...value.rows.filter((o) => !known.has(o.id)),
+            ],
+          },
+        ],
+      });
+      return value;
+    } catch {
+      return { hoop: "", expected: 0, rows: [], operation: "", sent: true };
+    }
+  });
+  const [hoop, setHoop] = useState(batch?.hoop.split(" / ")[0] || "Hoop 1");
+  const [run, setRun] = useState(Number(batch?.hoop.split(" / Run ")[1] ?? 1));
+  const [busy, setBusy] = useState(false),
+    gate = useRef(false);
+  const [notice, setNotice] = useState("");
+  const key = run === 1 ? hoop : hoop + " / Run " + run;
+  const anotherRecorder = claims?.[key] === false;
+  const confirmed = session.observations.filter(
+    (o) => isSpotObservation(o) && o.note.split(" · ")[0] === key,
+  );
+  const known = new Set(session.observations.map((o) => o.id));
+  const local = batch?.rows.filter((o) => !known.has(o.id)) ?? [];
+  const displayed = {
+    ...session,
+    observations: [...session.observations, ...local],
+  };
+  function keep(value: Batch | null) {
+    if (value) sessionStorage.setItem(storageKey, JSON.stringify(value));
+    else sessionStorage.removeItem(storageKey);
+    setBatch(value);
+  }
+  function record(next: Session) {
+    if (gate.current || batch?.sent || anotherRecorder) return;
+    const added = next.observations.slice(displayed.observations.length);
+    if (!added.length) return;
+    try {
+      const pending = {
+        hoop: key,
+        expected: batch?.expected ?? confirmed.length,
+        operation: batch?.operation ?? id(),
+        sent: false,
+        rows: [...(batch?.rows ?? []), ...added],
+      };
+      keep(pending);
+      setNotice("");
+      if (!batch && !confirmed.length) void save(pending);
+    } catch (e) {
+      setNotice(entryError(e));
+    }
+  }
+  async function save(pending: Batch) {
+    if (gate.current) return;
+    gate.current = true;
+    setBusy(true);
+    try {
+      keep({ ...pending, sent: true });
+      const receipt = await server.command<{
+        operation_id: string;
+        session: { id: string };
+        count: number;
+      }>(team, "web_save_spot_hoop", {
+        p_session_id: session.id,
+        p_hoop: key,
+        p_expected_count: pending.expected,
+        p_observations: pending.rows,
+        p_command_id: pending.operation,
+      });
+      if (
+        receipt?.operation_id !== pending.operation ||
+        receipt.session?.id !== session.id ||
+        receipt.count !== pending.expected + pending.rows.length
+      )
+        throw Error("Save could not be confirmed. Try saving again.");
+      await refresh();
+      keep(null);
+      setNotice(
+        pending.expected === 0
+          ? key + " is ready. Record shots on the coach’s call."
+          : key + " saved to practice.",
+      );
+    } catch (e) {
+      if (
+        pending.expected === 0 &&
+        e instanceof ServerError &&
+        ["42501", "PT409", "409"].includes(e.code)
+      ) {
+        setNotice(
+          "This hoop could not be claimed. Your group selection is still on this tab. Open Recover hoop entries to download it or clear the local copy and reload the team’s hoop." +
+            (canManage
+              ? " For a handoff, choose Change hoop recorder after reloading."
+              : ""),
+        );
+      } else setNotice(entryError(e));
+    } finally {
+      gate.current = false;
+      setBusy(false);
+    }
+  }
+  async function takeOver() {
+    if (
+      !canManage ||
+      gate.current ||
+      batch ||
+      !confirmed.length ||
+      !window.confirm(
+        "Take over " +
+          key +
+          "? Ask the other manager to save their shots first. Only you will be able to save new entries at this hoop.",
+      )
+    )
+      return;
+    setBusy(true);
+    gate.current = true;
+    try {
+      const receipt = await server.command<{
+        session_id: string;
+        hoop: string;
+        recorder_user_id: string;
+      }>(team, "web_take_over_spot_hoop", {
+        p_session_id: session.id,
+        p_hoop: key,
+        p_expected_revision: revision,
+      });
+      if (
+        receipt?.session_id !== session.id ||
+        receipt.hoop !== key ||
+        receipt.recorder_user_id !== actor
+      )
+        throw Error(
+          "Handoff could not be confirmed. Reload the practice before continuing.",
+        );
+      await refresh();
+      setNotice("You’re recording at " + key + ".");
+    } catch (e) {
+      if (e instanceof ServerError && ["PT409", "409"].includes(e.code)) {
+        try {
+          await refresh();
+          setNotice(
+            "This practice changed. Check the latest entries, then try the handoff again.",
+          );
+        } catch (refreshError) {
+          setNotice(entryError(refreshError));
+        }
+      } else setNotice(entryError(e));
+    } finally {
+      setBusy(false);
+      gate.current = false;
+    }
+  }
+  if (batch && !batch.operation)
+    return (
+      <section>
+        <h2>Hoop draft needs recovery</h2>
+        <p>The saved copy in this tab could not be opened.</p>
+        <button
+          onClick={() =>
+            download(
+              "hoop-draft.json",
+              sessionStorage.getItem(storageKey) ?? "",
+            )
+          }
+        >
+          Download saved copy
+        </button>
+        <button onClick={back}>Back to practice</button>
+      </section>
+    );
+  const runs = [
+    ...new Set([
+      1,
+      run,
+      ...session.observations
+        .filter(isSpotObservation)
+        .map((o) => Number(o.note.match(/ \/ Run (\d+)/)?.[1] ?? 1))
+        .filter(Number.isSafeInteger),
+    ]),
+  ].sort((a, b) => a - b);
+  const usedHoops = session.observations
+    .filter(isSpotObservation)
+    .map((o) => Number(o.note.match(/^Hoop ([1-9]\d?)(?: |$)/)?.[1] ?? 0));
+  const highest = Math.min(
+    99,
+    Math.max(3, Number(hoop.slice(5)), ...usedHoops),
+  );
+  const latest = runs.at(-1)!;
+  const completed = session.observations.some(
+    (o) =>
+      o.template.id.endsWith("daa02") &&
+      o.values.count === "5" &&
+      o.note === (latest === 1 ? hoop : hoop + " / Run " + latest),
+  );
+  return (
+    <section>
+      <button type="button" className="back" disabled={busy} onClick={back}>
+        Back to practice
+      </button>
+      <h2>{session.title}</h2>
+      <fieldset disabled={!!batch || busy}>
+        <legend>Recording station</legend>
+        <label>
+          Hoop{" "}
+          <select
+            value={hoop}
+            onChange={(e) => {
+              setHoop(e.target.value);
+              setNotice("");
+            }}
+          >
+            {Array.from(
+              { length: Math.min(99, highest + 1) },
+              (_, i) => "Hoop " + (i + 1),
+            ).map((h) => (
+              <option key={h}>{h}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Drill run{" "}
+          <select
+            value={run}
+            onChange={(e) => {
+              setRun(Number(e.target.value));
+              setNotice("");
+            }}
+          >
+            {runs.map((n) => (
+              <option key={n} value={n}>
+                Run {n}
+              </option>
+            ))}
+            {completed && <option value={latest + 1}>Repeat drill</option>}
+          </select>
+        </label>
+      </fieldset>
+      {anotherRecorder && (
+        <p>
+          Another manager is recording at this hoop.
+          {canManage
+            ? " To switch recorders, use Change hoop recorder."
+            : " Choose your hoop to record."}
+        </p>
+      )}
+      {canManage && claims?.[key] !== true && confirmed.length > 0 && (
+        <details>
+          <summary>Change hoop recorder</summary>
+          <button
+            type="button"
+            disabled={busy || !!batch}
+            onClick={() => void takeOver()}
+          >
+            Take over this hoop
+          </button>
+        </details>
+      )}
+      <fieldset
+        disabled={busy || batch?.sent || anotherRecorder}
+        className="entry-fields"
+      >
+        <SpotShooting
+          key={key}
+          hoopKey={key}
+          session={displayed}
+          onChange={record}
+        />
+      </fieldset>
+      {batch && (
+        <p>
+          Save this hoop before leaving or submitting the practice. These
+          entries are still on this tab.
+        </p>
+      )}
+      <button
+        type="button"
+        className="primary"
+        disabled={!batch || busy}
+        onClick={() => batch && void save(batch)}
+      >
+        {busy ? "Saving…" : "Save hoop to practice"}
+      </button>
+      {notice && <p role="status">{notice}</p>}
+      {batch && (batch.sent || anotherRecorder) && !busy && (
+        <details>
+          <summary>Recover hoop entries</summary>
+          <button
+            onClick={() =>
+              download("hoop-entries.json", JSON.stringify(batch, null, 2))
+            }
+          >
+            Download entries
+          </button>
+          <button
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Clear these entries from this tab and reload the team's saved hoop?",
+                )
+              ) {
+                keep(null);
+                setNotice("");
+                void refresh().catch((error) => setNotice(entryError(error)));
+              }
+            }}
+          >
+            Clear local copy and reload
+          </button>
+        </details>
+      )}
+    </section>
+  );
+}

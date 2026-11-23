@@ -20,6 +20,15 @@ test("shooters alternate spots, wait together and keep corrected run results", a
   await drill.getByRole("checkbox", { name: new RegExp(other) }).check();
   await drill.getByRole("checkbox", { name: new RegExp(a) }).check();
   await b("Start rotation 1").click();
+  await drill
+    .getByRole("combobox", { name: "Hoop", exact: true })
+    .selectOption("Hoop 2");
+  await expect(
+    drill.getByRole("checkbox", { name: new RegExp(other) }),
+  ).toBeDisabled();
+  await drill
+    .getByRole("combobox", { name: "Hoop", exact: true })
+    .selectOption("Hoop 1");
   await b("Make for " + other).click();
   await expect(b("Right short corner")).toHaveAttribute("aria-pressed", "true");
   await b("Miss for " + other).click();
