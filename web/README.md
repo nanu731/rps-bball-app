@@ -554,3 +554,12 @@ signed-in team view with owner administration available.
 Hosted Gmail delivery and sign-in from a new email link remain unverified.
 This deployment requested no email, changed no backend settings and did not
 enable owner notifications.
+
+
+## Recording Spot shooting at practice
+
+Each manager opens the same team practice, chooses **Record at a hoop**, selects their hoop, and selects players in shooting order. **Start rotation 1** reserves the group. During each turn, tap **Make** or **Miss** and use **Next shooter** on the coach’s call. After everyone at the hoop shoots, wait for the coach, then advance the rotation. **Save hoop to practice** shares buffered entries. Save before handing the hoop to another manager. Staff can open **Correct attempts or totals** to fix a total or move a shot to its shooter.
+
+In **Plan**, enter an activity name and tap **Add activity** to record what happened. In **Practice timeline**, open the Spot shooting results to see totals and individual charts. Each repeat run has its own results. Estimated locations from total corrections are labeled on the charts.
+
+Shared recording uses migrations `202611230002_web_spot_hoops.sql` and `202611230003_web_practice_activity.sql`. The local PostgreSQL integration exercises two concurrent staff saves, stale writes, duplicate-player prevention, recorder handoff and practice submission. The LAN tablet preview uses sample data in one tab. Hosted acceptance requires the migrations, the matching web build and a two-account test in the approved nonproduction team.
