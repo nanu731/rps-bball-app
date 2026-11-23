@@ -104,6 +104,10 @@ they are requirements, not claims that the current app implements them.
   and verify their own entries. This supersedes the earlier manager upload
   restriction. The owner is also a manager and retains full administration and
   access. Roles must not be mutually exclusive.
+- Every approved team member can view the Roster. Only coaches and the owner
+  can add or edit entries. First name, last name and jersey number are required
+  when saving a player. A profile photo is optional and team-only. Keep existing
+  roster identities and recorded stat history.
 - Practice plans support BOTH PDF upload and the editable plan builder. Make
   shared upcoming plans readable before practice, independently of publication
   of collected practice results. Do not promise PDF-to-editable-plan conversion.

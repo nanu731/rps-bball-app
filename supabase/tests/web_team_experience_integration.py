@@ -114,8 +114,52 @@ def run(sql):
     preset(manager,'player')
     assert not access(manager)['can_propose_stats']
     denied('demoted manager cannot write a new game',lambda:rpc(manager,'stats_create_game',**dict(game_args,p_game_id=uid())))
+    player_id=uid()
+    def save_roster(actor, **changes):
+        args=dict(p_team_id=team,p_roster_id=player_id,p_expected_version=None,
+                  p_expected_access_revision=access(actor)['access_revision'],
+                  p_first_name='Test',p_last_name='Player',p_jersey_number='00',p_photo=None)
+        return rpc(actor,'web_save_roster_player',**dict(args,**changes))
+    def roster_for(actor):
+        return rpc(actor,'web_roster',p_team_id=team)
+    def rejected(code, fn):
+        try: fn()
+        except RuntimeError as error:
+            assert code in str(error)
+        else: raise AssertionError('Expected '+code)
+    assert roster_for(owner)['can_edit'] and roster_for(coach)['can_edit']
+    assert not roster_for(player)['can_edit'] and not roster_for(manager)['can_edit']
+    denied('outsider cannot see roster',lambda:roster_for(outsider))
+    denied('anonymous role cannot invoke the roster',lambda:sql(f"begin;set local role anon;select public.web_roster('{team}');commit;"))
+    denied('authenticated role cannot read the private photo table',lambda:sql("begin;set local role authenticated;select * from team_private.web_roster_profiles;commit;"))
+    denied('player cannot add roster entry',lambda:save_roster(player))
+    preset(manager,'manager')
+    rpc(owner,'team_set_capability',p_team_id=team,p_user_id=manager,p_capability='roster.manage',p_enabled=True,p_expected_access_revision=access(owner)['access_revision'])
+    denied('manager cannot add roster entries through a legacy grant',lambda:save_roster(manager))
+    denied('manager cannot use legacy roster RPC',lambda:rpc(manager,'team_save_roster',p_team_id=team,p_display_name='Test Denied',p_jersey_number='00',p_expected_access_revision=access(manager)['access_revision']))
+    rejected('22023',lambda:save_roster(coach,p_first_name=' '))
+    rejected('22023',lambda:save_roster(coach,p_jersey_number='XX'))
+    rejected('22023',lambda:save_roster(coach,p_photo='AAAAAA=='))
+    assert save_roster(coach)==player_id
+    rejected('PT409',lambda:save_roster(coach))
+    entry=next(p for p in roster_for(player)['players'] if p['id']==player_id)
+    assert entry['number']=='00' and entry['last_name']=='Player' and entry['photo'] is None
+    # JPEG marker envelope for SQL checks; browser tests exercise a decoded image.
+    photo='/9j/4P/Z'
+    assert save_roster(owner,p_expected_version=1,p_first_name='Updated',p_photo=photo)==player_id
+    entry=next(p for p in roster_for(manager)['players'] if p['id']==player_id)
+    assert entry['photo']==photo and entry['version']==2 and entry['first_name']=='Updated'
+    assert sql(f"select display_name from public.roster_entry_revisions where roster_id='{player_id}' and version=1;")=='Test Player'
+    rejected('PT409',lambda:save_roster(coach,p_expected_version=1))
+    preset(coach,'manager')
+    assert not roster_for(coach)['can_edit']
+    denied('coach demotion ends roster editing',lambda:save_roster(coach,p_expected_version=2))
+    assert save_roster(owner,p_expected_version=2)==player_id
+    assert next(p for p in roster_for(player)['players'] if p['id']==player_id)['photo'] is None
+    print('PASS roster names, photos, role fences, and preserved player revisions',flush=True)
     sql(f"update public.team_memberships set status='removed' where team_id='{team}' and user_id='{coach}';")
     denied('removed staff member denied current access',lambda:access(coach))
+    denied('removed staff member cannot read roster',lambda:roster_for(coach))
 
 if __name__ == '__main__':
     import argparse, re, sys

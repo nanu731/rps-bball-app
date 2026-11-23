@@ -5,6 +5,7 @@ import {
   type ApplicantDraft,
 } from "./Admission.tsx";
 import { Results } from "./Results.tsx";
+import { Roster } from "./Roster.tsx";
 import { WebSessions } from "./WebSessions.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
@@ -54,7 +55,7 @@ const capabilityLabel = (cap: string) =>
     "stats.review": "Verify after-game stats",
     "stats.publish": "Publish own after-game stats",
     "datasets.reopen": "Allow stat corrections",
-    "roster.manage": "Manage roster",
+    "roster.manage": "Legacy roster grant",
     "members.manage": "Manage members",
     "sessions.manage": "Plan sessions and assign recorders",
     "sessions.record": "Record assigned sessions",
@@ -824,8 +825,6 @@ function SharedTeam({
     [identities, setIdentities] = useState<
       { user_id: string; email: string | null; phone: string | null }[]
     >([]),
-    [rosterName, setRosterName] = useState(""),
-    [rosterNumber, setRosterNumber] = useState(""),
     [opponent, setOpponent] = useState(""),
     [date, setDate] = useState(new Date().toLocaleDateString("en-CA")),
     [venue, setVenue] = useState("home"),
@@ -1032,15 +1031,7 @@ function SharedTeam({
       });
       sessionStorage.removeItem(adminKey);
       setAdminAttempt(null);
-      setAdminReceipt(
-        name === "team_save_roster"
-          ? "Team player added."
-          : "Team access updated.",
-      );
-      if (name === "team_save_roster") {
-        setRosterName("");
-        setRosterNumber("");
-      }
+      setAdminReceipt("Team access updated.");
       await load();
       setMembers(
         await server.rows(
@@ -1240,65 +1231,6 @@ function SharedTeam({
               onDenied={conceal}
               onKnown={setRequestedApplicants}
             />
-          )}
-          {access.is_owner && (
-            <details>
-              <summary>Team roster</summary>
-              <p>
-                Add only player information approved for this team. New server
-                identities do not replace or upload temporary device players.
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void adminCommand("team_save_roster", {
-                    p_display_name: rosterName.trim(),
-                    p_jersey_number: rosterNumber.trim(),
-                  });
-                }}
-              >
-                <div className="field-grid">
-                  <label className="field">
-                    Team player name
-                    <input
-                      required
-                      maxLength={100}
-                      value={rosterName}
-                      disabled={busy || adminLocked}
-                      onChange={(e) => setRosterName(e.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    Team jersey number
-                    <input
-                      required
-                      maxLength={10}
-                      value={rosterNumber}
-                      disabled={busy || adminLocked}
-                      onChange={(e) => setRosterNumber(e.target.value)}
-                    />
-                  </label>
-                </div>
-                <button
-                  type="submit"
-                  disabled={
-                    busy ||
-                    adminLocked ||
-                    !rosterName.trim() ||
-                    !rosterNumber.trim()
-                  }
-                >
-                  Add team player
-                </button>
-              </form>
-              <ul>
-                {roster.map((p) => (
-                  <li key={p.id}>
-                    #{p.number} {p.name}
-                  </li>
-                ))}
-              </ul>
-            </details>
           )}
           <details>
             <summary>Member access · account codes</summary>
@@ -1558,10 +1490,15 @@ function SharedTeam({
       )}
       {access && (
         <Tabs
-          items={["Published results", "After-game stats", "Practices & shots"]}
+          items={[
+            "Published results",
+            "After-game stats",
+            "Practices & shots",
+            "Roster",
+          ]}
           value={section}
           onChange={(next) => {
-            if (navigationGuard.current() && next !== section) {
+            if (next !== section && navigationGuard.current()) {
               setChartGame(null);
               setSection(next);
             }
@@ -1569,7 +1506,15 @@ function SharedTeam({
           label="Team section"
         />
       )}
-      {section === "Published results" && access ? (
+      {section === "Roster" && access ? (
+        <Roster
+          server={server}
+          team={team.id}
+          onDenied={conceal}
+          onSaved={load}
+          navigationGuard={navigationGuard}
+        />
+      ) : section === "Published results" && access ? (
         <Results
           server={server}
           team={team.id}

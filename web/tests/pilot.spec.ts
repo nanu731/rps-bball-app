@@ -644,7 +644,7 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
   ).toHaveCount(0);
 });
 
-test("published results, recording shortcuts and saved plan sharing", async ({
+test("team results, recording, roster and saved plan sharing", async ({
   page,
 }) => {
   page.setDefaultTimeout(7000);
@@ -718,6 +718,17 @@ test("published results, recording shortcuts and saved plan sharing", async ({
   let sharedPlan: object[] = [];
   let resultFails = false;
   let shareRequests = 0;
+  let canEditRoster = true;
+  const rosterRows: {
+    id: string;
+    display_name: string;
+    number: string;
+    version: number;
+    first_name: string;
+    last_name: string;
+    photo: string | null;
+  }[] = [];
+  let rosterWrites = 0;
   const entry = {
     id: practice.id,
     kind: "practice",
@@ -770,7 +781,24 @@ test("published results, recording shortcuts and saved plan sharing", async ({
         },
       ];
     }
+    if (name === "web_save_roster_player") {
+      rosterWrites++;
+      const row = {
+        id: args.p_roster_id,
+        display_name: args.p_first_name + " " + args.p_last_name,
+        number: args.p_jersey_number,
+        version: (args.p_expected_version ?? 0) + 1,
+        first_name: args.p_first_name,
+        last_name: args.p_last_name,
+        photo: args.p_photo,
+      };
+      const at = rosterRows.findIndex((p) => p.id === row.id);
+      if (at < 0) rosterRows.push(row);
+      else rosterRows[at] = row;
+      return route.fulfill({ json: row.id, headers });
+    }
     const replies: Record<string, unknown> = {
+      web_roster: { can_edit: canEditRoster, players: rosterRows },
       user,
       web_signup_status: { has_access: true, configured: true, request: null },
       team_access: {
@@ -922,6 +950,81 @@ test("published results, recording shortcuts and saved plan sharing", async ({
     page.getByRole("button", { name: "Create team shot chart", exact: true }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Back to game", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.getByRole("button", { name: "Roster", exact: true }),
+  ).toBeInViewport();
+  await page.getByRole("button", { name: "Roster", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "No players yet", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Add player", exact: true }).click();
+  const form = page.locator(".roster-form");
+  await form.getByRole("button", { name: "Save player", exact: true }).click();
+  expect(rosterWrites).toBe(0);
+  const first = form.getByLabel("First name", { exact: true });
+  const last = form.getByLabel("Last name", { exact: true });
+  const number = form.getByLabel("Jersey number", { exact: true });
+  await expect(first).toBeFocused();
+  await first.fill("Test");
+  await last.fill("Player");
+  await number.fill("00");
+  await form.getByRole("button", { name: "Save player", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Test Player saved." }),
+  ).toBeVisible();
+  await expect(page.locator(".roster-row")).toContainText("#00");
+  expect(rosterRows[0].photo).toBeNull();
+
+  await page
+    .getByRole("button", { name: "Edit Test Player", exact: true })
+    .click();
+  await expect(last).toHaveValue("Player");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 12;
+    canvas.height = 16;
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await form.getByLabel("Profile photo (optional)").setInputFiles({
+    name: "test-profile.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
+  const preview = form.getByRole("img", { name: "Selected profile photo" });
+  await expect
+    .poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(192);
+  await form.getByRole("button", { name: "Save player", exact: true }).click();
+  await expect
+    .poll(() =>
+      page
+        .locator(".roster-row img")
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBe(192);
+
+  canEditRoster = false;
+  await page
+    .getByRole("button", { name: "After-game stats", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Roster", exact: true }).click();
+  await expect(page.locator(".roster-row")).toContainText("Test Player");
+  await expect(
+    page.getByRole("button", { name: "Add player", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Edit Test Player", exact: true }),
+  ).toHaveCount(0);
+  expect(rosterWrites).toBe(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await page.screenshot({
+    path: evidence + "/phone-roster.local.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 820, height: 1180 });
   await page
     .getByRole("button", { name: "Practices & shots", exact: true })
     .click();

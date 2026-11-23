@@ -512,6 +512,9 @@ ul {
   color: var(--text);
   border-bottom-color: var(--accent);
 }
+.tabs > button:hover:not(:disabled):not([aria-current="page"]) {
+  border-bottom-color: transparent;
+}
 .session-list {
   background: var(--surface);
   border-block: 1px solid var(--border);
@@ -1909,4 +1912,42 @@ button {
 /* Verified contacts must reflow inside owner review at enlarged text sizes. */
 .team-administration {
   overflow-wrap: anywhere;
+}
+
+.roster-list {
+  padding: 0;
+  list-style: none;
+}
+.roster-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.roster-row strong {
+  overflow-wrap: anywhere;
+}
+.roster-avatar {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+.roster-number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .tabs[aria-label="Team section"] {
+    flex-wrap: wrap;
+    gap: 0 18px;
+  }
 }
