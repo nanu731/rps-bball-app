@@ -541,3 +541,16 @@ file, so provider lock enforcement is not independently established. Actual HTTP
 checks returned503/disabled with a valid project JWT and401 without authorization.
 No applicant record was requested and no email was sent. Private SMTP setup,
 sending activation and actual signed-user delivery remain separate gates.
+
+### Email-enabled nonproduction frontend — 2026-11-23
+
+The approved static Pages build from `9586570` is live on
+[`teamstats-nonproduction.pages.dev`](https://teamstats-nonproduction.pages.dev).
+Cloudflare reported a successful deployment. The live page loaded the prepared
+`index-x3Vm5Whl.js` and `index-BJIdNMaI.css` assets, displayed email signup,
+reset and Google controls during session checking, and reopened the existing
+signed-in team view with owner administration available.
+
+Hosted Gmail delivery and sign-in from a new email link remain unverified.
+This deployment requested no email, changed no backend settings and did not
+enable owner notifications.
