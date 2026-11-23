@@ -29,7 +29,10 @@ The operating budget remains strictly $0.
 - Develop the blueprint for a web app with Add Practice beside Add Game.
 - Practices need plans available as PDFs before practice and manager collection
   during practice. Keep an ordered record of what actually happened. An activity
-  can be listed by name alone; a tracked drill links to its results.
+  can be listed by name alone; a tracked drill links to its results. The coach
+  usually prepares the plan before practice. A coach, manager or owner can upload
+  it. During practice, staff can append an impromptu activity by name in one
+  short action, including when the original plan is a PDF.
 - Spot shooting is the only confirmed charted practice template. Groups shoot at different hoops.
   A manager opens Spot shooting, chooses their hoop and the players shooting
   there, and records each player's makes and misses. Left and right always mean
@@ -37,11 +40,24 @@ The operating budget remains strictly $0.
   all four rotations, usually with three players. One player shoots for 60
   seconds while teammates rebound. In paired rotations the shooter alternates
   spots after each attempt, including misses. The coach calls switches for the
-  whole gym. Every player gets a turn before the next rotation starts immediately.
+  whole gym using the gym clock. Each hoop manager taps Next shooter on the call.
+  Each shooter starts at the elbow in rotations 1 and 3. In rotation 2 either
+  elbow may start; suggest right and let the manager switch before recording.
+  Show the current spot and alternate on each make or miss. A group finishing
+  early waits. Managers advance to the next rotation on the coach’s call after
+  all hoops finish. There is no in-app drill timer.
+  One manager per hoop records concurrently into the same shared practice and
+  drill run. Combine all hoop records in team results under the existing
+  viewing/review permissions.
   A second run in one practice must keep separate results. Other charted drill
   protocols await coach input; managers never have to name nine spots to begin.
   Staff need to correct totals and move a wrongly credited attempt to the right
-  player, with corresponding chart and total updates.
+  player, with corresponding chart and total updates. For an additional attempt
+  whose location is unknown, credit the player's total and assign it to their
+  least-attempted spot. Retain the estimated origin so the coach can distinguish
+  inferred location from observed location. Proposed default: count attempts
+  within this run, use eligible spots for the known rotation if available, and
+  break ties deterministically. Do not recalculate old assignments on read.
 
   | Rotation | Shooting spots |
   | --- | --- |
@@ -187,8 +203,6 @@ retained for later scope review; they are not silently deleted or claimed ported
 
 Before detailed capture implementation obtain:
 
-- Confirm starting side for elbow-to-elbow, handling of uneven group sizes,
-  and how to represent total corrections when the spot is unknown.
 - TODO_GAME_CLOCK_RULES: period lengths/overtime, who starts/stops/corrects the
   clock, and how other managers share it. The running clock is confirmed; exact
   operation is not. It is a manager-maintained reference, not verified official
