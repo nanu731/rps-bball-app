@@ -2095,3 +2095,12 @@ button {
     margin-block: 16px;
   }
 }
+
+.bulletin-spread{display:grid;grid-template-columns: minmax(0,1.6fr) minmax(0,1fr);gap:clamp(18px,4vw,52px);align-items:start}
+.bulletin-spread h2{font-size:1rem}
+.bulletin-spread h3{font:700 clamp(1.6rem,3vw,2.6rem)/1.1 var(--display);margin:.4em 0}
+.bulletin-spread article{overflow-wrap:anywhere;padding-block:8px 14px;border-bottom:1px solid var(--border)}
+.bulletin-spread article p{white-space:pre-wrap}
+.bulletin-practice{padding:24px;background:var(--masthead);color:white}
+.bulletin-practice :is(h2,h3,p){color:inherit}
+@media(max-width:700px){.bulletin-spread{grid-template-columns:1fr}}

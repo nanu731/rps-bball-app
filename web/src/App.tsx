@@ -13,6 +13,7 @@ import {
 } from "./domain.ts";
 import { ManualEntry, ManualSummary } from "./Manual.tsx";
 import { CaptureEntry, ShotResults } from "./Capture.tsx";
+import { PreviewHome } from "./PreviewHome.tsx";
 import { Practice } from "./Practice.tsx";
 import { Connected } from "./Connected.tsx";
 import { Empty, Icon, Notice, Tabs, download, taskLabel } from "./ui.tsx";
@@ -23,7 +24,7 @@ const LOCAL = "teamstats.web.local.v1",
   DEMO = "teamstats.web.demo.v1";
 export default function App() {
   const [demo, setDemo] = useState(tabletPreview),
-    [screen, setScreen] = useState(tabletPreview ? "Workspace" : "Shared team"),
+    [screen, setScreen] = useState(tabletPreview ? "Team home" : "Shared team"),
     [filter, setFilter] = useState("All sessions"),
     [db, setDB] = useState<Ledger>(emptyLedger),
     [work, setWork] = useState<Ledger>(emptyLedger),
@@ -281,6 +282,7 @@ export default function App() {
       setError(entryError(e));
     }
   };
+  const homePractice = work.sessions.find((s) => s.kind === "practice");
   const open = (s: Session) => {
     setSelected(s.id);
     setTab(s.kind === "practice" ? "Plan" : "Court");
@@ -298,7 +300,13 @@ export default function App() {
             e.preventDefault();
             if (screen === "Shared team" && !sharedGuard.current()) return;
             setSelected(null);
-            setScreen(localTools ? "Workspace" : "Shared team");
+            setScreen(
+              tabletPreview
+                ? "Team home"
+                : localTools
+                  ? "Workspace"
+                  : "Shared team",
+            );
           }}
           className="wordmark"
           aria-label="Rutgers Prep Basketball home"
@@ -341,6 +349,7 @@ export default function App() {
           <aside className="sidebar">
             <nav aria-label="Workspace navigation">
               {[
+                ...(tabletPreview ? [["Team home", "court"]] : []),
                 ["Workspace", "calendar"],
                 ...(!tabletPreview ? [["Shared team", "user"]] : []),
                 ["Setup", "list"],
@@ -481,7 +490,18 @@ export default function App() {
                   {receipt}
                 </p>
               )}
-              {screen === "Shared team" ? (
+              {tabletPreview && screen === "Team home" ? (
+                <PreviewHome
+                  practice={homePractice}
+                  openPractice={() => {
+                    if (homePractice) {
+                      setScreen("Workspace");
+                      open(homePractice);
+                      setTab("Shooting");
+                    }
+                  }}
+                />
+              ) : screen === "Shared team" ? (
                 demo ? (
                   <Empty title="Leave the demo to use your team">
                     Exit the sample demo, then sign in from Team. Sample players
@@ -776,7 +796,7 @@ export default function App() {
                   </div>
                 </>
               )}
-              {screen !== "Shared team" && loaded && (
+              {screen !== "Shared team" && screen !== "Team home" && loaded && (
                 <div className="save-dock" ref={dock}>
                   <span>
                     {busy

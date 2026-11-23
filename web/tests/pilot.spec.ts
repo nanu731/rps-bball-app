@@ -635,7 +635,9 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
     await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
       0,
     );
-  await page.getByRole("link", { name: "Rutgers Prep Basketball home" }).click();
+  await page
+    .getByRole("link", { name: "Rutgers Prep Basketball home" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Sign in to TeamStats", exact: true }),
   ).toBeVisible();
@@ -1068,8 +1070,21 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
     page.getByRole("button", { name, exact: true });
   const openPractice = async () =>
     page.getByRole("button", { name: /TEST ONLY shooting practice/ }).click();
-  await openPractice();
-  await button("Shooting").click();
+  if (tabletPreview) {
+    await button("Post announcement").click();
+    await page.getByLabel("Title", { exact: true }).fill("Gym change");
+    await page
+      .getByLabel("Message", { exact: true })
+      .fill("Start at hoop two.");
+    await button("Post to team").click();
+    await expect(
+      page.getByRole("heading", { name: "Gym change" }),
+    ).toBeVisible();
+    await button("Open practice").click();
+  } else {
+    await openPractice();
+    await button("Shooting").click();
+  }
   await button("Spot shooting").click();
   await page.getByRole("checkbox", { name: /TEST ONLY Player A/ }).check();
   await page.getByRole("checkbox", { name: /TEST ONLY Player B/ }).check();
@@ -1093,7 +1108,12 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
     await button("My drafts").click();
     await button("Try sample demo").click();
   }
-  await openPractice();
+  if (tabletPreview) {
+    await expect(
+      page.getByRole("heading", { name: "Gym change" }),
+    ).toBeVisible();
+    await button("Open practice").click();
+  } else await openPractice();
   await button("Results").click();
   await button("View shot chart for TEST ONLY Player A").click();
   const chart = page.getByRole("region", {
