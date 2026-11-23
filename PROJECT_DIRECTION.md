@@ -30,6 +30,18 @@ The operating budget remains strictly $0.
 - Practices need plans available as PDFs before practice and manager collection
   during practice. Twelve-minute shooting needs individual results at nine
   coach-defined spots; free-throw conditioning needs makes and attempts.
+- Spot shooting is a confirmed practice drill. Groups shoot at different hoops.
+  A manager opens Spot shooting, chooses their hoop and the players shooting
+  there, and records each player's makes and misses. Left and right always mean
+  the shooter's perspective facing the hoop.
+
+  | Rotation | Shooting spots |
+  | --- | --- |
+  | 1 | Right elbow and right short corner |
+  | 2 | Right elbow and left elbow (elbow to elbow) |
+  | 3 | Left elbow and left short corner |
+  | 4 | Top of the key, three-pointers only |
+
 - Coaches change collection priorities through the season. Deflections, charges,
   missed box outs and event times are examples from the coach's notes.
 - Preserve coach-supplied names such as Blackjack, Drag deep, one-man-down,
