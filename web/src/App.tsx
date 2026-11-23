@@ -493,11 +493,11 @@ export default function App() {
               {tabletPreview && screen === "Team home" ? (
                 <PreviewHome
                   practice={homePractice}
-                  openPractice={() => {
+                  openPractice={(shooting) => {
                     if (homePractice) {
                       setScreen("Workspace");
                       open(homePractice);
-                      setTab("Shooting");
+                      if (shooting) setTab("Shooting");
                     }
                   }}
                 />
@@ -591,6 +591,7 @@ export default function App() {
                   {session.kind === "practice" ? (
                     <Practice
                       key={session.id}
+                      startWithSpotShooting={tabletPreview}
                       session={session}
                       onChange={change}
                       templates={work.templates}

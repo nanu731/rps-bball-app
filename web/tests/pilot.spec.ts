@@ -1080,12 +1080,12 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
     await expect(
       page.getByRole("heading", { name: "Gym change" }),
     ).toBeVisible();
-    await button("Open practice").click();
+    await button("Record spot shooting").click();
   } else {
     await openPractice();
     await button("Shooting").click();
+    await button("Spot shooting").click();
   }
-  await button("Spot shooting").click();
   await page.getByRole("checkbox", { name: /TEST ONLY Player A/ }).check();
   await page.getByRole("checkbox", { name: /TEST ONLY Player B/ }).check();
   await button("Start rotation 1").click();

@@ -18,6 +18,7 @@ export function Practice({
   tab,
   shared = false,
   canRecord = true,
+  startWithSpotShooting = false,
   provenance = "Draft on this device · not reviewed",
 }: {
   session: Session;
@@ -26,9 +27,10 @@ export function Practice({
   tab: string;
   shared?: boolean;
   canRecord?: boolean;
+  startWithSpotShooting?: boolean;
   provenance?: string;
 }) {
-  const [spotMode, setSpotMode] = useState(false);
+  const [spotMode, setSpotMode] = useState(startWithSpotShooting);
   const generalObservations = s.observations.filter(
     (o) => !isSpotObservation(o),
   );

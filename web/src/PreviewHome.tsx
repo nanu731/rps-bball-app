@@ -30,7 +30,7 @@ export function PreviewHome({
   openPractice,
 }: {
   practice?: Session;
-  openPractice: () => void;
+  openPractice: (shooting: boolean) => void;
 }) {
   const [posts, setPosts] = useState<Post[] | null>(() => {
     try {
@@ -151,7 +151,14 @@ export function PreviewHome({
             <>
               <h3>{practice.title}</h3>
               <p>{practice.date}</p>
-              <button onClick={openPractice}>Open practice</button>
+              <div className="actions">
+                <button onClick={() => openPractice(true)}>
+                  Record spot shooting
+                </button>
+                <button onClick={() => openPractice(false)}>
+                  Open practice
+                </button>
+              </div>
             </>
           ) : (
             <p>No practices yet.</p>
