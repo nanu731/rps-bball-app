@@ -25,7 +25,6 @@ const LOCAL = "teamstats.web.local.v1",
 export default function App() {
   const [demo, setDemo] = useState(tabletPreview),
     [screen, setScreen] = useState(tabletPreview ? "Team home" : "Shared team"),
-    [filter, setFilter] = useState("All sessions"),
     [db, setDB] = useState<Ledger>(emptyLedger),
     [work, setWork] = useState<Ledger>(emptyLedger),
     [loaded, setLoaded] = useState(false),
@@ -375,34 +374,17 @@ export default function App() {
                 </button>
               ))}
             </nav>
-            <div className="sidebar-note">
-              <strong>
-                {demo ? "Sample demo" : "My drafts · browser backups"}
-              </strong>
-              <p>
-                {demo
-                  ? "TEST ONLY sample players and games. Not sent to a team."
-                  : "Backups below contain My drafts only, not team entries."}
-              </p>
-              <button type="button" onClick={recovery}>
-                <Icon name="download" />
-                Download backup
-              </button>
-              <button type="button" onClick={() => file.current?.click()}>
-                Import backup
-              </button>
-              <input
-                hidden
-                type="file"
-                accept="application/json,.json"
-                ref={file}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void importRecovery(f);
-                  e.target.value = "";
-                }}
-              />
-            </div>
+            <input
+              hidden
+              type="file"
+              accept="application/json,.json"
+              ref={file}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void importRecovery(f);
+                e.target.value = "";
+              }}
+            />
           </aside>
         )}
         <main id="main">
@@ -442,6 +424,9 @@ export default function App() {
                   }
                 >
                   Download unreadable backup
+                </button>
+                <button type="button" onClick={() => file.current?.click()}>
+                  Import backup
                 </button>
               </div>
             </>
@@ -519,14 +504,24 @@ export default function App() {
                       setReceipt("");
                     }}
                   />
-                  <div className="actions">
-                    <button type="button" onClick={recovery}>
-                      Download backup
-                    </button>
-                    <button type="button" onClick={() => file.current?.click()}>
-                      Import backup
-                    </button>
-                  </div>
+                  <details className="draft-setting">
+                    <summary>Backups</summary>
+                    <p>
+                      Keep downloaded files private. They contain the players
+                      and stats in your drafts.
+                    </p>
+                    <div className="actions">
+                      <button type="button" onClick={recovery}>
+                        Download backup
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => file.current?.click()}
+                      >
+                        Import backup
+                      </button>
+                    </div>
+                  </details>
                 </>
               ) : session ? (
                 <>
@@ -636,170 +631,122 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <div className="page-heading">
-                    <div>
-                      <h1>Practices & games</h1>
-                    </div>
-                    <div className="actions">
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => setAdding("practice")}
-                      >
-                        <Icon name="plus" />
-                        Add practice
-                      </button>
-                      <button
-                        type="button"
-                        className="primary"
-                        onClick={() => setAdding("game")}
-                      >
-                        <Icon name="plus" />
-                        Add game
-                      </button>
-                    </div>
-                  </div>
-                  {adding && (
-                    <CreateSession
-                      kind={adding}
-                      cancel={() => setAdding(null)}
-                      create={async (title, date, venue, season) => {
-                        try {
-                          const s = {
-                            ...newSession(adding, title, date, work.players),
-                            venue,
-                            season,
-                          };
-                          if (
-                            await save({
-                              ...work,
-                              sessions: [s, ...work.sessions],
-                            })
-                          )
-                            open(s);
-                        } catch (e) {
-                          setError(entryError(e));
-                        }
-                      }}
-                    />
-                  )}
-                  <Tabs
-                    items={["All sessions", "Practices", "Games"]}
-                    value={filter}
-                    onChange={setFilter}
-                    label="Filter practices and games"
-                  />
-                  {work.sessions.length === 0 ? (
-                    <Empty title="Plan your next practice or game">
-                      Add a practice to plan drills, or add a game to record
-                      shots and after-game stats.
-                    </Empty>
-                  ) : (
-                    <>
-                      {(["practice", "game"] as const)
-                        .filter(
-                          (kind) =>
-                            filter === "All sessions" ||
-                            (filter === "Practices"
-                              ? kind === "practice"
-                              : kind === "game"),
-                        )
-                        .map((kind) => (
-                          <section
-                            key={kind}
-                            aria-label={
-                              kind === "practice" ? "Practices" : "Games"
+                  <h1>My drafts</h1>
+                  {(["practice", "game"] as const).map((kind) => (
+                    <section
+                      className="draft-group"
+                      key={kind}
+                      aria-label={kind === "practice" ? "Practices" : "Games"}
+                    >
+                      <div className="section-heading">
+                        <h2>{kind === "practice" ? "Practices" : "Games"}</h2>
+                        <button type="button" onClick={() => setAdding(kind)}>
+                          <Icon name="plus" />
+                          {kind === "practice" ? "Add practice" : "Add game"}
+                        </button>
+                      </div>
+                      {adding === kind && (
+                        <CreateSession
+                          kind={adding}
+                          cancel={() => setAdding(null)}
+                          create={async (title, date, venue, season) => {
+                            try {
+                              const s = {
+                                ...newSession(
+                                  adding,
+                                  title,
+                                  date,
+                                  work.players,
+                                ),
+                                venue,
+                                season,
+                              };
+                              if (
+                                await save({
+                                  ...work,
+                                  sessions: [s, ...work.sessions],
+                                })
+                              )
+                                open(s);
+                            } catch (e) {
+                              setError(entryError(e));
                             }
-                          >
-                            <h2>
-                              {kind === "practice" ? "Practices" : "Games"}
-                            </h2>
-                            {work.sessions.some((s) => s.kind === kind) ? (
-                              <div className="session-list">
-                                <div className="list-head">
-                                  <span>Practice or game</span>
-                                  <span>Players</span>
-                                  <span>Status</span>
-                                </div>
-                                {work.sessions
-                                  .filter((s) => s.kind === kind)
-                                  .map((s) => (
-                                    <div className="session-row" key={s.id}>
-                                      <span className="session-date">
-                                        <strong>{s.date.slice(8)}</strong>
-                                        <small>
-                                          {new Date(
-                                            s.date + "T12:00:00",
-                                          ).toLocaleDateString(undefined, {
-                                            month: "short",
-                                          })}
-                                        </small>
-                                      </span>
-                                      <button
-                                        type="button"
-                                        className="session-title session-open"
-                                        onClick={() => open(s)}
-                                      >
-                                        <strong>{s.title}</strong>
-                                        <small>
-                                          {s.kind === "practice"
-                                            ? "Practice plan & stats"
-                                            : "Game shots & after-game stats"}
-                                        </small>
-                                        <span>
-                                          {s.kind === "practice"
-                                            ? "Open practice"
-                                            : "Open game"}
-                                        </span>
-                                      </button>
-                                      <span className="session-collection">
-                                        {s.players.length} players included
-                                      </span>
-                                      <span className="badge">
-                                        Draft on this device
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setSelected(s.id);
-                                          setTab(
-                                            s.kind === "practice"
-                                              ? "Results"
-                                              : "Summary",
-                                          );
-                                          setAdding(null);
-                                        }}
-                                      >
-                                        View results
-                                        <Icon name="arrow" />
-                                      </button>
-                                    </div>
-                                  ))}
+                          }}
+                        />
+                      )}
+                      {work.sessions.some((s) => s.kind === kind) ? (
+                        <div className="session-list">
+                          <div className="list-head">
+                            <span>
+                              {kind === "practice" ? "Practice" : "Game"}
+                            </span>
+                            <span>Players</span>
+                            <span>Status</span>
+                          </div>
+                          {work.sessions
+                            .filter((s) => s.kind === kind)
+                            .map((s) => (
+                              <div className="session-row" key={s.id}>
+                                <span className="session-date">
+                                  <strong>{s.date.slice(8)}</strong>
+                                  <small>
+                                    {new Date(
+                                      s.date + "T12:00:00",
+                                    ).toLocaleDateString(undefined, {
+                                      month: "short",
+                                    })}
+                                  </small>
+                                </span>
+                                <button
+                                  type="button"
+                                  className="session-title session-open"
+                                  onClick={() => open(s)}
+                                >
+                                  <strong>{s.title}</strong>
+                                  <small>
+                                    {s.kind === "practice"
+                                      ? "Practice plan & stats"
+                                      : "Game shots & after-game stats"}
+                                  </small>
+                                  <span>
+                                    {s.kind === "practice"
+                                      ? "Open practice"
+                                      : "Open game"}
+                                  </span>
+                                </button>
+                                <span className="session-collection">
+                                  {s.players.length} players included
+                                </span>
+                                <span className="badge">
+                                  Draft on this device
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelected(s.id);
+                                    setTab(
+                                      s.kind === "practice"
+                                        ? "Results"
+                                        : "Summary",
+                                    );
+                                    setAdding(null);
+                                  }}
+                                >
+                                  View results
+                                  <Icon name="arrow" />
+                                </button>
                               </div>
-                            ) : (
-                              <Empty
-                                title={
-                                  kind === "practice"
-                                    ? "No practices yet"
-                                    : "No games yet"
-                                }
-                              >
-                                {kind === "practice"
-                                  ? "Add a practice to plan drills and record results."
-                                  : "Add a game to record shots and after-game stats."}
-                              </Empty>
-                            )}
-                          </section>
-                        ))}
-                    </>
-                  )}
-                  <div className="workspace-footer">
-                    <h2>Keep each stat sheet separate</h2>
-                    <p>
-                      Shot-chart entries do not fill in after-game totals.
-                      Drafts saved here are not team results.
-                    </p>
-                  </div>
+                            ))}
+                        </div>
+                      ) : (
+                        <p className="muted">
+                          {kind === "practice"
+                            ? "No practices yet"
+                            : "No games yet"}
+                        </p>
+                      )}
+                    </section>
+                  ))}
                 </>
               )}
               {screen !== "Shared team" && screen !== "Team home" && loaded && (
@@ -932,18 +879,11 @@ function Setup({ db, change }: { db: Ledger; change: (s: Ledger) => void }) {
       <div className="page-heading">
         <div>
           <h1>Draft settings</h1>
-          <p>
-            Players and stat-tracking templates for your drafts on this device.
-          </p>
+          <p>These settings apply to drafts on this device.</p>
         </div>
       </div>
-      <Notice>
-        These players and templates are only for drafts in this browser. Your
-        team roster is separate. Earlier entries keep their original player
-        details and tracking rules.
-      </Notice>
-      <section>
-        <h2>My draft players</h2>
+      <details className="draft-setting">
+        <summary>Players</summary>
         <form
           className="inline-form"
           onSubmit={(e) => {
@@ -1002,13 +942,10 @@ function Setup({ db, change }: { db: Ledger; change: (s: Ledger) => void }) {
             No players added yet. Add only names you have permission to use.
           </p>
         )}
-      </section>
-      <section>
-        <h2>Stat-tracking templates</h2>
-        <p>
-          Use your coach’s drill names and what counts. Changing a template does
-          not change earlier entries.
-        </p>
+      </details>
+      <details className="draft-setting">
+        <summary>Tracking templates</summary>
+        <p>Save a counting rule to reuse in future practices or games.</p>
         <form
           className="create-form"
           onSubmit={(e) => {
@@ -1112,19 +1049,8 @@ function Setup({ db, change }: { db: Ledger; change: (s: Ledger) => void }) {
             </button>
           </div>
         ))}
-      </section>
+      </details>
       {issue && <Notice error>{issue}</Notice>}
-      <section>
-        <h2>Back up your drafts</h2>
-        <p>
-          Browser data can be cleared. Download a backup and keep it somewhere
-          private: it may contain player information. Nothing is sent
-          automatically. This backs up browser drafts, not your team account.
-        </p>
-        <p className="muted">
-          Use only team-approved player information and coach-provided rules.
-        </p>
-      </section>
     </>
   );
 }

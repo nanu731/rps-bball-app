@@ -407,6 +407,10 @@ test("task wording separates device drafts, team sign-in and draft settings", as
   );
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page
+    .locator("summary")
+    .filter({ hasText: /^Players$/ })
+    .click();
+  await page
     .getByRole("textbox", { name: "Player name", exact: true })
     .fill("TEST ONLY Copy player");
   await page
@@ -419,6 +423,10 @@ test("task wording separates device drafts, team sign-in and draft settings", as
   await expect(
     page.getByText("Sample data saved in this browser only.", { exact: true }),
   ).toBeVisible();
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Tracking templates$/ })
+    .click();
   await page
     .getByRole("textbox", { name: "Template name", exact: true })
     .fill("TEST ONLY Copy drill");
@@ -462,7 +470,7 @@ test("unreadable browser drafts show a recovery action without echoing private c
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Plan your next practice or game", { exact: true }),
+    page.getByRole("region", { name: "Practices", exact: true }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Retry load", exact: true }).click();
   expect(
@@ -474,7 +482,7 @@ test("unreadable browser drafts show a recovery action without echoing private c
   });
 });
 
-test("session groups, filters and type-specific actions open the correct records", async ({
+test("practice and game draft sections and type-specific actions open the correct records", async ({
   page,
 }) => {
   await demo(page);
@@ -512,8 +520,9 @@ test("session groups, filters and type-specific actions open the correct records
   await page
     .getByRole("button", { name: "All practices & games", exact: true })
     .click();
-  await page.getByRole("button", { name: "Games", exact: true }).click();
-  await expect(practices).toHaveCount(0);
+  await expect(
+    practices.getByRole("button", { name: "Add practice" }),
+  ).toBeVisible();
   await games.getByRole("button", { name: /Open game/ }).click();
   await expect(
     page.getByRole("heading", { name: "TEST ONLY opponent", exact: true }),
@@ -521,8 +530,7 @@ test("session groups, filters and type-specific actions open the correct records
   await page
     .getByRole("button", { name: "All practices & games", exact: true })
     .click();
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
-  await expect(games).toHaveCount(0);
+  await expect(games.getByRole("button", { name: "Add game" })).toBeVisible();
   await expect(
     practices.getByRole("button", { name: /Open practice/ }),
   ).toHaveCount(1);
@@ -540,15 +548,10 @@ test("session groups, filters and type-specific actions open the correct records
   await page
     .getByRole("button", { name: "Try sample demo", exact: true })
     .click();
-  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await expect(games.getByText("No games yet", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "No games yet", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Add a game to record shots and after-game stats.", {
-      exact: true,
-    }),
-  ).toBeVisible();
+    practices.getByRole("button", { name: /Open practice/ }),
+  ).toHaveCount(1);
 });
 
 test("login-first landing keeps legacy browser tools separate and never asks normal users for server keys", async ({
@@ -572,7 +575,7 @@ test("login-first landing keeps legacy browser tools separate and never asks nor
   ).toHaveCount(0);
   await page.getByRole("button", { name: "My drafts", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Practices & games", exact: true }),
+    page.getByRole("heading", { name: "My drafts", exact: true }),
   ).toBeVisible();
 });
 

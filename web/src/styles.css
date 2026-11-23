@@ -2106,3 +2106,8 @@ button {
 .bulletin-practice{padding:24px;background:var(--masthead);color:white}
 .bulletin-practice :is(h2,h3,p){color:inherit}
 @media(max-width:700px){.bulletin-spread{grid-template-columns:1fr}}
+
+.draft-group, .draft-setting { border-top: 1px solid var(--border); padding-block: 1rem; }
+.draft-group { margin-block-start: 1.5rem; }
+.draft-group > .section-heading { margin-bottom: .75rem; }
+.draft-setting > summary { cursor: pointer; padding-block: .75rem; font-weight: 700; }
