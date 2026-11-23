@@ -71,7 +71,7 @@ export function SpotChart({
   shots,
 }: {
   name: string;
-  shots: { spot: string; make: boolean }[];
+  shots: { spot: string; make: boolean; estimated?: boolean }[];
 }) {
   const [sheet, setSheet] = useState(0);
   const results = zones.map((zone) => ({
@@ -170,6 +170,9 @@ export function SpotChart({
           </button>
         </div>
       )}
+      {shots.some((s) => s.estimated) && (
+        <p>Estimated locations are included in the totals below.</p>
+      )}
       <Scroller label="Shot totals">
         <table aria-label="All attempts by shooting spot">
           <thead>
@@ -185,7 +188,14 @@ export function SpotChart({
               const makes = z.attempts.filter((s) => s.make).length;
               return (
                 <tr key={z.spot}>
-                  <th scope="row">{z.spot}</th>
+                  <th scope="row">
+                    {z.spot}
+                    {z.attempts.some((s) => s.estimated) && (
+                      <small>
+                        {z.attempts.filter((s) => s.estimated).length} estimated
+                      </small>
+                    )}
+                  </th>
                   <td>{makes}</td>
                   <td>{z.attempts.length - makes}</td>
                   <td>{z.attempts.length}</td>

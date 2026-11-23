@@ -26,9 +26,19 @@ const attempt: Template = {
   definition: "One observed shot, identified by hoop, rotation and named spot.",
   version: 1,
 };
-const hoops = ["Hoop 1", "Hoop 2", "Hoop 3"];
+const turn: Template = {
+  ...phase,
+  id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa04",
+  name: "Spot shooting turn",
+  definition: "Position in the hoop's shooting order.",
+};
+const hoopPattern = /^Hoop ([1-9]\d?)(?: \/ Run ([1-9]\d*))?$/;
+const starts = ["Right elbow", "Right elbow", "Left elbow", "Top of the key"];
+function runOf(note: string) {
+  return Number(note.split(" · ")[0].split(" / Run ")[1] ?? 1);
+}
 export function isSpotObservation(o: Observation) {
-  return [member.id, phase.id, attempt.id].includes(o.template.id);
+  return [member.id, phase.id, attempt.id, turn.id].includes(o.template.id);
 }
 function observed(
   template: Template,
@@ -47,107 +57,209 @@ function observed(
     ...(supersedes ? { supersedes } : {}),
   };
 }
-function readShots(records: Observation[]) {
-  return records.flatMap((o) => {
-    if (
-      o.template.id !== attempt.id ||
-      !o.playerID ||
-      o.values.attempts !== "1" ||
-      !["0", "1"].includes(o.values.made)
-    )
-      return [];
-    const [hoop, rotation, spot] = o.note.split(" · ");
-    const spots: readonly string[] = rotationSpots[Number(rotation) - 1] ?? [];
-    if (!hoops.includes(hoop) || !spots.includes(spot)) return [];
-    return [
-      {
-        id: o.id,
-        playerID: o.playerID,
-        hoop,
-        rotation: Number(rotation),
-        spot,
-        make: o.values.made === "1",
-      },
-    ];
-  });
+function readShots(records: Observation[], history: Observation[]) {
+  const positions = new Map<string, number>();
+  history.forEach((o, i) =>
+    positions.set(o.id, o.supersedes ? (positions.get(o.supersedes) ?? i) : i),
+  );
+  return records
+    .flatMap((o) => {
+      if (
+        o.template.id !== attempt.id ||
+        !o.playerID ||
+        o.values.attempts !== "1" ||
+        !["0", "1"].includes(o.values.made)
+      )
+        return [];
+      const [hoop, rotation, spot, estimate] = o.note.split(" · ");
+      const spots: readonly string[] =
+        rotationSpots[Number(rotation) - 1] ?? [];
+      if (!hoopPattern.test(hoop) || !spots.includes(spot)) return [];
+      return [
+        {
+          id: o.id,
+          estimated: estimate === "estimated",
+          playerID: o.playerID,
+          hoop,
+          rotation: Number(rotation),
+          spot,
+          make: o.values.made === "1",
+        },
+      ];
+    })
+    .sort((a, b) => (positions.get(a.id) ?? 0) - (positions.get(b.id) ?? 0));
 }
+type Shot = ReturnType<typeof readShots>[number];
+const withdraw = (o: Observation): Observation => ({
+  ...o,
+  id: id(),
+  supersedes: o.id,
+  correctedAt: new Date().toISOString(),
+  withdrawn: true,
+});
 export function SpotShooting({
   session: s,
   onChange,
   playerFilter = "all",
+  hoopKey,
+  startRun = 1,
 }: {
   session: Session;
   onChange?: (s: Session) => void;
   playerFilter?: string;
+  hoopKey?: string;
+  startRun?: number;
 }) {
-  const [hoop, setHoop] = useState(hoops[0]);
-  const [selection, setSelection] = useState<string[] | null>(null);
-  const [selectedSpot, setSpot] = useState("");
+  const [localHoop, setHoop] = useState("Hoop 1");
+  const [selectedRun, setRun] = useState(startRun);
+  const run = hoopKey ? runOf(hoopKey) : selectedRun;
+  const hoop = hoopKey ?? (run === 1 ? localHoop : localHoop + " / Run " + run);
+  const records = currentObservations(s.observations).filter(isSpotObservation);
+  const occupied = records
+    .filter((o) => o.template.id === phase.id && runOf(o.note) === run)
+    .flatMap((o) => {
+      const match = hoopPattern.exec(o.note);
+      return match ? [Number(match[1])] : [];
+    });
+  const lastStation = Math.max(3, ...occupied, Number(localHoop.slice(5)));
+  const nextStation = occupied.includes(lastStation)
+    ? Math.min(99, lastStation + 1)
+    : lastStation;
+  const hoops = Array.from(
+    { length: nextStation },
+    (_, i) => "Hoop " + (i + 1),
+  );
+  const knownRuns = Array.from(
+    new Set([1, run, ...records.map((o) => runOf(o.note))]),
+  ).sort((a, b) => a - b);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [editingGroup, setEditingGroup] = useState(false);
+  const [override, setSpot] = useState("");
   const [chart, setChart] = useState("");
   const [message, setMessage] = useState("");
-  const records = currentObservations(s.observations).filter(isSpotObservation);
-  const members = records.filter(
-    (o) => o.template.id === member.id && o.note === hoop,
-  );
-  const phaseRecord = records.find(
-    (o) => o.template.id === phase.id && o.note === hoop,
-  );
+  const scoped = records.filter((o) => o.note === hoop);
+  const group = scoped
+    .filter((o) => o.template.id === member.id)
+    .flatMap((o) => s.players.filter((p) => p.id === o.playerID));
+  const phaseRecord = scoped.find((o) => o.template.id === phase.id);
+  const turnRecord = scoped.find((o) => o.template.id === turn.id);
   const round = Number(phaseRecord?.values.count ?? 0);
-  const group = s.players.filter((p) =>
-    members.some((o) => o.playerID === p.id),
-  );
-  const picked = selection ?? group.map((p) => p.id);
-  const spots: readonly string[] = rotationSpots[round - 1] ?? [];
-  const spot = spots.includes(selectedSpot) ? selectedSpot : spots[0];
-  const shots = readShots(records);
+  const index = Number(turnRecord?.values.count ?? 0);
+  const shooter = group[index];
+  const shots = readShots(records, s.observations);
   const hoopShots = shots.filter((shot) => shot.hoop === hoop);
+  const spots = rotationSpots[round - 1] ?? [];
   const last = hoopShots.at(-1);
-  const append = (fresh: Observation[]) =>
-    onChange?.({ ...s, observations: [...s.observations, ...fresh] });
-  const withdraw = (o: Observation): Observation => ({
-    ...o,
-    id: id(),
-    supersedes: o.id,
-    correctedAt: new Date().toISOString(),
-    withdrawn: true,
-  });
-  function start() {
-    if (!picked.length) return;
-    const additions = picked
-      .filter((p) => !group.some((exists) => exists.id === p))
-      .map((p) => observed(member, p, hoop, {}));
-    const removals = members
-      .filter((o) => o.playerID && !picked.includes(o.playerID))
-      .map(withdraw);
-    if (!round) additions.push(observed(phase, null, hoop, { count: "1" }));
-    if (additions.length + removals.length) append([...additions, ...removals]);
-    setSelection(null);
+  const turnShots = hoopShots.filter(
+    (a) => a.rotation === round && a.playerID === shooter?.id,
+  );
+  const lastForTurn = turnShots.filter((a) => !a.estimated).at(-1);
+  const spot = spots.includes(override)
+    ? override
+    : lastForTurn
+      ? spots[(spots.indexOf(lastForTurn.spot) + 1) % spots.length]
+      : starts[round - 1];
+  function append(fresh: Observation[]) {
+    if (fresh.length)
+      onChange?.({ ...s, observations: [...s.observations, ...fresh] });
+  }
+  function reset() {
+    setEditingGroup(false);
+    setPicked([]);
+    setSpot("");
+    setChart("");
     setMessage("");
   }
-  function score(player: string, make: boolean) {
+  function start() {
+    if (!picked.length) return;
+    if (round) {
+      const kept = group.filter((p) => picked.includes(p.id));
+      const added = picked.filter((id) => !kept.some((p) => p.id === id));
+      const order = [...kept.map((p) => p.id), ...added];
+      const next = group.slice(index).find((p) => order.includes(p.id));
+      const nextIndex = next ? order.indexOf(next.id) : kept.length;
+      const rows = scoped
+        .filter(
+          (o) => o.template.id === member.id && !picked.includes(o.playerID!),
+        )
+        .map(withdraw);
+      rows.push(...added.map((id) => observed(member, id, hoop, {})));
+      if (nextIndex !== index)
+        rows.push(
+          observed(
+            turn,
+            null,
+            hoop,
+            { count: String(nextIndex) },
+            turnRecord?.id,
+          ),
+        );
+      append(rows);
+      reset();
+      return;
+    }
     append([
-      observed(attempt, player, [hoop, round, spot].join(" · "), {
+      ...picked.map((p) => observed(member, p, hoop, {})),
+      observed(phase, null, hoop, { count: "1" }),
+      observed(turn, null, hoop, { count: "0" }),
+    ]);
+    reset();
+  }
+  function score(make: boolean) {
+    if (!shooter || !spots.includes(spot)) return;
+    append([
+      observed(attempt, shooter.id, [hoop, round, spot].join(" · "), {
         made: make ? "1" : "0",
         attempts: "1",
       }),
     ]);
+    setSpot("");
     setMessage("");
   }
-  // The Results tab combines hoops. A finished recorder stays scoped to the hoop being tracked.
+  function advance() {
+    if (shooter) {
+      append([
+        observed(
+          turn,
+          null,
+          hoop,
+          { count: String(index + 1) },
+          turnRecord?.id,
+        ),
+      ]);
+    } else {
+      append([
+        observed(
+          phase,
+          null,
+          hoop,
+          { count: String(round + 1) },
+          phaseRecord?.id,
+        ),
+        observed(turn, null, hoop, { count: "0" }, turnRecord?.id),
+      ]);
+    }
+    setSpot("");
+    setMessage("");
+  }
   const results = !onChange || round === 5;
-  const scopeShots = onChange ? hoopShots : shots;
+  const scopeShots = onChange
+    ? hoopShots
+    : shots.filter((a) => runOf(a.hoop) === run);
   const participants = new Set(
     records
       .filter(
-        (o) => o.template.id === member.id && (!onChange || o.note === hoop),
+        (o) =>
+          o.template.id === member.id &&
+          (onChange ? o.note === hoop : runOf(o.note) === run),
       )
       .map((o) => o.playerID),
   );
-  scopeShots.forEach((o) => participants.add(o.playerID));
+  scopeShots.forEach((a) => participants.add(a.playerID));
   const resultPlayers = s.players.filter(
     (p) =>
       participants.has(p.id) &&
-      (playerFilter === "all" || p.id === playerFilter),
+      (playerFilter === "all" || playerFilter === p.id),
   );
   const chartPlayer = resultPlayers.find((p) => p.id === chart);
   if (!onChange && !records.length) return null;
@@ -159,22 +271,42 @@ export function SpotShooting({
     <section className="spot-drill" aria-label="Spot shooting drill">
       <div className="section-heading">
         <h2>Spot shooting</h2>
-        {onChange && (
+        {!hoopKey && onChange && (
           <label className="field">
             Hoop
             <select
-              value={hoop}
+              value={localHoop}
               onChange={(e) => {
                 setHoop(e.target.value);
-                setSelection(null);
-                setChart("");
-                setSpot("");
-                setMessage("");
+                reset();
               }}
             >
               {hoops.map((h) => (
                 <option key={h}>{h}</option>
               ))}
+            </select>
+          </label>
+        )}
+        {!hoopKey && (knownRuns.length > 1 || (onChange && round === 5)) && (
+          <label className="field">
+            Drill run
+            <select
+              value={run}
+              onChange={(e) => {
+                setRun(Number(e.target.value));
+                reset();
+              }}
+            >
+              {knownRuns.map((n) => (
+                <option key={n} value={n}>
+                  Run {n}
+                </option>
+              ))}
+              {onChange && round === 5 && (
+                <option value={Math.max(...knownRuns) + 1}>
+                  Start another run
+                </option>
+              )}
             </select>
           </label>
         )}
@@ -194,7 +326,7 @@ export function SpotShooting({
         ) : (
           <>
             <h3>{onChange ? hoop + " results" : "Practice totals"}</h3>
-            {resultPlayers.length === 0 ? (
+            {!resultPlayers.length ? (
               <p>No spot shooting recorded for this selection.</p>
             ) : (
               <div className="ledger-rows">
@@ -226,11 +358,16 @@ export function SpotShooting({
             )}
           </>
         )
-      ) : !round || selection !== null ? (
+      ) : !round || editingGroup ? (
         <div className="spot-setup">
           <div>
             <fieldset>
               <legend>Who’s shooting at this hoop?</legend>
+              <p>
+                {round
+                  ? "New players join the end of the shooting order."
+                  : "Select players in shooting order."}
+              </p>
               <div className="spot-picker">
                 {s.players.map((p) => (
                   <label key={p.id}>
@@ -238,7 +375,7 @@ export function SpotShooting({
                       type="checkbox"
                       checked={picked.includes(p.id)}
                       onChange={(e) =>
-                        setSelection(
+                        setPicked(
                           e.target.checked
                             ? [...picked, p.id]
                             : picked.filter((v) => v !== p.id),
@@ -246,6 +383,9 @@ export function SpotShooting({
                       }
                     />{" "}
                     #{p.number} {p.name}
+                    {picked.includes(p.id)
+                      ? " · " + (picked.indexOf(p.id) + 1)
+                      : ""}
                   </label>
                 ))}
               </div>
@@ -270,134 +410,365 @@ export function SpotShooting({
         </div>
       ) : (
         <>
-          <div className="drill-station">
-            <div className="drill-court">
-              <div className="drill-round">
-                {hoop} · Rotation {round} of 4
-              </div>
-              <h3>
-                {
-                  [
-                    "Right side",
-                    "Elbow to elbow",
-                    "Left side",
-                    "Top of the key",
-                  ][round - 1]
-                }
-              </h3>
-              <SpotLocationCourt spot={spot} spots={spots} />
-              <div
-                className="spot-locations"
-                role="group"
-                aria-label="Shooting location"
-              >
-                {spots.length === 1 ? (
-                  <strong>{spot} · 3PT</strong>
-                ) : (
-                  spots.map((place) => (
-                    <button
-                      key={place}
-                      className={spot === place ? "primary" : ""}
-                      aria-pressed={spot === place}
-                      onClick={() => setSpot(place)}
-                      type="button"
-                    >
-                      {place}
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
-            <div className="drill-shooters">
-              <div className="drill-roster-title">
-                <div>
-                  <h3>Shooters</h3>
-                  <small>Makes / attempts this rotation</small>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelection(group.map((p) => p.id))}
-                >
-                  Edit group
-                </button>
-              </div>
-              {group.map((p) => {
-                const taken = hoopShots.filter(
-                  (a) => a.playerID === p.id && a.rotation === round,
-                );
-                return (
-                  <div className="drill-player" key={p.id}>
-                    <div>
-                      <strong>
-                        #{p.number} {p.name}
-                      </strong>
-                      <small>
-                        {taken.filter((a) => a.make).length} / {taken.length}
-                      </small>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={"Make for " + p.name}
-                      className="primary"
-                      onClick={() => score(p.id, true)}
-                    >
-                      Make
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={"Miss for " + p.name}
-                      onClick={() => score(p.id, false)}
-                    >
-                      Miss
-                    </button>
-                  </div>
-                );
-              })}
-              <div className="drill-last">
-                <span role="status">
-                  {message ||
-                    (last
-                      ? `Last: ${s.players.find((p) => p.id === last.playerID)?.name} · ${last.make ? "Make" : "Miss"} · ${last.spot}`
-                      : "No attempts at this hoop yet.")}
-                </span>
-                <button
-                  type="button"
-                  disabled={!last}
-                  onClick={() => {
-                    const o = records.find((o) => o.id === last?.id);
-                    if (o) {
-                      append([withdraw(o)]);
-                      setMessage("Last attempt removed.");
-                    }
-                  }}
-                >
-                  Undo
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="drill-advance">
+          <div className="section-heading">
+            <strong>
+              {hoop} · Rotation {round} of 4
+            </strong>
             <button
               type="button"
               onClick={() => {
-                append([
-                  observed(
-                    phase,
-                    null,
-                    hoop,
-                    { count: String(round + 1) },
-                    phaseRecord?.id,
-                  ),
-                ]);
-                setSpot("");
-                setMessage("");
+                setPicked(group.map((p) => p.id));
+                setEditingGroup(true);
               }}
             >
-              {round === 4 ? "Finish drill" : "Next rotation"}
+              Edit group
+            </button>
+          </div>
+          {shooter ? (
+            <div className="drill-station">
+              <div className="drill-court">
+                <h3>
+                  {
+                    [
+                      "Right side",
+                      "Elbow to elbow",
+                      "Left side",
+                      "Top of the key",
+                    ][round - 1]
+                  }
+                </h3>
+                <SpotLocationCourt spot={spot} spots={spots} />
+                <div
+                  className="spot-locations"
+                  role="group"
+                  aria-label="Shooting location"
+                >
+                  {spots.length === 1 ? (
+                    <strong>{spot} · 3PT</strong>
+                  ) : (
+                    spots.map((place) => (
+                      <button
+                        key={place}
+                        type="button"
+                        className={spot === place ? "primary" : ""}
+                        aria-pressed={spot === place}
+                        onClick={() => setSpot(place)}
+                      >
+                        {place}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+              <div className="drill-shooters">
+                <h3>
+                  #{shooter.number} {shooter.name}
+                </h3>
+                <small>
+                  Shooter {index + 1} of {group.length} · 60-second turn
+                </small>
+                <div className="spot-actions">
+                  <button
+                    type="button"
+                    className="primary"
+                    aria-label={"Make for " + shooter.name}
+                    onClick={() => score(true)}
+                  >
+                    Make
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={"Miss for " + shooter.name}
+                    onClick={() => score(false)}
+                  >
+                    Miss
+                  </button>
+                </div>
+                <p>Next shot: {spot}</p>
+                <p>
+                  {turnShots.filter((a) => a.make).length} made ·{" "}
+                  {turnShots.filter((a) => !a.make).length} missed
+                </p>
+                <button type="button" onClick={advance}>
+                  Next shooter
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="spot-wait">
+              <h3>Waiting for next rotation</h3>
+              <p>
+                Everyone at this hoop has finished. Continue on the coach’s
+                call.
+              </p>
+              <button type="button" className="primary" onClick={advance}>
+                {round === 4 ? "Finish drill" : "Next rotation"}
+              </button>
+            </div>
+          )}
+          <div className="drill-last">
+            <span role="status">
+              {message ||
+                (last
+                  ? `Last: ${s.players.find((p) => p.id === last.playerID)?.name} · ${last.make ? "Make" : "Miss"} · ${last.spot}`
+                  : "No attempts at this hoop yet.")}
+            </span>
+            <button
+              type="button"
+              disabled={!last}
+              onClick={() => {
+                const o = records.find((o) => o.id === last?.id);
+                if (o) {
+                  append([withdraw(o)]);
+                  setSpot("");
+                  setMessage("Last attempt removed.");
+                }
+              }}
+            >
+              Undo
             </button>
           </div>
         </>
       )}
+      {onChange && !!round && !chartPlayer && (
+        <Corrections
+          key={hoop}
+          players={group}
+          records={records}
+          shots={hoopShots}
+          hoop={hoop}
+          round={round}
+          append={append}
+        />
+      )}
     </section>
+  );
+}
+function Corrections({
+  players,
+  records,
+  shots,
+  hoop,
+  round,
+  append,
+}: {
+  players: Session["players"];
+  records: Observation[];
+  shots: Shot[];
+  hoop: string;
+  round: number;
+  append: (items: Observation[]) => void;
+}) {
+  const [player, setPlayer] = useState(players[0]?.id ?? "");
+  const [rotation, setRotation] = useState(Math.min(round, 4));
+  const [shotID, setShotID] = useState("");
+  const [target, setTarget] = useState("");
+  const [makes, setMakes] = useState<string | null>(null);
+  const [misses, setMisses] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const eligible = shots.filter(
+    (a) => a.playerID === player && a.rotation === rotation,
+  );
+  const existingMakes = eligible.filter((a) => a.make).length;
+  const existingMisses = eligible.length - existingMakes;
+  const selected = eligible.find((a) => a.id === shotID) ?? eligible.at(-1);
+  function resetForm() {
+    setMakes(null);
+    setMisses(null);
+    setShotID("");
+    setTarget("");
+    setNotice("");
+  }
+  function applyTotals() {
+    const wanted = [
+      makes === null ? existingMakes : Number(makes),
+      misses === null ? existingMisses : Number(misses),
+    ];
+    if (
+      makes === "" ||
+      misses === "" ||
+      !wanted.every((n) => Number.isSafeInteger(n) && n >= 0) ||
+      wanted.some((n) => n > 1000)
+    ) {
+      setNotice("Enter a whole number from 0 to 1,000.");
+      return;
+    }
+    const revised: Observation[] = [];
+    const counts = new Map(
+      rotationSpots[rotation - 1].map((place) => [
+        place,
+        shots.filter((s) => s.playerID === player && s.spot === place).length,
+      ]),
+    );
+    for (const [i, make] of [true, false].entries()) {
+      const matched = eligible.filter((a) => a.make === make);
+      for (const excess of matched.slice(wanted[i])) {
+        const old = records.find((o) => o.id === excess.id)!;
+        revised.push(withdraw(old));
+        counts.set(excess.spot, (counts.get(excess.spot) ?? 0) - 1);
+      }
+    }
+    for (const [i, make] of [true, false].entries()) {
+      const current = make ? existingMakes : existingMisses;
+      for (let n = current; n < wanted[i]; n++) {
+        const place = [...counts.keys()].reduce(
+          (best, next) => (counts.get(next)! < counts.get(best)! ? next : best),
+          starts[rotation - 1],
+        );
+        revised.push(
+          observed(
+            attempt,
+            player,
+            [hoop, rotation, place, "estimated"].join(" · "),
+            { made: make ? "1" : "0", attempts: "1" },
+          ),
+        );
+        counts.set(place, counts.get(place)! + 1);
+      }
+    }
+    if (revised.length) append(revised);
+    resetForm();
+    setNotice(revised.length ? "Totals updated." : "Totals already match.");
+  }
+  return (
+    <details className="spot-correction">
+      <summary>Correct attempts or totals</summary>
+      <div className="spot-filters">
+        <label className="field">
+          Player
+          <select
+            value={player}
+            onChange={(e) => {
+              setPlayer(e.target.value);
+              resetForm();
+            }}
+          >
+            {players.map((p) => (
+              <option value={p.id} key={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Rotation
+          <select
+            value={rotation}
+            onChange={(e) => {
+              setRotation(Number(e.target.value));
+              resetForm();
+            }}
+          >
+            {rotationSpots.slice(0, Math.min(round, 4)).map((_, i) => (
+              <option value={i + 1} key={i}>
+                Rotation {i + 1}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <h4>Edit totals</h4>
+      <p>
+        Extra attempts use the player’s least-used spot in this rotation and are
+        labeled estimated. Reducing a total removes the most recent matching
+        attempts.
+      </p>
+      <div className="spot-filters">
+        <label>
+          Makes
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={makes ?? existingMakes}
+            onChange={(e) => setMakes(e.target.value)}
+          />
+        </label>
+        <label>
+          Misses
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={misses ?? existingMisses}
+            onChange={(e) => setMisses(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={makes === null && misses === null}
+          onClick={applyTotals}
+        >
+          Apply totals
+        </button>
+      </div>
+      {!!eligible.length && players.length > 1 && (
+        <>
+          <h4>Move a shot to another player</h4>
+          <label className="field">
+            Attempt
+            <select
+              value={selected?.id ?? ""}
+              onChange={(e) => {
+                setShotID(e.target.value);
+                setNotice("");
+              }}
+            >
+              {eligible.map((a, i) => (
+                <option key={a.id} value={a.id}>
+                  {i + 1}. {a.spot} · {a.make ? "Make" : "Miss"}
+                  {a.estimated ? " · estimated" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="spot-filters">
+            <label className="field">
+              Move to
+              <select
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+              >
+                <option value="">Choose player</option>
+                {players
+                  .filter((p) => p.id !== player)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              disabled={!selected || !target}
+              onClick={() => {
+                const old = records.find((o) => o.id === selected?.id);
+                if (
+                  !old ||
+                  !players.some((p) => p.id === target) ||
+                  player === target
+                )
+                  return;
+                append([
+                  {
+                    ...old,
+                    id: id(),
+                    playerID: target,
+                    supersedes: old.id,
+                    correctedAt: new Date().toISOString(),
+                  },
+                ]);
+                resetForm();
+                setNotice("Shot moved.");
+              }}
+            >
+              Move shot
+            </button>
+          </div>
+        </>
+      )}
+      <p role="status">{notice}</p>
+    </details>
   );
 }

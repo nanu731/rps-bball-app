@@ -179,3 +179,36 @@
     grid-template-columns: minmax(0, 1fr) repeat(2, minmax(54px, 68px));
   }
 }
+
+.spot-drill > .drill-round {
+  color: var(--text);
+  margin-block: 0.75rem;
+}
+.spot-actions,
+.spot-filters {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: end;
+  margin-block: 1rem;
+}
+.spot-actions button {
+  flex: 1 1 4rem;
+  min-height: 60px;
+  font-size: 1.125rem;
+}
+.spot-filters label {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.spot-correction {
+  margin-top: 1rem;
+  padding-block: 0.5rem;
+  border-block-start: 1px solid var(--border);
+}
+.spot-correction summary {
+  cursor: pointer;
+  padding-block: 0.75rem;
+}
