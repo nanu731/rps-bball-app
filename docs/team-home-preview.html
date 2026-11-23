@@ -269,6 +269,471 @@
         grid-column: 3;
       }
     }
+
+    header {
+      padding: 12px max(calc((100% - 1002px) / 2), 24px);
+      background: #50142d;
+      border-bottom: 3px solid #ac627b;
+    }
+    header strong {
+      font:
+        700 24px/1.2 Georgia,
+        serif;
+      letter-spacing: -0.035em;
+    }
+    header span {
+      font-size: 0.94rem;
+    }
+    .team-home {
+      margin: 28px 0 10px;
+    }
+    .team-home h1 {
+      font:
+        700 clamp(25px, 4vw, 36px)/1.1 system-ui,
+        sans-serif;
+      margin: 0 0 16px;
+      letter-spacing: -0.045em;
+    }
+    .home-spread {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      align-items: start;
+      gap: clamp(20px, 4vw, 52px);
+    }
+    .home-spread > * {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .edition,
+    .game-strip {
+      border-top: 2px solid var(--ink);
+      padding-top: 12px;
+    }
+    .home-label {
+      margin: 0 0 16px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      font:
+        750 0.76rem/1.35 system-ui,
+        sans-serif;
+    }
+    .edition h3 {
+      font:
+        700 clamp(32px, 5vw, 60px)/1.01 Georgia,
+        serif;
+      letter-spacing: -0.045em;
+    }
+    .edition .body {
+      font-size: 1.08rem;
+      max-width: 55ch;
+      line-height: 1.55;
+    }
+    .edition .actions {
+      margin: 18px 0 0;
+      gap: 14px;
+    }
+    .edition .actions [data-action="archive"] {
+      background: none;
+      color: var(--accent);
+      border: 0;
+      text-decoration: underline;
+      text-underline-offset: 0.24em;
+    }
+    .fixture {
+      padding: 20px 24px;
+      background: #55152e;
+      color: #fff8f2;
+    }
+    .fixture .home-label {
+      color: #f6dbe2;
+    }
+    .fixture .fixture-details {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .fixture time {
+      display: inline-grid;
+      font:
+        700 1rem/1.1 system-ui,
+        sans-serif;
+      border-right: 1px solid #b37e91;
+      padding-right: 16px;
+      text-transform: uppercase;
+    }
+    .fixture time b {
+      font-size: 2.75rem;
+      line-height: 1;
+      letter-spacing: -0.065em;
+    }
+    .fixture h3 {
+      font:
+        700 1.25rem/1.25 system-ui,
+        sans-serif;
+      margin: 0 0 4px;
+    }
+    .fixture p {
+      margin: 0;
+    }
+    .fixture button {
+      margin-top: 22px;
+      background: #fff8f2;
+      color: #50142d;
+      border-color: transparent;
+    }
+    .fixture button:focus-visible {
+      outline-color: white;
+    }
+    .game-strip {
+      margin-top: 28px;
+    }
+    .game-strip table {
+      border-collapse: collapse;
+      width: 100%;
+      max-width: 34rem;
+    }
+    .game-strip tr {
+      border-bottom: 1px solid var(--line);
+    }
+    .game-strip th,
+    .game-strip td {
+      padding: 5px 0;
+    }
+    .game-strip th {
+      text-align: start;
+      font-weight: 600;
+    }
+    .game-strip td {
+      text-align: end;
+      font:
+        750 1.45rem/1.25 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 680px) {
+      header {
+        padding: 11px 16px;
+      }
+      .home-spread {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .fixture {
+        padding: 16px 20px;
+      }
+    }
+
+    .hoop-setup {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr);
+      gap: clamp(24px, 5vw, 64px);
+      align-items: start;
+    }
+    .hoop-options {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-block: 1px solid var(--line);
+      padding: 12px 0;
+    }
+    .hoop-options label,
+    .shooter-picks legend,
+    .rotation-guide h2 {
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin: 0;
+    }
+    .hoop-options select {
+      min-width: 8em;
+    }
+    .shooter-picks {
+      min-width: 0;
+      margin: 22px 0 16px;
+    }
+    .shooter-picks legend {
+      padding: 0 0 10px;
+    }
+    .shooter-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 16px;
+    }
+    .shooter-grid label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+      min-height: 48px;
+      padding: 8px 4px;
+      border-bottom: 1px solid var(--line);
+      cursor: pointer;
+    }
+    .shooter-grid input {
+      accent-color: var(--accent);
+      width: 1.2rem;
+      height: 1.2rem;
+      margin: 0;
+      flex-shrink: 0;
+    }
+    .shooter-grid label:has(:checked) {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .setup-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      margin-top: 20px;
+    }
+    .setup-actions span {
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+    .rotation-guide {
+      background: var(--panel);
+      padding: 20px 22px;
+      border-top: 3px solid var(--accent);
+    }
+    .rotation-guide ol {
+      margin: 12px 0 0;
+      padding-inline-start: 1.65rem;
+    }
+    .rotation-guide li {
+      padding: 9px 0 9px 5px;
+      border-top: 1px solid var(--line);
+    }
+    .rotation-guide li::marker {
+      font-weight: 700;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 650px) {
+      .hoop-setup {
+        grid-template-columns: 1fr;
+      }
+      .rotation-guide {
+        padding: 15px 16px;
+      }
+    }
+
+    .courtside {
+      padding-top: 12px;
+    }
+    .courtside h1 {
+      font:
+        750 clamp(2rem, 4.7vw, 3.6rem)/1.06 system-ui,
+        sans-serif;
+      letter-spacing: -0.045em;
+      margin: 12px 0 22px;
+    }
+    .court-nav button {
+      background: transparent;
+      border: 0;
+      color: var(--accent);
+      padding-inline: 0;
+    }
+    .court-workspace {
+      display: grid;
+      grid-template-columns: minmax(205px, 0.65fr) minmax(0, 1.65fr);
+      align-items: start;
+      gap: clamp(16px, 3vw, 36px);
+    }
+    .court-context {
+      background: #5b1832;
+      color: #fff8f4;
+      padding: 18px;
+      border-radius: 6px;
+    }
+    .court-state {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #f3cbd7;
+    }
+    .court-context h2 {
+      margin: 7px 0;
+      font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+      line-height: 1.1;
+    }
+    .court-context .mini {
+      width: 100%;
+      max-width: 100%;
+      max-height: 150px;
+      display: block;
+      color: #daacba;
+      margin: 16px auto;
+      --accent: #fff4bf;
+      --panel: #601833;
+    }
+    .court-spots {
+      display: grid;
+      gap: 8px;
+    }
+    .court-spots button {
+      background: transparent;
+      border: 1px solid #c592a4;
+      color: #fff8f4;
+      text-align: start;
+      min-height: 50px;
+    }
+    .court-spots button[aria-pressed="true"],
+    .fixed-spot {
+      background: #fff3ed;
+      color: #52182e;
+      border-color: #fff3ed;
+    }
+    .court-spots button:focus-visible {
+      outline-color: #fff3ed;
+    }
+    .fixed-spot {
+      display: block;
+      padding: 12px;
+      border-radius: 5px;
+    }
+    .court-ledger {
+      background: var(--panel);
+      border-top: 3px solid var(--ink);
+      min-width: 0;
+    }
+    .court-ledger h2 {
+      padding: 13px 16px;
+      margin: 0;
+      font-size: 1.2rem;
+    }
+    .court-ledger ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .court-ledger li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(2, minmax(68px, 100px));
+      align-items: center;
+      gap: 9px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
+    }
+    .shooter strong,
+    .shooter .score {
+      display: block;
+    }
+    .shooter strong {
+      font-size: 1.15rem;
+      overflow-wrap: anywhere;
+    }
+    .shooter .score {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .court-ledger button {
+      min-height: 50px;
+      touch-action: manipulation;
+    }
+    .court-ledger .tap-make {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .court-ledger .tap-miss {
+      background: transparent;
+      border-color: var(--muted);
+    }
+    .court-last {
+      position: sticky;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 64px;
+      padding: 8px 16px;
+      background: var(--panel);
+      border-block: 1px solid var(--line);
+      font-size: 0.92rem;
+    }
+    .court-last span {
+      overflow-wrap: anywhere;
+    }
+    .court-last button {
+      min-width: 70px;
+    }
+    .court-finish {
+      display: flex;
+      justify-content: flex-end;
+      padding: 16px 0;
+    }
+    .court-finish button {
+      border-color: var(--accent);
+      color: var(--accent);
+      min-height: 48px;
+    }
+    @media (max-width: 690px) {
+      .court-workspace {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      .court-context {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(75px, 27%);
+        column-gap: 10px;
+        align-items: center;
+        padding: 12px;
+      }
+      .court-state {
+        justify-content: flex-start;
+        gap: 12px;
+      }
+      .court-context h2 {
+        grid-column: 1;
+      }
+      .court-context .mini {
+        grid-column: 2;
+        grid-row: 1/3;
+        margin: 0;
+      }
+      .court-spots {
+        grid-column: 1/-1;
+        grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr));
+        margin-top: 8px;
+      }
+      .court-ledger li {
+        padding: 8px 10px;
+        grid-template-columns: minmax(0, 1fr) repeat(2, minmax(54px, 72px));
+        gap: 6px;
+      }
+      .courtside h1 {
+        margin: 5px 0 14px;
+      }
+    }
+
+    .court-ledger h2 small {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    body[data-page="record"] footer label,
+    body[data-page="record"] footer strong {
+      display: none;
+    }
+    body[data-page="record"] #receipt {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      padding: 0;
+    }
+    body[data-page="record"] footer {
+      margin-top: 8px;
+    }
   </style>
   <header><strong>Rutgers Prep</strong><span>Basketball</span></header>
   <main id="main"></main>
@@ -322,7 +787,7 @@
     ];
     const groups = new Map(),
       attempts = [];
-    let page = "home",
+    let page = location.hash === "#spot-shooting" ? "setup" : "home",
       hoop = "Hoop 1",
       draftTitle = "",
       draftBody = "",
@@ -391,7 +856,7 @@
     function bulletin() {
       const list = visiblePosts();
       return (
-        '<section class="panel"><p class="meta">Announcements</p>' +
+        '<section class="edition"><h2 class="home-label">Announcements</h2>' +
         (list.length ? post(list[0]) : "<h3>No announcements yet</h3>") +
         '<div class="actions">' +
         (staff() ? btn("compose", "Post announcement", primary) : "") +
@@ -401,26 +866,29 @@
     }
     function session() {
       return (
-        '<section class="panel"><p class="meta">Next practice</p>' +
+        '<section class="fixture"><h2 class="home-label">Next practice</h2>' +
         (example.value === "No upcoming practice"
           ? "<h3>No practice scheduled</h3>"
-          : '<div class="datebox">Nov 24</div><h2>Team practice</h2><p>3:30 PM · Upper gym</p>' +
+          : '<div class="fixture-details"><time datetime="2026-11-24">Nov <b>24</b></time><div><h3>Team practice</h3><p>3:30 PM · Upper gym</p></div></div>' +
             btn("practice", "Open practice")) +
         "</section>"
       );
     }
     function home() {
       return (
+        '<div class="team-home">' +
         heading("Team home") +
-        '<div class="grid">' +
+        '<div class="home-spread">' +
         (visiblePosts().length
           ? bulletin() + session()
           : session() + bulletin()) +
-        '</div><section class="section"><p class="meta">Latest game</p>' +
+        '</div><section class="game-strip"><h2 class="home-label">Latest game' +
+        (example.value === "No results" ? "" : " · Final") +
+        "</h2>" +
         (example.value === "No results"
           ? "<p>No published results yet.</p>"
-          : '<div class="row"><h2>Prep vs. Sample Academy</h2><strong class="score">58 – 51 · Final</strong></div>') +
-        "</section>"
+          : '<table aria-label="Final score"><tbody><tr><th scope="row">Rutgers Prep</th><td>58</td></tr><tr><th scope="row">Sample Academy</th><td>51</td></tr></tbody></table>') +
+        "</section></div>"
       );
     }
     function group() {
@@ -436,39 +904,40 @@
     }
     function setup() {
       const g = group();
+      const hoopOptions = ["Hoop 1", "Hoop 2", "Hoop 3"]
+        .map((h) => `<option${h === hoop ? " selected" : ""}>${h}</option>`)
+        .join("");
+      const shooters = names
+        .map(
+          (n) =>
+            `<label><input type="checkbox" value="${n}"${g.players.includes(n) ? " checked" : ""}>${n}</label>`,
+        )
+        .join("");
+      const action = g.done
+        ? "View shooting results"
+        : g.started
+          ? "Resume rotation"
+          : "Start rotation 1";
       return (
         btn("practice", "← Practice") +
         heading("Spot shooting") +
-        '<label>Hoop <select id="hoop">' +
-        ["Hoop 1", "Hoop 2", "Hoop 3"]
-          .map(
-            (h) =>
-              "<option " +
-              (h === hoop ? "selected" : "") +
-              ">" +
-              h +
-              "</option>",
-          )
-          .join("") +
-        "</select></label><fieldset><legend>Who is shooting here?</legend>" +
-        names
-          .map(
-            (n) =>
-              '<label class="check"><input type="checkbox" value="' +
-              n +
-              '" ' +
-              (g.players.includes(n) ? "checked" : "") +
-              "> " +
-              n +
-              "</label>",
-          )
-          .join("") +
-        "</fieldset>" +
-        btn(
-          "start",
-          g.started ? "Resume rotation" : "Start rotation 1",
-          primary + (g.players.length ? "" : " disabled"),
-        )
+        `
+        <div class="hoop-setup">
+          <section aria-label="Hoop setup">
+            <div class="hoop-options"><label for="hoop">Hoop</label><select id="hoop">${hoopOptions}</select></div>
+            ${
+              g.done
+                ? '<p class="section">All four rotations complete.</p>'
+                : `<fieldset class="shooter-picks"><legend>Who’s shooting at this hoop?</legend><div class="shooter-grid">${shooters}</div></fieldset>`
+            }
+            <div class="setup-actions">${btn("start", action, primary + (g.players.length ? "" : " disabled"))}
+              <span id="pick-count" aria-live="polite">${g.players.length} selected</span>
+            </div>
+          </section>
+          <aside class="rotation-guide" aria-label="Drill overview"><h2>Four rotations</h2>
+            <ol>${rotations.map((spots) => `<li>${spots.join(" &amp; ")}</li>`).join("")}</ol>
+          </aside>
+        </div>`
       );
     }
     function playersTotal(n, all) {
@@ -478,96 +947,112 @@
         );
       return shots.filter((x) => x.make).length + " / " + shots.length;
     }
-    function court(spot) {
-      const [x, y] = {
+    function court(spot, available = rotations[group().round]) {
+      const points = {
         "Right elbow": [129, 62],
         "Left elbow": [71, 62],
         "Right short corner": [164, 24],
         "Left short corner": [36, 24],
-      }[spot] || [100, 100];
-      return (
-        '<svg class="mini" aria-hidden="true" viewBox="0 0 200 115" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="196" height="110" rx="2"/><path d="M71 2v60h58V2 M71 62a29 29 0 0 0 58 0 M17 2v20a83 83 0 0 0 166 0V2 M90 12h20"/><circle cx="100" cy="18" r="5"/><circle cx="' +
-        x +
-        '" cy="' +
-        y +
-        '" r="7" fill="var(--accent)" stroke="var(--panel)"/></svg>'
-      );
+        "Top of the key · 3PT": [100, 105],
+      };
+      const markers = available
+        .map((name) => {
+          const [x, y] = points[name];
+          return name === spot
+            ? `<circle cx="${x}" cy="${y}" r="9" fill="var(--accent)" stroke="var(--panel)"/><circle cx="${x}" cy="${y}" r="3" fill="var(--panel)" stroke="none"/>`
+            : `<circle cx="${x}" cy="${y}" r="6" fill="var(--panel)" stroke-dasharray="3 2"/>`;
+        })
+        .join("");
+      return `<svg class="mini" aria-hidden="true" viewBox="0 0 200 119" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="196" height="114" rx="2"/><path d="M71 2v60h58V2 M71 62a29 29 0 0 0 58 0 M17 2v20a83 83 0 0 0 166 0V2 M90 12h20"/><circle cx="100" cy="18" r="5"/>${markers}</svg>`;
     }
     function record() {
-      const g = group(),
-        spots = rotations[g.round],
-        last = attempts.filter((x) => x.hoop === hoop).at(-1);
-      return (
-        btn("setup", "← Hoop & players") +
-        heading("Spot shooting") +
-        '<section class="panel"><div class="row"><div><p class="meta">' +
-        hoop +
-        " · Rotation " +
-        (g.round + 1) +
-        " of 4</p><h2>" +
-        ["Right side", "Elbow to elbow", "Left side", "Top of the key"][
-          g.round
-        ] +
-        "</h2></div>" +
-        court(spots[g.spot]) +
-        '</div><div class="actions">' +
-        (spots.length === 1
-          ? '<strong class="spot">' + spots[0] + "</strong>"
+      const g = group();
+      const spots = rotations[g.round];
+      const last = attempts.findLast((shot) => shot.hoop === hoop);
+      const currentSpot = spots[g.spot];
+      const roundName = [
+        "Right side",
+        "Elbow to elbow",
+        "Left side",
+        "Top of the key",
+      ][g.round];
+      const spotControls =
+        spots.length === 1
+          ? '<strong class="fixed-spot">' + currentSpot + "</strong>"
           : spots
-              .map((s, i) =>
+              .map((spot, i) =>
                 btn(
                   "spot",
-                  s,
+                  spot,
                   'data-i="' + i + '" aria-pressed="' + (g.spot === i) + '"',
                 ),
               )
-              .join("")) +
-        '</div><p class="meta">Makes / attempts this rotation</p>' +
-        g.players
-          .map(
-            (n) =>
-              '<div class="shotrow"><strong>' +
-              n +
-              '</strong><span class="score">' +
-              playersTotal(n, false) +
-              "</span>" +
-              ["Make", "Miss"]
-                .map((s) =>
-                  btn(
-                    s,
-                    s,
-                    'data-n="' +
-                      n +
-                      '" aria-label="' +
-                      s +
-                      " for " +
-                      n +
-                      '" ' +
-                      (s === "Make" ? primary : ""),
-                  ),
-                )
-                .join("") +
-              "</div>",
-          )
-          .join("") +
-        '<div class="row section"><span>' +
-        (last
-          ? "Last: " +
-            last.n +
-            " · " +
-            (last.make ? "Make" : "Miss") +
-            " · " +
-            rotations[last.round][last.spot]
-          : "No attempts at this hoop yet") +
+              .join("");
+      const rows = g.players
+        .map((name) => {
+          const shooter = esc(name);
+          return (
+            '<li><div class="shooter"><strong>' +
+            shooter +
+            '</strong><span class="score">' +
+            playersTotal(name, false) +
+            "</span></div>" +
+            ["Make", "Miss"]
+              .map((result) =>
+                btn(
+                  result,
+                  result,
+                  'class="tap-' +
+                    result.toLowerCase() +
+                    '" data-n="' +
+                    shooter +
+                    '" aria-label="' +
+                    result +
+                    " for " +
+                    shooter +
+                    '"',
+                ),
+              )
+              .join("") +
+            "</li>"
+          );
+        })
+        .join("");
+      const lastPlay = last
+        ? "Last: " +
+          esc(last.n) +
+          " · " +
+          (last.make ? "Make" : "Miss") +
+          " · " +
+          rotations[last.round][last.spot]
+        : "No attempts at this hoop yet";
+      return (
+        '<article class="courtside"><div class="court-nav">' +
+        btn("setup", "← Hoop & players") +
+        '</div><h1 tabindex="-1">Spot shooting</h1><div class="court-workspace"><section class="court-context">' +
+        '<div class="court-state"><span>' +
+        hoop +
+        "</span><span>Rotation " +
+        (g.round + 1) +
+        " of 4</span></div><h2>" +
+        roundName +
+        "</h2>" +
+        court(currentSpot) +
+        '<div class="court-spots" role="group" aria-label="Shooting spot">' +
+        spotControls +
+        '</div></section><section class="court-ledger"><h2>Shooters <small>Makes / attempts this rotation</small></h2><ul>' +
+        rows +
+        '</ul><div class="court-last"><span>' +
+        lastPlay +
         "</span>" +
         btn("undo", "Undo", last ? "" : "disabled") +
-        '</div></section><div class="actions">' +
-        btn("next", g.round === 3 ? "Finish drill" : "Next rotation", primary) +
-        btn("home", "Team home") +
-        "</div>"
+        '</div></section></div><div class="court-finish">' +
+        btn("next", g.round === 3 ? "Finish drill" : "Next rotation") +
+        "</div></article>"
       );
     }
     function render() {
+      document.body.dataset.page = page;
       if (page === "home") main.innerHTML = home();
       if (page === "archive")
         main.innerHTML =
@@ -638,6 +1123,8 @@
         group().players = [...main.querySelectorAll("input:checked")].map(
           (x) => x.value,
         );
+        main.querySelector("#pick-count").textContent =
+          group().players.length + " selected";
         main.querySelector("[data-action=start]").disabled =
           !group().players.length;
       }

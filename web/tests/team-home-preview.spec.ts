@@ -94,3 +94,32 @@ test("two hoop groups keep their own players, rotations, attempts and Undo", asy
   await button("Finish drill").click();
   await expect(page.getByText("2 / 3 makes / attempts")).toBeVisible();
 });
+
+test("direct drill entry keeps all six shooters' controls usable on a tablet", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.goto(preview + "#spot-shooting");
+  for (const checkbox of await page.getByRole("checkbox").all())
+    await checkbox.check();
+  await page.getByRole("button", { name: "Start rotation 1" }).click();
+  for (const width of [1024, 820, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    const make = page.getByRole("button", { name: "Make for Avery" });
+    const miss = page.getByRole("button", { name: "Miss for Avery" });
+    for (const control of [make, miss]) {
+      const bounds = await control.boundingBox();
+      expect(bounds!.width).toBeGreaterThanOrEqual(48);
+      expect(bounds!.height).toBeGreaterThanOrEqual(48);
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await make.click();
+    await miss.click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+  }
+});
