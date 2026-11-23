@@ -28,12 +28,20 @@ The operating budget remains strictly $0.
 
 - Develop the blueprint for a web app with Add Practice beside Add Game.
 - Practices need plans available as PDFs before practice and manager collection
-  during practice. Twelve-minute shooting needs individual results at nine
-  coach-defined spots; free-throw conditioning needs makes and attempts.
-- Spot shooting is a confirmed practice drill. Groups shoot at different hoops.
+  during practice. Keep an ordered record of what actually happened. An activity
+  can be listed by name alone; a tracked drill links to its results.
+- Spot shooting is the only confirmed charted practice template. Groups shoot at different hoops.
   A manager opens Spot shooting, chooses their hoop and the players shooting
   there, and records each player's makes and misses. Left and right always mean
-  the shooter's perspective facing the hoop.
+  the shooter's perspective facing the hoop. The group stays at that hoop for
+  all four rotations, usually with three players. One player shoots for 60
+  seconds while teammates rebound. In paired rotations the shooter alternates
+  spots after each attempt, including misses. The coach calls switches for the
+  whole gym. Every player gets a turn before the next rotation starts immediately.
+  A second run in one practice must keep separate results. Other charted drill
+  protocols await coach input; managers never have to name nine spots to begin.
+  Staff need to correct totals and move a wrongly credited attempt to the right
+  player, with corresponding chart and total updates.
 
   | Rotation | Shooting spots |
   | --- | --- |
@@ -78,7 +86,7 @@ This checkpoint does not mark the finished team experience or release accepted.
 | ID | Decision |
 |---|---|
 | Q1 | Responsive React/TypeScript web app for phone, iPad and desktop, using the existing Supabase backend. Preserve the Swift app as legacy work, not a parallel active product. |
-| Q2 | First web pilot includes practice plans/PDFs, nine-spot player shooting, free-throw conditioning, game shot recording and selected game events, PLUS manual box scores, possessions and player paint touches. |
+| Q2 | First web pilot includes practice plans/PDFs, practice shooting (current confirmed template above), game shot recording and selected game events, PLUS manual box scores, possessions and player paint touches. |
 | Q3 | Our-team game shots require player selection; opponent shots are team-only. Include a running game clock in the app. Practice shooting remains player-attributed. |
 | Q4 | Support simple reusable coach-selected templates using counts, makes/attempts, timed events and notes. Preserve the definition used for earlier sessions. |
 
@@ -179,9 +187,8 @@ retained for later scope review; they are not silently deleted or claimed ported
 
 Before detailed capture implementation obtain:
 
-- TODO_NINE_SPOT_LAYOUT: coach's locations and labels, court dimensions/rules.
-- TODO_DRILL_PROTOCOL: whether each attempt or station totals are entered; sets,
-  rotations, simultaneous baskets, collector responsibility and counting rules.
+- Confirm starting side for elbow-to-elbow, handling of uneven group sizes,
+  and how to represent total corrections when the spot is unknown.
 - TODO_GAME_CLOCK_RULES: period lengths/overtime, who starts/stops/corrects the
   clock, and how other managers share it. The running clock is confirmed; exact
   operation is not. It is a manager-maintained reference, not verified official
@@ -200,7 +207,7 @@ team results. Existing server authorization must be checked for compatibility.
 
 Practice: ordered drill plan → printable page/PDF → player/spot makes and
 attempts → corrected, reviewed session results. Use the same session identity
-between plan and results. Nine-spot geometry is coach-provided.
+between plan and results. Spot shooting uses the fixed rotations above.
 
 Game: choose tracking modules → selected player/team → provisional court marker
 → geometry-selected 2/3-point value (manually adjustable) and Make/Miss → recorded

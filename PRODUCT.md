@@ -12,11 +12,11 @@ Coaches prepare practices and choose collection priorities. Managers record prac
 shooting and selected game observations; players and coaches view authorized,
 reviewed results. The confirmed primary product is a responsive React/TypeScript
 web app for phone, iPad and desktop with existing Supabase; Swift remains legacy.
-The pilot includes practice plans/PDFs, nine-spot player shooting, FT conditioning,
+The pilot includes practice plans/PDFs, the fixed Spot shooting template,
 game shots, selected events and manual box scores/possessions/player paint touches.
 Our-team shots are player-attributed; opponent shots are team-only. A running game
 clock and simple reusable collection templates are confirmed. Detailed clock
-operation, nine-spot layout and drill protocols remain unresolved.
+operation and future coach-selected drill protocols remain unresolved.
 The web pilot is implemented under web/ with local and signed isolated-service
 checks documented in web/README.md. SwiftUI/Supabase remains preserved legacy work.
 Source and local evidence do not establish hosted deployment or device acceptance.
@@ -58,8 +58,7 @@ evidence of completed authentication, uploads, permissions or season views.
 
 Existing source, backend contracts and TESTING.md record native/local/hosted checks
 with scoped limitations. PRD.md and native planning ledgers are historical reference.
-They do not prove browser, handwriting or courtside acceptance. Coach notes name
-nine-spot shooting and drills but do not define locations or protocols.
+They do not prove browser, handwriting or courtside acceptance. The owner confirmed the four-rotation Spot shooting protocol in PROJECT_DIRECTION.md.
 
 ## Product principles
 
@@ -71,5 +70,5 @@ Record evidence before interpreting it. Missing is not zero; saved is not review
 Retain source/history, current server authority and user corrections. OCR/voice
 proposals require review. Preserve native work and original records.
 
-Unknown owner facts stay visible: TODO_NINE_SPOT_LAYOUT, TODO_DRILL_PROTOCOL,
+Unknown owner facts stay visible: TODO_DRILL_PROTOCOL for future drills,
 TODO_TEAM_ROSTER, TODO_TEAM_LOGO, TODO_OFFICIAL_MAROON_HEX.
