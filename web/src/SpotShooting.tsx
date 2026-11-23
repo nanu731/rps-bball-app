@@ -433,15 +433,17 @@ export function SpotShooting({
             <strong>
               {hoop} · Rotation {round} of 4
             </strong>
-            <button
-              type="button"
-              onClick={() => {
-                setPicked(group.map((p) => p.id));
-                setEditingGroup(true);
-              }}
-            >
-              Edit group
-            </button>
+            {!hoopKey && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPicked(group.map((p) => p.id));
+                  setEditingGroup(true);
+                }}
+              >
+                Edit group
+              </button>
+            )}
           </div>
           {shooter ? (
             <div className="drill-station">

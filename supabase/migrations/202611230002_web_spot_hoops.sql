@@ -118,7 +118,7 @@ create function team_private.web_validate_spot_hoop(
 ) returns void language plpgsql set search_path=pg_catalog as $$
 declare
  active jsonb; o jsonb; source jsonb; kind integer; player text; note text; target text; values_json jsonb;
- rotation text; spot text; parts text[]; count_text text; withdrawn boolean; template jsonb;
+ rotation text; spot text; parts text[]; count_text text; withdrawn boolean; template jsonb; reset_due boolean:=false;
 begin
  -- A correction targets the active end of a lineage, never an older edit or a
  -- record from another hoop/run. Whole-document validation checks roster/prefix.
@@ -130,6 +130,10 @@ begin
   kind:=team_private.web_spot_kind(o); player:=lower(o->>'playerID'); note:=o->>'note'; source:=null;
   target:=o->>'supersedes'; values_json:=o->'values';
   withdrawn:=coalesce((o->>'withdrawn')::boolean,false);
+  if reset_due and (kind is distinct from 4 or withdrawn or values_json->>'count' is distinct from '0') then
+   raise exception 'Reset the shooter after advancing the rotation' using errcode='22023';
+  end if;
+  reset_due:=false;
   if kind is null or team_private.web_spot_hoop(o) is distinct from hoop or
    o->>'id' is distinct from (o->>'id')::uuid::text or
    (o?'supersedes' and (target is null or target<>target::uuid::text)) then
@@ -147,6 +151,9 @@ begin
      'Position in the hoop''s shooting order.'
     ])[kind] then
    raise exception 'Invalid Spot shooting template' using errcode='22023';
+  end if;
+  if kind=1 and exists (select 1 from jsonb_each(active) a where team_private.web_spot_kind(a.value)=2) then
+   raise exception 'Keep the same group for all four rotations' using errcode='22023';
   end if;
   if target is not null then
    source:=active->target;
@@ -178,6 +185,14 @@ begin
     raise exception 'A player is already assigned to another hoop in this run' using errcode='PT409';
    end if;
   elsif kind in (2,4) then
+   if kind=2 and source is not null then
+    if not exists (
+     select 1 from jsonb_each(active) t where team_private.web_spot_kind(t.value)=4
+      and team_private.web_count(t.value->'values'->'count')=
+       (select count(*) from jsonb_each(active) m where team_private.web_spot_kind(m.value)=1)
+    ) then raise exception 'Every shooter must finish before the next rotation' using errcode='22023'; end if;
+    reset_due:=true;
+   end if;
    count_text:=values_json->>'count';
    if player is not null or count_text is null or exists
       (select 1 from jsonb_each(active) r where team_private.web_spot_kind(r.value)=kind) or
@@ -185,6 +200,7 @@ begin
        team_private.web_count(values_json->'count') is distinct from
        coalesce(team_private.web_count(source->'values'->'count'),0)+1)) or
       (kind=4 and (count_text!~'^(0|[1-9][0-9]{0,2})$' or
+       team_private.web_count(values_json->'count')>coalesce(team_private.web_count(source->'values'->'count'),0)+1 or
        team_private.web_count(values_json->'count')>
         (select count(*) from jsonb_each(active) r where team_private.web_spot_kind(r.value)=1))) then
     raise exception 'Invalid or repeated hoop rotation/turn' using errcode='22023';
@@ -205,6 +221,7 @@ begin
   end if;
   active:=active||jsonb_build_object(o->>'id',o);
  end loop;
+ if reset_due then raise exception 'Missing new rotation shooter' using errcode='22023'; end if;
 exception when invalid_text_representation or datetime_field_overflow or invalid_datetime_format then
  raise exception 'Malformed hoop observation' using errcode='22023';
 end $$;

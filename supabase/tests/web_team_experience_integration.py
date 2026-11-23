@@ -295,19 +295,33 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     print('PASS explicit takeover preserves records, fences old writer, and retains actor audit', flush=True)
 
     repeat = 'Hoop 1 / Run 2'
-    again = [observation(1, repeat, roster), observation(2, repeat, values={'count':'1'}),
+    again = [observation(1, repeat, roster), observation(1, repeat, second), observation(2, repeat, values={'count':'1'}),
              attempt(repeat, roster)]
-    assert save(manager, repeat, 0, again)['count'] == 3
+    assert save(manager, repeat, 0, again)['count'] == 4
+    denied('cannot drop the next shooter to finish a rotation early', '22023', lambda: save(manager, repeat, 4, [
+        observation(4, repeat, values={'count':'1'}),
+        again[1] | {'id':uid(),'supersedes':again[1]['id'],'withdrawn':True,'correctedAt':at},
+        observation(2, repeat, values={'count':'2'},supersedes=again[2]['id'])]))
     denied('cannot skip to finished', '22023', lambda: save(coach, first, 4, [
         observation(2, first, values={'count':'5'}, supersedes=one[1]['id'])]))
 
+    denied('turns must finish before the next rotation', '22023', lambda: save(coach, first, 4, [
+        observation(2, first, values={'count':'2'}, supersedes=one[1]['id'])]))
+
     def finish(actor, hoop, initial):
-        prior = initial[1]['id']
+        prior = next(o['id'] for o in initial if o['template']['name']=='Spot shooting rotation')
+        group_size = sum(o['template']['name']=='Spot shooting group' for o in initial)
+        turn_id = next((o['id'] for o in initial if o['template']['name']=='Spot shooting turn'),None)
         appended = []
         for rotation in range(2, 6):
+            for index in range(1,group_size+1):
+                advanced = observation(4, hoop, values={'count':str(index)}, **({'supersedes':turn_id} if turn_id else {}))
+                appended.append(advanced)
+                turn_id = advanced['id']
             row = observation(2, hoop, values={'count':str(rotation)}, supersedes=prior)
-            appended.append(row)
-            prior = row['id']
+            reset = observation(4, hoop, values={'count':'0'}, supersedes=advanced['id'])
+            appended.extend([row,reset])
+            prior, turn_id = row['id'], reset['id']
         return save(actor, hoop, len(initial), appended)
 
     first_count = finish(coach, first, one)['count']
