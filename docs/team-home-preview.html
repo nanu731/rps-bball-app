@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Rutgers Prep Basketball · Team preview</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #f7f5f0;
+      --ink: #251f22;
+      --muted: #62585b;
+      --line: #c9c1bc;
+      --accent: #781c40;
+      --panel: #fffdfa;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #211f20;
+        --ink: #f8f3ed;
+        --muted: #c5babc;
+        --line: #595053;
+        --accent: #f4adc4;
+        --panel: #2c292a;
+      }
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font:
+        17px/1.45 system-ui,
+        sans-serif;
+    }
+    header {
+      background: #651935;
+      color: white;
+      padding: 22px max(5vw, 20px);
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    header strong {
+      font:
+        700 clamp(23px, 4vw, 36px) Georgia,
+        serif;
+    }
+    header span {
+      border-left: 1px solid #b27f92;
+      padding-left: 18px;
+    }
+    main,
+    footer,
+    #receipt {
+      max-width: 1050px;
+      margin: auto;
+      padding: 0 24px;
+    }
+    main {
+      min-height: 52vh;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0 0 0.55em;
+    }
+    h1 {
+      font:
+        700 clamp(40px, 7vw, 72px)/1 Georgia,
+        serif;
+      margin: 30px 0;
+    }
+    h2 {
+      font-size: 22px;
+    }
+    h3 {
+      font:
+        700 clamp(24px, 3vw, 38px)/1.12 Georgia,
+        serif;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 28px;
+    }
+    .panel {
+      padding: 22px;
+      background: var(--panel);
+      border-top: 4px solid var(--accent);
+      overflow-wrap: anywhere;
+    }
+    .section {
+      border-top: 1px solid var(--line);
+      margin-top: 24px;
+      padding: 18px 0;
+    }
+    .meta,
+    small {
+      color: var(--muted);
+    }
+    .meta {
+      font-size: 0.88rem;
+      font-weight: 650;
+    }
+    .actions,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .actions {
+      margin: 12px 0;
+    }
+    .row {
+      justify-content: space-between;
+    }
+    .shotrow {
+      display: grid;
+      grid-template-columns: minmax(100px, 1fr) minmax(60px, auto) repeat(
+          2,
+          minmax(76px, 104px)
+        );
+      align-items: center;
+      gap: 10px;
+      border-top: 1px solid var(--line);
+      padding: 12px 0;
+    }
+    .score {
+      font-variant-numeric: tabular-nums;
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      color: var(--ink);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 9px 13px;
+    }
+    button,
+    select {
+      min-height: 46px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 640;
+    }
+    button.primary,
+    button[aria-pressed="true"] {
+      background: #781c40;
+      border-color: #781c40;
+      color: white;
+    }
+    button:active {
+      filter: brightness(0.85);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    select:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
+    }
+    label {
+      display: block;
+      margin: 8px 0;
+    }
+    fieldset {
+      border: 0;
+      padding: 0;
+      margin: 16px 0;
+    }
+    input[type="text"],
+    textarea {
+      width: 100%;
+    }
+    textarea {
+      min-height: 110px;
+    }
+    .check {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      padding: 10px 16px;
+      border: 1px solid var(--line);
+      margin: 4px;
+    }
+    .body {
+      white-space: pre-wrap;
+    }
+    .spot {
+      color: var(--accent);
+    }
+    #receipt {
+      padding-top: 12px;
+      color: var(--accent);
+      font-weight: 650;
+    }
+    footer {
+      border-top: 1px solid var(--line);
+      margin-top: 32px;
+      padding-top: 15px;
+      padding-bottom: 20px;
+      font-size: 0.9rem;
+    }
+    footer select {
+      font-size: 0.9rem;
+    }
+    .subtitle {
+      display: block;
+      font-size: 1rem;
+      color: var(--muted);
+    }
+    .datebox {
+      font:
+        bold 2rem Georgia,
+        serif;
+      color: var(--accent);
+    }
+    .mini {
+      width: 180px;
+      max-width: 38%;
+      height: auto;
+      color: var(--muted);
+    }
+    @media (max-width: 680px) {
+      .grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      main,
+      footer,
+      #receipt {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+      .panel {
+        padding: 16px;
+      }
+      .shotrow {
+        gap: 5px;
+        grid-template-columns: 1fr auto auto;
+      }
+      .shotrow .score {
+        grid-column: 1;
+        grid-row: 2;
+      }
+      .shotrow button {
+        grid-row: 1/3;
+      }
+      .shotrow button:first-of-type {
+        grid-column: 2;
+      }
+      .shotrow button:last-child {
+        grid-column: 3;
+      }
+    }
+  </style>
+  <header><strong>Rutgers Prep</strong><span>Basketball</span></header>
+  <main id="main"></main>
+  <p id="receipt" role="status"></p>
+  <footer>
+    <strong>Preview</strong
+    ><label
+      >View as
+      <select id="role">
+        <option>Manager</option>
+        <option>Player</option>
+        <option>Coach</option>
+        <option>Owner</option>
+      </select></label
+    ><label
+      >Home example
+      <select id="example">
+        <option>Typical day</option>
+        <option>Long announcement</option>
+        <option>No announcements</option>
+        <option>No upcoming practice</option>
+        <option>No results</option>
+      </select></label
+    ><small>Sample data · Refresh to reset</small>
+  </footer>
+  <script>
+    const main = document.querySelector("main"),
+      receipt = document.querySelector("#receipt"),
+      role = document.querySelector("#role"),
+      example = document.querySelector("#example");
+    const names = ["Avery", "Jordan", "Riley", "Casey", "Morgan", "Taylor"];
+    const rotations = [
+      ["Right elbow", "Right short corner"],
+      ["Right elbow", "Left elbow"],
+      ["Left elbow", "Left short corner"],
+      ["Top of the key · 3PT"],
+    ];
+    const posts = [
+      {
+        title: "Meet in the upper gym",
+        body: "Head straight to the upper gym for shooting groups before team practice.",
+        by: "Sample coach",
+        date: "Nov 23",
+      },
+      {
+        title: "Practice plan is ready",
+        body: "The first drill is spot shooting.",
+        by: "Sample manager",
+        date: "Nov 22",
+      },
+    ];
+    const groups = new Map(),
+      attempts = [];
+    let page = "home",
+      hoop = "Hoop 1",
+      draftTitle = "",
+      draftBody = "",
+      posting = false,
+      failOnce = false;
+    const staff = () => role.value !== "Player";
+    const esc = (v) =>
+      String(v).replace(
+        /[&<>"']/g,
+        (c) =>
+          ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          })[c],
+      );
+    const btn = (action, label, attrs = "") =>
+      '<button type="button" data-action="' +
+      action +
+      '" ' +
+      attrs +
+      ">" +
+      label +
+      "</button>";
+    const primary = 'class="primary"';
+    function go(next) {
+      page = next;
+      receipt.textContent = "";
+      render();
+      main.querySelector("h1")?.focus();
+      window.scrollTo(0, 0);
+    }
+    const heading = (t) => '<h1 tabindex="-1">' + t + "</h1>";
+    const back = () => btn("home", "← Team home");
+    function visiblePosts() {
+      const own = posts.filter((p) => p.mine);
+      if (example.value === "No announcements") return own;
+      if (example.value === "Long announcement")
+        return [
+          ...own,
+          {
+            title: "Shooting groups and practice locations for this week",
+            body: "Meet your group at its assigned hoop. After the shooting rotations, return to the sideline for the next part of practice. If your hoop is in use when you arrive, check with the manager before starting.",
+            by: "Sample coach",
+            date: "Nov 23",
+          },
+          ...posts.filter((p) => !p.mine),
+        ];
+      return posts;
+    }
+    function post(p) {
+      return (
+        "<article><h3>" +
+        esc(p.title) +
+        '</h3><p class="body">' +
+        esc(p.body) +
+        '</p><p class="meta">' +
+        esc(p.by) +
+        " · " +
+        esc(p.date) +
+        "</p></article>"
+      );
+    }
+    function bulletin() {
+      const list = visiblePosts();
+      return (
+        '<section class="panel"><p class="meta">Announcements</p>' +
+        (list.length ? post(list[0]) : "<h3>No announcements yet</h3>") +
+        '<div class="actions">' +
+        (staff() ? btn("compose", "Post announcement", primary) : "") +
+        btn("archive", "All announcements") +
+        "</div></section>"
+      );
+    }
+    function session() {
+      return (
+        '<section class="panel"><p class="meta">Next practice</p>' +
+        (example.value === "No upcoming practice"
+          ? "<h3>No practice scheduled</h3>"
+          : '<div class="datebox">Nov 24</div><h2>Team practice</h2><p>3:30 PM · Upper gym</p>' +
+            btn("practice", "Open practice")) +
+        "</section>"
+      );
+    }
+    function home() {
+      return (
+        heading("Team home") +
+        '<div class="grid">' +
+        (visiblePosts().length
+          ? bulletin() + session()
+          : session() + bulletin()) +
+        '</div><section class="section"><p class="meta">Latest game</p>' +
+        (example.value === "No results"
+          ? "<p>No published results yet.</p>"
+          : '<div class="row"><h2>Prep vs. Sample Academy</h2><strong class="score">58 – 51 · Final</strong></div>') +
+        "</section>"
+      );
+    }
+    function group() {
+      if (!groups.has(hoop))
+        groups.set(hoop, {
+          players: [],
+          round: 0,
+          spot: 0,
+          started: false,
+          done: false,
+        });
+      return groups.get(hoop);
+    }
+    function setup() {
+      const g = group();
+      return (
+        btn("practice", "← Practice") +
+        heading("Spot shooting") +
+        '<label>Hoop <select id="hoop">' +
+        ["Hoop 1", "Hoop 2", "Hoop 3"]
+          .map(
+            (h) =>
+              "<option " +
+              (h === hoop ? "selected" : "") +
+              ">" +
+              h +
+              "</option>",
+          )
+          .join("") +
+        "</select></label><fieldset><legend>Who is shooting here?</legend>" +
+        names
+          .map(
+            (n) =>
+              '<label class="check"><input type="checkbox" value="' +
+              n +
+              '" ' +
+              (g.players.includes(n) ? "checked" : "") +
+              "> " +
+              n +
+              "</label>",
+          )
+          .join("") +
+        "</fieldset>" +
+        btn(
+          "start",
+          g.started ? "Resume rotation" : "Start rotation 1",
+          primary + (g.players.length ? "" : " disabled"),
+        )
+      );
+    }
+    function playersTotal(n, all) {
+      const g = group(),
+        shots = attempts.filter(
+          (x) => x.hoop === hoop && x.n === n && (all || x.round === g.round),
+        );
+      return shots.filter((x) => x.make).length + " / " + shots.length;
+    }
+    function court(spot) {
+      const [x, y] = {
+        "Right elbow": [129, 62],
+        "Left elbow": [71, 62],
+        "Right short corner": [164, 24],
+        "Left short corner": [36, 24],
+      }[spot] || [100, 100];
+      return (
+        '<svg class="mini" aria-hidden="true" viewBox="0 0 200 115" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="196" height="110" rx="2"/><path d="M71 2v60h58V2 M71 62a29 29 0 0 0 58 0 M17 2v20a83 83 0 0 0 166 0V2 M90 12h20"/><circle cx="100" cy="18" r="5"/><circle cx="' +
+        x +
+        '" cy="' +
+        y +
+        '" r="7" fill="var(--accent)" stroke="var(--panel)"/></svg>'
+      );
+    }
+    function record() {
+      const g = group(),
+        spots = rotations[g.round],
+        last = attempts.filter((x) => x.hoop === hoop).at(-1);
+      return (
+        btn("setup", "← Hoop & players") +
+        heading("Spot shooting") +
+        '<section class="panel"><div class="row"><div><p class="meta">' +
+        hoop +
+        " · Rotation " +
+        (g.round + 1) +
+        " of 4</p><h2>" +
+        ["Right side", "Elbow to elbow", "Left side", "Top of the key"][
+          g.round
+        ] +
+        "</h2></div>" +
+        court(spots[g.spot]) +
+        '</div><div class="actions">' +
+        (spots.length === 1
+          ? '<strong class="spot">' + spots[0] + "</strong>"
+          : spots
+              .map((s, i) =>
+                btn(
+                  "spot",
+                  s,
+                  'data-i="' + i + '" aria-pressed="' + (g.spot === i) + '"',
+                ),
+              )
+              .join("")) +
+        '</div><p class="meta">Makes / attempts this rotation</p>' +
+        g.players
+          .map(
+            (n) =>
+              '<div class="shotrow"><strong>' +
+              n +
+              '</strong><span class="score">' +
+              playersTotal(n, false) +
+              "</span>" +
+              ["Make", "Miss"]
+                .map((s) =>
+                  btn(
+                    s,
+                    s,
+                    'data-n="' +
+                      n +
+                      '" aria-label="' +
+                      s +
+                      " for " +
+                      n +
+                      '" ' +
+                      (s === "Make" ? primary : ""),
+                  ),
+                )
+                .join("") +
+              "</div>",
+          )
+          .join("") +
+        '<div class="row section"><span>' +
+        (last
+          ? "Last: " +
+            last.n +
+            " · " +
+            (last.make ? "Make" : "Miss") +
+            " · " +
+            rotations[last.round][last.spot]
+          : "No attempts at this hoop yet") +
+        "</span>" +
+        btn("undo", "Undo", last ? "" : "disabled") +
+        '</div></section><div class="actions">' +
+        btn("next", g.round === 3 ? "Finish drill" : "Next rotation", primary) +
+        btn("home", "Team home") +
+        "</div>"
+      );
+    }
+    function render() {
+      if (page === "home") main.innerHTML = home();
+      if (page === "archive")
+        main.innerHTML =
+          back() +
+          heading("Announcements") +
+          (staff() ? btn("compose", "Post announcement", primary) : "") +
+          visiblePosts()
+            .map((p) => '<div class="section">' + post(p) + "</div>")
+            .join("") +
+          (visiblePosts().length ? "" : "<p>No announcements yet.</p>");
+      if (page === "compose")
+        main.innerHTML =
+          back() +
+          heading("Post announcement") +
+          '<form><label>Title<input required maxlength="120" type="text" id="title" value="' +
+          esc(draftTitle) +
+          '"></label><label>Message<textarea required maxlength="3000" id="message">' +
+          esc(draftBody) +
+          '</textarea></label><button class="primary">Post to team</button></form><details class="section"><summary>Preview options</summary><label><input type="checkbox" id="failure"> Simulate one failed post</label></details>';
+      if (page === "practice")
+        main.innerHTML =
+          back() +
+          heading("Team practice") +
+          '<p>Nov 24 · 3:30 PM · Upper gym</p><section class="section"><p class="meta">Practice plan</p><h2>Spot shooting</h2><p>Four rotations, shooting in groups at separate hoops.</p>' +
+          (staff() ? btn("setup", "Open spot shooting", primary) : "") +
+          "</section>";
+      if (page === "setup") main.innerHTML = setup();
+      if (page === "record") main.innerHTML = record();
+      if (page === "summary")
+        main.innerHTML =
+          back() +
+          heading("Shooting results") +
+          "<p>" +
+          hoop +
+          " · All four rotations</p>" +
+          names
+            .filter(
+              (n) =>
+                group().players.includes(n) ||
+                attempts.some((x) => x.n === n && x.hoop === hoop),
+            )
+            .map(
+              (n) =>
+                '<div class="row section"><strong>' +
+                n +
+                "</strong><span>" +
+                playersTotal(n, true) +
+                " makes / attempts</span></div>",
+            )
+            .join("") +
+          btn("setup", "Choose hoop");
+    }
+    main.addEventListener("input", (e) => {
+      if (e.target.id === "title") draftTitle = e.target.value;
+      if (e.target.id === "message") draftBody = e.target.value;
+    });
+    main.addEventListener("change", (e) => {
+      if (e.target.id === "failure") {
+        failOnce = e.target.checked;
+        return;
+      }
+      if (e.target.id === "hoop") {
+        hoop = e.target.value;
+        render();
+        return;
+      }
+      if (page === "setup" && e.target.type === "checkbox") {
+        group().players = [...main.querySelectorAll("input:checked")].map(
+          (x) => x.value,
+        );
+        main.querySelector("[data-action=start]").disabled =
+          !group().players.length;
+      }
+    });
+    main.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!staff() || posting) return;
+      if (!draftTitle.trim() || !draftBody.trim()) {
+        receipt.textContent = "Enter a title and a message.";
+        return;
+      }
+      posting = true;
+      const form = e.target;
+      form.querySelector("button").disabled = true;
+      form.querySelector("button").textContent = "Posting…";
+      role.disabled = example.disabled = true;
+      main.querySelector("[data-action=home]").disabled = true;
+      for (const el of form.querySelectorAll("input,textarea"))
+        el.readOnly = true;
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      posting = false;
+      role.disabled = example.disabled = false;
+      if (failOnce) {
+        failOnce = false;
+        render();
+        receipt.textContent = "Couldn’t post. Your message is here. Try again.";
+        return;
+      }
+      posts.unshift({
+        mine: true,
+        title: draftTitle.trim(),
+        body: draftBody.trim(),
+        by: "Sample " + role.value.toLowerCase(),
+        date: new Date().toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+        }),
+      });
+      draftTitle = draftBody = "";
+      go("home");
+      receipt.textContent = "Posted to the team.";
+    });
+    main.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-action]");
+      if (!b || posting) return;
+      const a = b.dataset.action,
+        g = group();
+      if (["home", "archive", "compose", "practice", "setup"].includes(a)) {
+        go(a);
+        return;
+      }
+      if (a === "start" && g.players.length) {
+        g.started = true;
+        go(g.done ? "summary" : "record");
+        return;
+      }
+      if (a === "next") {
+        if (g.round === 3) {
+          g.done = true;
+          go("summary");
+        } else {
+          g.round++;
+          g.spot = 0;
+          go("record");
+        }
+        return;
+      }
+      if (a === "spot") g.spot = Number(b.dataset.i);
+      if (a === "Make" || a === "Miss")
+        attempts.push({
+          hoop,
+          n: b.dataset.n,
+          make: a === "Make",
+          round: g.round,
+          spot: g.spot,
+        });
+      if (a === "undo") {
+        const i = attempts.findLastIndex((x) => x.hoop === hoop);
+        if (i >= 0) attempts.splice(i, 1);
+      }
+      render();
+      const replacement = [...main.querySelectorAll("[data-action]")].find(
+        (el) =>
+          el.dataset.action === a &&
+          el.dataset.n === b.dataset.n &&
+          el.dataset.i === b.dataset.i,
+      );
+      replacement?.focus({ preventScroll: true });
+      receipt.textContent =
+        a === "undo"
+          ? "Last attempt removed."
+          : a === "spot"
+            ? "Selected " + rotations[g.round][g.spot] + "."
+            : b.dataset.n + " · " + a + " recorded.";
+    });
+    role.onchange = example.onchange = () => go("home");
+    render();
+  </script>
+</html>
