@@ -47,6 +47,10 @@ begin
 
   select document into strict prior from public.web_session_snapshots
     where team_id = p_team_id and session_id = practice.id and id = practice.current_snapshot_id;
+  if exists (select 1 from jsonb_array_elements(prior #> '{session,observations}') o
+             where (o->>'id')::uuid = p_command_id) then
+    raise exception 'Activity identity already in use' using errcode = 'PT409';
+  end if;
   recorded_at := clock_timestamp();
   observation := jsonb_build_object(
     'id', p_command_id, 'at', recorded_at, 'playerID', null, 'values', '{}'::jsonb, 'note', name,

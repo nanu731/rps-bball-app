@@ -94,6 +94,7 @@ def run(pg,database):
     manager=viewer;grant(manager,'sessions.manage')
     new_practice=uid();populated=json.loads(json.dumps(updated));populated['session']['id']=new_practice
     denied('plan-only manager cannot create collected results',lambda:rpc(manager,'web_session_command',{'p_team_id':team,'p_operation_id':uid(),'p_action':'create','p_session_id':new_practice,'p_expected_revision':0,'p_expected_access_revision':rpc(manager,'team_access',{'p_team_id':team})['access_revision'],'p_document':populated,'p_argument':{}}))
+    grant(manager,'sessions.manage',False)  # The viewer checks below require an ordinary member.
     check('legacy scouting and shot capabilities retained',sql("select array['scouting.upload','scouting.read','shots.record','shots.review','shots.publish'] <@ team_private.capabilities()")=='t')
     c=command(owner,'clock_set',assigned['session']['clock_revision'],arg={'assignment_revision':2,'period':'TEST ONLY period','seconds':60});check('clock separate from document revision',c['session']['clock_revision']==assigned['session']['clock_revision']+1 and c['session']['revision']==2)
     started=command(owner,'clock_start',c['session']['clock_revision'],arg={'assignment_revision':2});sql('select pg_sleep(0.03)');stopped=command(owner,'clock_stop',started['session']['clock_revision'],arg={'assignment_revision':2});check('clock stop preserves fractional elapsed time',0<float(stopped['session']['clock_seconds'])<60)

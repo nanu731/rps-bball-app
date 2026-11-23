@@ -1,4 +1,6 @@
 """Synthetic public RPC/RLS checks; Auth stand-ins, not signed-user evidence."""
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 import json
 import uuid
 
@@ -46,6 +48,7 @@ def run(sql):
     denied('outsider cannot open a team draft',lambda:rpc(outsider,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores'))
     denied('player cannot open a draft',lambda:rpc(player,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores'))
     roster=rpc(owner,'team_save_roster',p_team_id=team,p_display_name='TEST ONLY player',p_jersey_number='0',p_expected_access_revision=access(owner)['access_revision'])
+    spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, player, outsider, roster)
     version=rpc(coach,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores')
     records=[dict(gameID=game['id'],playerID=roster,values={'points':0,'assists':None})]
     version=rpc(coach,'stats_save_draft',p_team_id=team,p_version_id=version['id'],p_expected_revision=version['revision'],p_records=records,p_covered_roster=[dict(id=roster,version=1)])
@@ -161,6 +164,196 @@ def run(sql):
     denied('removed staff member denied current access',lambda:access(coach))
     denied('removed staff member cannot read roster',lambda:roster_for(coach))
 
+def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, outsider, roster):
+    def uid():
+        return str(uuid.uuid4())
+
+    practice = uid()
+    second = rpc(owner, 'team_save_roster', p_team_id=team, p_display_name='TEST ONLY hoop player 2',
+                 p_jersey_number='1', p_expected_access_revision=access(owner)['access_revision'])
+    at = '2037-01-01T00:00:00.000Z'
+    doc = {'schema': 1, 'session': {
+        'id': practice, 'kind': 'practice', 'title': 'TEST ONLY shared hoops', 'date': '2037-01-01',
+        'venue': 'home', 'season': 'regularSeason', 'protocol': '',
+        'players': [{'id': roster, 'name': 'TEST ONLY player', 'number': '0', 'version': 1},
+                    {'id': second, 'name': 'TEST ONLY hoop player 2', 'number': '1', 'version': 1}],
+        'spots': ['Spot '+str(i) for i in range(1, 10)], 'plan': [], 'shooting': {}, 'ft': {},
+        'observations': [], 'changes': [], 'savedAt': at}}
+
+    def command(actor, action, revision, document=None, arg=None, session=practice):
+        return rpc(actor, 'web_session_command', p_team_id=team, p_operation_id=uid(),
+                   p_action=action, p_session_id=session, p_expected_revision=revision,
+                   p_expected_access_revision=access(actor)['access_revision'],
+                   p_document=document, p_argument=arg or {})
+
+    def observation(kind, hoop, player_id=None, values=None, suffix='', **extra):
+        names = {1: ('group', 'note', 'A shooter assigned to a hoop for spot shooting.'),
+                 2: ('rotation', 'count', 'Rotations 1 to 4; 5 means the group finished.'),
+                 3: ('attempt', 'makes', 'One observed shot, identified by hoop, rotation and named spot.'),
+                 4: ('turn', 'count', "Position in the hoop's shooting order.")}
+        name, field, definition = names[kind]
+        return dict(id=uid(), playerID=player_id, at=at, note=hoop+suffix, values=values or {},
+                    template=dict(id='92b0e320-f0e6-44c9-bd56-f9b5e27daa0'+str(kind),
+                                  name='Spot shooting '+name, kind=field, definition=definition, version=1),
+                    **extra)
+
+    def attempt(hoop, shooter, made='0', suffix=' · 1 · Right elbow', **extra):
+        return observation(3, hoop, shooter, {'made': made, 'attempts': '1'}, suffix, **extra)
+
+    def save(actor, hoop, expected, observations, operation=None, session=practice):
+        return rpc(actor, 'web_save_spot_hoop', p_team_id=team, p_session_id=session, p_hoop=hoop,
+                   p_expected_count=expected, p_observations=observations, p_command_id=operation or uid())
+
+    def state(actor):
+        return rpc(actor, 'web_session_state', p_team_id=team, p_session_id=practice)
+
+    def take_over(actor, hoop, revision):
+        return rpc(actor, 'web_take_over_spot_hoop', p_team_id=team, p_session_id=practice, p_hoop=hoop,
+                   p_expected_revision=revision)
+
+    def records(result):
+        return result['document']['session']['observations']
+
+    def denied(label, code, attempt_call):
+        before = state(owner)
+        try:
+            attempt_call()
+        except RuntimeError as error:
+            assert str(error) == 'SQLSTATE '+code, label
+        else:
+            raise AssertionError('Unexpected success: '+label)
+        after = state(owner)
+        assert before['document'] == after['document'] and before['session'] == after['session'], label
+
+    command(coach, 'create', 0, doc)
+    first, other = 'Hoop 1', 'Hoop 99'
+    op = uid()
+    first_shot, other_shot = attempt(first, roster), attempt(other, second, '1')
+    one = [observation(1, first, roster), observation(2, first, values={'count':'1'}),
+           observation(4, first, values={'count':'0'}), first_shot]
+    two = [observation(1, other, second), observation(2, other, values={'count':'1'}), other_shot]
+    with ThreadPoolExecutor(max_workers=2) as writers:
+        a = writers.submit(save, coach, first, 0, one, op)
+        b = writers.submit(save, manager, other, 0, two)
+        first_reply, second_reply = a.result(), b.result()
+    current = state(coach)
+    assert current['session']['revision'] == 3
+    assert {o['id'] for o in records(current)} == {o['id'] for o in one+two}
+    assert first_reply['count'] == 4 and second_reply['count'] == 3
+    assert save(coach, first, 0, one, op) == first_reply
+    assert rpc(coach, 'web_session_receipt', p_team_id=team, p_operation_id=op) == first_reply
+    denied('operation payload replay', 'PT409', lambda: save(coach, first, 0, one+[attempt(first, roster)], op))
+    denied('stale count at same hoop', 'PT409', lambda: save(coach, first, 0, [attempt(first, roster)]))
+    denied('other staff cannot take a claimed hoop', '42501', lambda: save(manager, first, 4, [attempt(first, roster)]))
+    denied('viewer cannot claim free hoop', '42501', lambda: save(viewer, 'Hoop 3', 0, one))
+    denied('outsider cannot save', '42501', lambda: save(outsider, first, 4, [attempt(first, roster)]))
+    assert state(viewer)['document'] is None and 'spot_hoops' not in state(viewer)
+    assert current['spot_hoops'] == {first:True, other:False}
+    denied('same-run player cannot join a second hoop', 'PT409',
+           lambda: save(manager, 'Hoop 3', 0, [observation(1, 'Hoop 3', roster)]))
+    denied('in-progress hoop blocks submission', 'PT409', lambda: command(coach, 'submit', 3))
+    print('PASS concurrent hoop saves merge, commands replay exactly, stale/foreign writers are denied', flush=True)
+
+    denied('noncanonical hoop number', '22023',
+           lambda: save(coach, 'Hoop 01', 0, [observation(1, 'Hoop 01', roster)]))
+    denied('wrong hoop within batch', '22023', lambda: save(coach, first, 4, [attempt(first, roster), other_shot | {'id':uid()}]))
+    denied('wrong group member', '22023', lambda: save(coach, first, 4, [attempt(first, second)]))
+    denied('wrong rotation spot', '22023', lambda: save(coach, first, 4, [attempt(first, roster, suffix=' · 1 · Top of the key')]))
+    altered = attempt(first, roster)
+    altered['template']['definition'] = 'TEST ONLY unauthorized definition'
+    denied('built-in identity cannot redefine the drill', '22023', lambda: save(coach, first, 4, [altered]))
+    denied('invalid outcome', '22023', lambda: save(coach, first, 4, [attempt(first, roster, made='2')]))
+    denied('cross-hoop correction', '22023', lambda: save(coach, first, 4, [attempt(first, roster, supersedes=other_shot['id'])]))
+    current_doc = current['document']
+    bypass = deepcopy(current_doc)
+    bypass['session']['observations'].append(attempt(first, roster))
+    denied('whole-document save cannot append protected records', '42501',
+           lambda: command(coach, 'save', 3, bypass, {'assignment_revision':1}))
+    bypass['session']['observations'][-1] = observation(1, first, roster, supersedes=first_shot['id'])
+    bypass['session']['observations'][-1]['template']['id'] = uid()
+    denied('whole-document save cannot hide protected correction under another template', '42501',
+           lambda: command(coach, 'save', 3, bypass, {'assignment_revision':1}))
+    forged = deepcopy(doc)
+    forged['session']['id'] = uid()
+    forged['session']['observations'] = one
+    denied('whole-document creation cannot bypass hoop ownership', '42501',
+           lambda: command(coach, 'create', 0, forged, session=forged['session']['id']))
+    print('PASS fixed shot validation and legacy entry bypass protection', flush=True)
+
+    denied('viewer cannot take over', '42501', lambda: take_over(viewer, other, 3))
+    denied('stale revision cannot take over', 'PT409', lambda: take_over(owner, other, 2))
+    denied('unclaimed hoop is started via save', 'PT409', lambda: take_over(owner, 'Hoop 3', 3))
+    takeover = take_over(owner, other, 3)
+    assert takeover == {'session_id':practice, 'hoop':other, 'recorder_user_id':owner, 'revision':4}
+    assert state(owner)['spot_hoops'][other] and not state(manager)['spot_hoops'][other]
+    assert records(state(owner)) == records(current)
+    assert take_over(owner, other, 4) == takeover
+    assert sql(f"""select count(*) from public.team_audit_events where team_id='{team}' and
+        target_id='{practice}' and actor_user_id='{owner}' and action='web_session.spot_hoop_takeover'""") == '1'
+    denied('takeover fences former recorder', '42501',
+           lambda: save(manager, other, 3, [attempt(other, second)]))
+    print('PASS explicit takeover preserves records, fences old writer, and retains actor audit', flush=True)
+
+    repeat = 'Hoop 1 / Run 2'
+    again = [observation(1, repeat, roster), observation(2, repeat, values={'count':'1'}),
+             attempt(repeat, roster)]
+    assert save(manager, repeat, 0, again)['count'] == 3
+    denied('cannot skip to finished', '22023', lambda: save(coach, first, 4, [
+        observation(2, first, values={'count':'5'}, supersedes=one[1]['id'])]))
+
+    def finish(actor, hoop, initial):
+        prior = initial[1]['id']
+        appended = []
+        for rotation in range(2, 6):
+            row = observation(2, hoop, values={'count':str(rotation)}, supersedes=prior)
+            appended.append(row)
+            prior = row['id']
+        return save(actor, hoop, len(initial), appended)
+
+    first_count = finish(coach, first, one)['count']
+    finish(owner, other, two)
+    denied('only an unfinished repeat still blocks submit', 'PT409',
+           lambda: command(coach, 'submit', state(owner)['session']['revision']))
+    full = finish(manager, repeat, again)
+    shared = command(coach, 'submit', full['session']['revision'])
+    accepted_count = len(records(full))
+    assert len(records(shared)) == accepted_count and shared['session']['status'] == 'submitted'
+    denied('submission freezes hoop saves', 'PT409',
+           lambda: save(coach, first, first_count, [attempt(first, roster)]))
+    accepted = command(manager, 'review', shared['session']['revision'], arg={'approve': True})
+    pointer = accepted['session']['accepted_snapshot_id']
+    assert len(records(state(viewer))) == accepted_count
+    requested = command(coach, 'request_edit', accepted['session']['revision'])
+    reopened = command(manager, 'reopen', requested['session']['revision'])
+    assert reopened['session']['base_accepted_snapshot_id'] == pointer
+    correction = attempt(first, roster, made='1', suffix=' · 1 · Right short corner · estimated',
+                         supersedes=first_shot['id'], correctedAt=at)
+    draft = save(coach, first, first_count, [correction])
+    assert correction in records(draft) and first_shot in records(draft)
+    assert state(viewer)['document_snapshot_id'] == pointer and correction not in records(state(viewer))
+    denied('cannot fork an earlier correction', '22023',
+           lambda: save(coach, first, first_count+1, [attempt(first, roster, supersedes=first_shot['id'])]))
+    print('PASS distinct runs and completed hoops gate review; corrections retain accepted history', flush=True)
+
+    def record_permission(enabled):
+        rpc(owner, 'team_set_capability', p_team_id=team, p_user_id=coach, p_capability='sessions.record',
+            p_enabled=enabled, p_expected_access_revision=access(owner)['access_revision'])
+
+    record_permission(False)
+    denied('revoked recorder cannot save', '42501', lambda: save(coach, first, first_count+1, [attempt(first, roster)]))
+    denied('revoked recorder cannot take over', '42501',
+           lambda: take_over(coach, other, state(owner)['session']['revision']))
+    denied('revoked recorder cannot replay', '42501', lambda: save(coach, first, 0, one, op))
+    denied('revoked recorder cannot fetch receipt', '42501',
+           lambda: rpc(coach, 'web_session_receipt', p_team_id=team, p_operation_id=op))
+    record_permission(True)
+    assert sql("""select relrowsecurity and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE')
+                   from pg_class where oid='team_private.web_spot_hoop_recorders'::regclass""") == 't'
+    assert sql("""select not has_function_privilege('anon',
+        'public.web_save_spot_hoop(uuid,uuid,text,integer,jsonb,uuid)','EXECUTE')""") == 't'
+    print('PASS current grants gate saves and receipts; recorder table and anonymous RPC access are closed', flush=True)
+
+
 if __name__ == '__main__':
     import argparse, re, sys
     from pathlib import Path
@@ -183,6 +376,7 @@ if __name__ == '__main__':
             diagnostic=(args.recovery_output/'diagnostics.local.log').read_text()
             codes=re.findall(r'ERROR:  ([0-9A-Z]{5}):',diagnostic)
             raise RuntimeError('SQLSTATE '+(codes[-1] if codes else 'unknown')) from None
+    pg.sql(target, Path(__file__).with_name('web_practice_activity.sql').read_text())
     run(sql)
     assert pg.snapshot(source)==before
     print('Synthetic web permission contracts passed; original recovery fixture preserved.')

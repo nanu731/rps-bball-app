@@ -4,7 +4,8 @@ insert into auth.users(id,email,email_confirmed_at) values
  ('dd000000-0000-4000-8000-000000000001','owner-activity@example.invalid',now()),
  ('dd000000-0000-4000-8000-000000000002','manager-activity@example.invalid',now());
 insert into auth.sessions(id,user_id) values
- ('dd000000-0000-4000-8000-000000000003','dd000000-0000-4000-8000-000000000002');
+ ('dd000000-0000-4000-8000-000000000003','dd000000-0000-4000-8000-000000000002'),
+ ('dd000000-0000-4000-8000-000000000008','dd000000-0000-4000-8000-000000000001');
 insert into public.teams(id,name,owner_auth_uuid) values
  ('dd000000-0000-4000-8000-000000000004','TEST ONLY activity','dd000000-0000-4000-8000-000000000001');
 insert into public.team_memberships(team_id,user_id,status,web_role) values
@@ -40,6 +41,12 @@ begin
  raise exception 'Blank activity accepted';exception when invalid_parameter_value then null;end;
  perform public.web_append_practice_activity(t,s,'dd000000-0000-4000-8000-000000000007','Scrimmage');
 end $$;
+set local request.jwt.claims='{"sub":"dd000000-0000-4000-8000-000000000001","session_id":"dd000000-0000-4000-8000-000000000008","exp":4102444800}';
+do $$ begin
+ perform public.web_append_practice_activity('dd000000-0000-4000-8000-000000000004','dd000000-0000-4000-8000-000000000005',
+ 'dd000000-0000-4000-8000-000000000006','Another activity');
+ raise exception 'Different actor reused an observation ID';exception when sqlstate 'PT409' then null; end $$;
+set local request.jwt.claims='{"sub":"dd000000-0000-4000-8000-000000000002","session_id":"dd000000-0000-4000-8000-000000000003","exp":4102444800}';
 reset role;
 do $$
 declare docs jsonb[]; observations jsonb;
