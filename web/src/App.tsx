@@ -9,18 +9,21 @@ import {
   readLedger,
   validateLedger,
   saveLedger,
+  writeLedger,
 } from "./domain.ts";
 import { ManualEntry, ManualSummary } from "./Manual.tsx";
 import { CaptureEntry, ShotResults } from "./Capture.tsx";
 import { Practice } from "./Practice.tsx";
 import { Connected } from "./Connected.tsx";
 import { Empty, Icon, Notice, Tabs, download, taskLabel } from "./ui.tsx";
-const localTools = ["127.0.0.1", "localhost"].includes(location.hostname);
+const tabletPreview = import.meta.env.MODE === "tablet-preview";
+const localTools =
+  tabletPreview || ["127.0.0.1", "localhost"].includes(location.hostname);
 const LOCAL = "teamstats.web.local.v1",
   DEMO = "teamstats.web.demo.v1";
 export default function App() {
-  const [demo, setDemo] = useState(false),
-    [screen, setScreen] = useState("Shared team"),
+  const [demo, setDemo] = useState(tabletPreview),
+    [screen, setScreen] = useState(tabletPreview ? "Workspace" : "Shared team"),
     [filter, setFilter] = useState("All sessions"),
     [db, setDB] = useState<Ledger>(emptyLedger),
     [work, setWork] = useState<Ledger>(emptyLedger),
@@ -44,7 +47,13 @@ export default function App() {
     session = work.sessions.find((s) => s.id === selected);
   const load = (mode = demo) => {
     try {
-      const next = readLedger(localStorage, mode ? DEMO : LOCAL);
+      const store = tabletPreview ? sessionStorage : localStorage;
+      const key = mode ? DEMO : LOCAL;
+      // The tablet sample is tab-scoped, so saves need no cross-tab lock.
+      const next =
+        tabletPreview && store.getItem(key) === null
+          ? writeLedger(store, key, demoLedger(), 0)
+          : readLedger(store, key);
       setDB(next);
       setWork(next);
       setLoadError("");
@@ -57,7 +66,7 @@ export default function App() {
     }
   };
   useEffect(() => {
-    load(false);
+    load(tabletPreview);
   }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -137,13 +146,15 @@ export default function App() {
     setWork(retain ?? candidate);
     retryRef.current = { candidate, retain };
     try {
-      const next = await saveLedger(
-        localStorage,
-        key,
-        candidate,
-        db.revision,
-        navigator.locks,
-      );
+      const next = tabletPreview
+        ? writeLedger(sessionStorage, key, candidate, db.revision)
+        : await saveLedger(
+            localStorage,
+            key,
+            candidate,
+            db.revision,
+            navigator.locks,
+          );
       setDB(next);
       setWork(retain ? { ...retain, revision: next.revision } : next);
       retryRef.current = null;
@@ -312,7 +323,7 @@ export default function App() {
             <Icon name="sun" />
             {theme}
           </button>
-          {screen !== "Shared team" && (
+          {!tabletPreview && screen !== "Shared team" && (
             <button
               type="button"
               className={demo ? "demo-active" : ""}
@@ -331,7 +342,7 @@ export default function App() {
             <nav aria-label="Workspace navigation">
               {[
                 ["Workspace", "calendar"],
-                ["Shared team", "user"],
+                ...(!tabletPreview ? [["Shared team", "user"]] : []),
                 ["Setup", "list"],
               ].map(([name, icon]) => (
                 <button
@@ -398,8 +409,9 @@ export default function App() {
           )}
           {demo && (
             <p className="demo-note muted">
-              TEST ONLY sample data. Demo entries stay separate from your drafts
-              and team.
+              {tabletPreview
+                ? "Sample practice and game. Saved entries stay in this tab."
+                : "TEST ONLY sample data. Demo entries stay separate from your drafts and team."}
             </p>
           )}
           {loadError && screen !== "Shared team" ? (
@@ -414,7 +426,9 @@ export default function App() {
                   onClick={() =>
                     download(
                       "teamstats-original-ledger.json",
-                      localStorage.getItem(key) ?? "",
+                      (tabletPreview ? sessionStorage : localStorage).getItem(
+                        key,
+                      ) ?? "",
                     )
                   }
                 >

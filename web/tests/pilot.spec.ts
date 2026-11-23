@@ -1061,7 +1061,9 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
   page,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
-  await demo(page);
+  const tabletPreview = process.env.TEAMSTATS_TABLET_PREVIEW_URL;
+  if (tabletPreview) await page.goto(tabletPreview);
+  else await demo(page);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const openPractice = async () =>
@@ -1087,8 +1089,10 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
   await button("Finish drill").click();
   await button("Save in this browser").click();
   await page.reload();
-  await button("My drafts").click();
-  await button("Try sample demo").click();
+  if (!tabletPreview) {
+    await button("My drafts").click();
+    await button("Try sample demo").click();
+  }
   await openPractice();
   await button("Results").click();
   await button("View shot chart for TEST ONLY Player A").click();
