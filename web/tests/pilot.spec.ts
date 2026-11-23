@@ -635,7 +635,7 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
     await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
       0,
     );
-  await page.getByRole("link", { name: /TEAMSTATS Practice/ }).click();
+  await page.getByRole("link", { name: "Rutgers Prep Basketball home" }).click();
   await expect(
     page.getByRole("heading", { name: "Sign in to TeamStats", exact: true }),
   ).toBeVisible();
@@ -1055,4 +1055,71 @@ test("team results, recording, roster and saved plan sharing", async ({
       exact: true,
     }),
   ).toBeVisible();
+});
+
+test("spot shooting saves player-specific shot charts and physical rotation ordering", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await demo(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const openPractice = async () =>
+    page.getByRole("button", { name: /TEST ONLY shooting practice/ }).click();
+  await openPractice();
+  await button("Shooting").click();
+  await button("Spot shooting").click();
+  await page.getByRole("checkbox", { name: /TEST ONLY Player A/ }).check();
+  await page.getByRole("checkbox", { name: /TEST ONLY Player B/ }).check();
+  await button("Start rotation 1").click();
+  for (let i = 0; i < 20; i++)
+    await button("Make for TEST ONLY Player A").click();
+  await button("Miss for TEST ONLY Player B").click();
+  await button("Next rotation").click();
+  const left = await button("Left elbow").boundingBox(),
+    right = await button("Right elbow").boundingBox();
+  expect(left!.x).toBeLessThan(right!.x);
+  expect(left!.y).toBe(right!.y);
+  await button("Left elbow").click();
+  await button("Miss for TEST ONLY Player A").click();
+  await button("Next rotation").click();
+  await button("Next rotation").click();
+  await button("Finish drill").click();
+  await button("Save in this browser").click();
+  await page.reload();
+  await button("My drafts").click();
+  await button("Try sample demo").click();
+  await openPractice();
+  await button("Results").click();
+  await button("View shot chart for TEST ONLY Player A").click();
+  const chart = page.getByRole("region", {
+    name: "TEST ONLY Player A shot chart",
+    exact: true,
+  });
+  const row = (name: string) =>
+    chart
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name, exact: true }) });
+  await expect(row("Right elbow").getByRole("cell")).toHaveText([
+    "20",
+    "0",
+    "20",
+  ]);
+  await expect(row("Left elbow").getByRole("cell")).toHaveText(["0", "1", "1"]);
+  await chart.getByRole("button", { name: "More marks" }).click();
+  await expect(chart.getByText("Sheet 2 of 2")).toBeVisible();
+  await button("Back to totals").click();
+  await button("View shot chart for TEST ONLY Player B").click();
+  const second = page.getByRole("region", {
+    name: "TEST ONLY Player B shot chart",
+    exact: true,
+  });
+  await expect(
+    second
+      .getByRole("row")
+      .filter({
+        has: page.getByRole("rowheader", { name: "Right elbow", exact: true }),
+      })
+      .getByRole("cell"),
+  ).toHaveText(["0", "1", "1"]);
 });

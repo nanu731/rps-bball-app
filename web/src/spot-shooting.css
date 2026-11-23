@@ -1,0 +1,181 @@
+.spot-drill {
+  container-type: inline-size;
+  min-width: 0;
+}
+.spot-setup,
+.drill-station {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: clamp(14px, 2vw, 32px);
+  align-items: start;
+}
+.spot-setup {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+.spot-setup fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 0 0 14px;
+}
+.spot-setup legend {
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.spot-setup aside {
+  background: var(--soft);
+  padding: 16px;
+  border-top: 3px solid var(--accent);
+}
+.spot-setup aside ol {
+  padding-inline-start: 1.35rem;
+  margin: 8px 0 0;
+}
+.spot-setup aside li {
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+.spot-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+.spot-picker label {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.spot-picker input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.drill-court {
+  background: #52152c;
+  color: #fff7ef;
+  padding: 14px;
+  border-radius: 5px;
+}
+.drill-round {
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: #f4cad9;
+}
+.drill-court h3 {
+  margin: 6px 0;
+  color: inherit;
+  font-size: 1.4rem;
+}
+.drill-court svg {
+  display: block;
+  margin: 10px auto;
+  width: 100%;
+  max-height: 150px;
+}
+.spot-locations {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+.spot-locations button {
+  background: transparent;
+  color: #fff7ef;
+  border-color: #d7abb9;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  min-height: 50px;
+}
+.spot-locations button[aria-pressed="true"],
+.spot-locations button:hover:not(:disabled) {
+  background: #fff3ed;
+  color: #52152c;
+  border-color: #fff3ed;
+}
+.spot-locations button:focus-visible {
+  outline-color: #fff7ef;
+}
+.spot-locations strong {
+  color: #fff7ef;
+  text-align: center;
+}
+.drill-shooters {
+  border-top: 3px solid var(--text);
+  background: var(--surface);
+  min-width: 0;
+}
+.drill-roster-title,
+.drill-last {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.drill-roster-title h3 {
+  margin: 0;
+}
+.drill-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(56px, 86px));
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--border);
+}
+.drill-player strong {
+  overflow-wrap: anywhere;
+}
+.drill-player small {
+  font-variant-numeric: tabular-nums;
+}
+.drill-player button {
+  min-height: 50px;
+  padding: 7px;
+}
+.drill-last {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  border-block: 1px solid var(--border);
+  font-size: 0.95rem;
+}
+.drill-last button {
+  min-width: 64px;
+}
+.drill-advance {
+  display: flex;
+  justify-content: flex-end;
+  margin-block: 15px;
+}
+@container (max-width:610px) {
+  .spot-setup,
+  .drill-station {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .drill-court {
+    display: grid;
+    grid-template-columns: 1fr minmax(70px, 28%);
+    align-items: center;
+    gap: 4px 12px;
+  }
+  .drill-court svg {
+    grid-column: 2;
+    grid-row: 1/3;
+    max-height: 72px;
+    margin: 0;
+  }
+  .spot-locations {
+    grid-column: 1/-1;
+    margin-top: 8px;
+  }
+  .drill-player {
+    padding: 8px;
+    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(54px, 68px));
+  }
+}

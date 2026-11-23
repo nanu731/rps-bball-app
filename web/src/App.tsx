@@ -290,9 +290,10 @@ export default function App() {
             setScreen(localTools ? "Workspace" : "Shared team");
           }}
           className="wordmark"
+          aria-label="Rutgers Prep Basketball home"
         >
-          TEAM<span>STATS</span>
-          <small>Practice & game stats</small>
+          <strong>Rutgers Prep</strong>
+          <span>Basketball</span>
         </a>
         <div className="header-actions">
           <button
@@ -598,7 +599,6 @@ export default function App() {
                   <div className="page-heading">
                     <div>
                       <h1>Practices & games</h1>
-                      <p>Plan the work. Record what happened.</p>
                     </div>
                     <div className="actions">
                       <button

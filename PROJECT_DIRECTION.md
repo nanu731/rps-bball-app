@@ -42,6 +42,13 @@ The operating budget remains strictly $0.
   | 3 | Left elbow and left short corner |
   | 4 | Top of the key, three-pointers only |
 
+  Keep paired spot controls in one row in physical court order. From left to
+  right the pairs are right elbow / right short corner, left elbow / right
+  elbow, and left short corner / left elbow. Keep end-of-drill totals and
+  offer a separate shot chart for each player. O means make, X means miss.
+  Group marks inside labeled shooting zones; space them to count individual
+  attempts without implying that exact release coordinates were collected.
+
 - Coaches change collection priorities through the season. Deflections, charges,
   missed box outs and event times are examples from the coach's notes.
 - Preserve coach-supplied names such as Blackjack, Drag deep, one-man-down,

@@ -123,3 +123,58 @@ test("direct drill entry keeps all six shooters' controls usable on a tablet", a
     await page.getByRole("button", { name: "Undo", exact: true }).click();
   }
 });
+
+test("paired buttons follow the court and player charts preserve every attempt at busy spots", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto(preview + "#spot-shooting");
+  for (const name of ["Avery", "Taylor"]) await page.getByLabel(name).check();
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Start rotation 1").click();
+  for (const [round, [left, right]] of [
+    ["Right elbow", "Right short corner"],
+    ["Left elbow", "Right elbow"],
+    ["Left short corner", "Left elbow"],
+  ].entries()) {
+    for (const width of [390, 820]) {
+      await page.setViewportSize({ width, height: 1100 });
+      const l = (await b(left).boundingBox())!,
+        r = (await b(right).boundingBox())!;
+      expect(l.y).toBe(r.y);
+      expect(l.x + l.width).toBeLessThanOrEqual(r.x);
+    }
+    if (round === 0) {
+      for (let i = 0; i < 10; i++) await b("Make for Avery").click();
+    }
+    if (round === 1) {
+      await b("Right elbow").click();
+      await b("Miss for Avery").click();
+    }
+    await b("Next rotation").click();
+  }
+  await b("Miss for Taylor").click();
+  await b("Finish drill").click();
+  await b("Shot chart for Avery").click();
+  const svg = page.getByRole("img", {
+    name: "Avery's shot chart by shooting spot",
+  });
+  await expect(svg.locator('[data-shot="make"]')).toHaveCount(9);
+  await b("Next marks").click();
+  await expect(svg.locator('[data-shot="make"]')).toHaveCount(1);
+  await expect(svg.locator('[data-shot="miss"]')).toHaveCount(1);
+  const elbow = page.getByRole("row", { name: /Right elbow/ });
+  await expect(elbow.getByRole("cell").allTextContents()).resolves.toEqual([
+    "10",
+    "1",
+    "11",
+  ]);
+  await page
+    .getByRole("combobox", { name: "Player", exact: true })
+    .selectOption("Taylor");
+  await expect(page.locator('[data-shot="make"]')).toHaveCount(0);
+  await expect(page.locator('[data-shot="miss"]')).toHaveCount(1);
+  await expect(b("Next marks")).toHaveCount(0);
+  await b("← Shooting results").click();
+  await expect(page.getByText("10 / 11 makes / attempts")).toBeVisible();
+});

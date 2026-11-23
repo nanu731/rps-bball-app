@@ -1084,6 +1084,7 @@ export function WebSessions({
                         >
                           <Practice
                             shared
+                            canRecord={canRecord}
                             session={withClock}
                             onChange={change}
                             templates={templates}

@@ -575,13 +575,16 @@
     }
     .court-spots {
       display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
     .court-spots button {
       background: transparent;
       border: 1px solid #c592a4;
       color: #fff8f4;
-      text-align: start;
+      text-align: center;
+      min-width: 0;
+      padding-inline: 4px;
       min-height: 50px;
     }
     .court-spots button[aria-pressed="true"],
@@ -595,6 +598,7 @@
     }
     .fixed-spot {
       display: block;
+      grid-column: 1/-1;
       padding: 12px;
       border-radius: 5px;
     }
@@ -701,7 +705,7 @@
       }
       .court-spots {
         grid-column: 1/-1;
-        grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         margin-top: 8px;
       }
       .court-ledger li {
@@ -733,6 +737,31 @@
     }
     body[data-page="record"] footer {
       margin-top: 8px;
+    }
+    .chart-court {
+      display: block;
+      width: 100%;
+      max-width: 860px;
+      height: auto;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      margin: 14px 0;
+    }
+    .chart-totals {
+      border-collapse: collapse;
+      width: 100%;
+      max-width: 860px;
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-totals th,
+    .chart-totals td {
+      text-align: end;
+      padding: 6px;
+      border-bottom: 1px solid var(--line);
+    }
+    .chart-totals th:first-child {
+      text-align: start;
     }
   </style>
   <header><strong>Rutgers Prep</strong><span>Basketball</span></header>
@@ -767,8 +796,8 @@
     const names = ["Avery", "Jordan", "Riley", "Casey", "Morgan", "Taylor"];
     const rotations = [
       ["Right elbow", "Right short corner"],
-      ["Right elbow", "Left elbow"],
-      ["Left elbow", "Left short corner"],
+      ["Left elbow", "Right elbow"],
+      ["Left short corner", "Left elbow"],
       ["Top of the key · 3PT"],
     ];
     const posts = [
@@ -947,14 +976,16 @@
         );
       return shots.filter((x) => x.make).length + " / " + shots.length;
     }
+    const points = {
+      "Right elbow": [129, 62],
+      "Left elbow": [71, 62],
+      "Right short corner": [164, 24],
+      "Left short corner": [36, 24],
+      "Top of the key · 3PT": [100, 105],
+    };
+    const courtLines =
+      '<rect x="2" y="2" width="196" height="114" rx="2"/><path d="M71 2v60h58V2 M71 62a29 29 0 0 0 58 0 M17 2v20a83 83 0 0 0 166 0V2 M90 12h20"/><circle cx="100" cy="18" r="5"/>';
     function court(spot, available = rotations[group().round]) {
-      const points = {
-        "Right elbow": [129, 62],
-        "Left elbow": [71, 62],
-        "Right short corner": [164, 24],
-        "Left short corner": [36, 24],
-        "Top of the key · 3PT": [100, 105],
-      };
       const markers = available
         .map((name) => {
           const [x, y] = points[name];
@@ -963,7 +994,7 @@
             : `<circle cx="${x}" cy="${y}" r="6" fill="var(--panel)" stroke-dasharray="3 2"/>`;
         })
         .join("");
-      return `<svg class="mini" aria-hidden="true" viewBox="0 0 200 119" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="196" height="114" rx="2"/><path d="M71 2v60h58V2 M71 62a29 29 0 0 0 58 0 M17 2v20a83 83 0 0 0 166 0V2 M90 12h20"/><circle cx="100" cy="18" r="5"/>${markers}</svg>`;
+      return `<svg class="mini" aria-hidden="true" viewBox="0 0 200 119" fill="none" stroke="currentColor" stroke-width="1.6">${courtLines}${markers}</svg>`;
     }
     function record() {
       const g = group();
@@ -1051,6 +1082,63 @@
         "</div></article>"
       );
     }
+    const resultPlayers = () =>
+      names.filter(
+        (n) =>
+          group().players.includes(n) ||
+          attempts.some((x) => x.n === n && x.hoop === hoop),
+      );
+    let chartPlayer = "",
+      chartPage = 0;
+    function playerChart() {
+      const shots = attempts.filter(
+        (x) => x.n === chartPlayer && x.hoop === hoop,
+      );
+      const zones = Object.entries(points).map(([spot, [x, y]]) => ({
+        spot,
+        x,
+        y,
+        shots: shots.filter((s) => rotations[s.round][s.spot] === spot),
+      }));
+      const capacity = 9;
+      const pages = Math.max(
+        1,
+        ...zones.map((z) => Math.ceil(z.shots.length / capacity)),
+      );
+      const rings = zones
+        .map(({ x, y, spot, shots }) => {
+          const marks = shots
+            .slice(chartPage * capacity, (chartPage + 1) * capacity)
+            .map((shot, i) => {
+              const dx = ((i % 3) - 1) * 6.8,
+                dy = (Math.floor(i / 3) - 1) * 6.8;
+              return `<g data-shot="${shot.make ? "make" : "miss"}" transform="translate(${dx} ${dy})">${shot.make ? '<circle r="2.25"/>' : '<path d="M-2.1 -2.1l4.2 4.2m0 -4.2l-4.2 4.2"/>'}</g>`;
+            })
+            .join("");
+          return `<g transform="translate(${x} ${y})"><title>${spot}</title><circle r="13" fill="var(--paper)" stroke="var(--line)" stroke-width=".8"/><g stroke="var(--accent)" fill="none" stroke-width="1.35" stroke-linecap="round">${marks}</g></g>`;
+        })
+        .join("");
+      return (
+        btn("summary", "← Shooting results") +
+        heading("Player shot chart") +
+        `<label>Player <select id="chart-player">${resultPlayers()
+          .map(
+            (n) =>
+              `<option${n === chartPlayer ? " selected" : ""}>${esc(n)}</option>`,
+          )
+          .join("")}</select></label>
+          <p>${esc(hoop)} · O Make &nbsp; X Miss</p>
+          <svg class="chart-court" viewBox="-2 -2 204 124" role="img" aria-label="${esc(chartPlayer)}'s shot chart by shooting spot" fill="none" stroke="var(--line)" stroke-width="1">${courtLines}${rings}</svg>
+          ${pages > 1 ? `<div class="actions">${btn("prev-marks", "Previous marks", chartPage === 0 ? "disabled" : "")}<span>Marks ${chartPage * capacity + 1}–${Math.min((chartPage + 1) * capacity, Math.max(...zones.map((z) => z.shots.length)))} per spot</span>${btn("next-marks", "Next marks", chartPage + 1 === pages ? "disabled" : "")}</div>` : ""}
+          ${!shots.length ? "<p>No attempts recorded for this player at this hoop.</p>" : ""}
+          <table class="chart-totals"><caption>All attempts by spot</caption><thead><tr><th>Spot</th><th>Made</th><th>Missed</th><th>Attempts</th></tr></thead><tbody>${zones
+            .map((z) => {
+              const made = z.shots.filter((s) => s.make).length;
+              return `<tr><th scope="row">${z.spot}</th><td>${made}</td><td>${z.shots.length - made}</td><td>${z.shots.length}</td></tr>`;
+            })
+            .join("")}</tbody></table>`
+      );
+    }
     function render() {
       document.body.dataset.page = page;
       if (page === "home") main.innerHTML = home();
@@ -1080,6 +1168,7 @@
           (staff() ? btn("setup", "Open spot shooting", primary) : "") +
           "</section>";
       if (page === "setup") main.innerHTML = setup();
+      if (page === "chart") main.innerHTML = playerChart();
       if (page === "record") main.innerHTML = record();
       if (page === "summary")
         main.innerHTML =
@@ -1088,19 +1177,24 @@
           "<p>" +
           hoop +
           " · All four rotations</p>" +
-          names
-            .filter(
-              (n) =>
-                group().players.includes(n) ||
-                attempts.some((x) => x.n === n && x.hoop === hoop),
-            )
+          resultPlayers()
             .map(
               (n) =>
                 '<div class="row section"><strong>' +
                 n +
                 "</strong><span>" +
                 playersTotal(n, true) +
-                " makes / attempts</span></div>",
+                " makes / attempts</span>" +
+                btn(
+                  "chart",
+                  "Shot chart",
+                  'data-n="' +
+                    esc(n) +
+                    '" aria-label="Shot chart for ' +
+                    esc(n) +
+                    '"',
+                ) +
+                "</div>",
             )
             .join("") +
           btn("setup", "Choose hoop");
@@ -1110,6 +1204,13 @@
       if (e.target.id === "message") draftBody = e.target.value;
     });
     main.addEventListener("change", (e) => {
+      if (e.target.id === "chart-player") {
+        chartPlayer = e.target.value;
+        chartPage = 0;
+        render();
+        main.querySelector("#chart-player").focus();
+        return;
+      }
       if (e.target.id === "failure") {
         failOnce = e.target.checked;
         return;
@@ -1172,8 +1273,24 @@
       if (!b || posting) return;
       const a = b.dataset.action,
         g = group();
-      if (["home", "archive", "compose", "practice", "setup"].includes(a)) {
+      if (
+        ["home", "archive", "compose", "practice", "setup", "summary"].includes(
+          a,
+        )
+      ) {
         go(a);
+        return;
+      }
+      if (a === "chart") {
+        chartPlayer = b.dataset.n;
+        chartPage = 0;
+        go("chart");
+        return;
+      }
+      if (a === "prev-marks" || a === "next-marks") {
+        chartPage += a === "prev-marks" ? -1 : 1;
+        render();
+        main.querySelector(".actions button:not(:disabled)")?.focus();
         return;
       }
       if (a === "start" && g.players.length) {

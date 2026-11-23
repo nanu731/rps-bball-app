@@ -1,32 +1,34 @@
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #202124;
-  background: #f4f3f1;
+  color: #251f22;
+  background: #f7f5f0;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --bg: #f4f3f1;
-  --surface: #fff;
-  --soft: #eeedeb;
-  --text: #202124;
-  --muted: #5f6268;
-  --border: #d7d6d3;
+  --bg: #f7f5f0;
+  --surface: #fffdf9;
+  --soft: #eeebe6;
+  --text: #251f22;
+  --muted: #62585b;
+  --border: #ccc5c0;
   --accent: #7a1f3d;
   --fill: #7a1f3d;
   --error: #b42318;
   --success: #236341;
   --court: #fbf7f0;
   --court-line: #a17a54;
-  --shadow: 0 8px 24px #1510150b;
+  --masthead: #551631;
+  --display: Georgia, "Times New Roman", serif;
+  --shadow: none;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #161719;
-  --surface: #202124;
-  --soft: #2b2d31;
+  --bg: #191718;
+  --surface: #242123;
+  --soft: #312b2e;
   --text: #f1f0ee;
-  --muted: #b7b8bd;
-  --border: #46484e;
+  --muted: #cdc1c6;
+  --border: #51484d;
   --accent: #e39bad;
   --fill: #a33e5f;
   --error: #ff938c;
@@ -37,12 +39,12 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) {
-    --bg: #161719;
-    --surface: #202124;
-    --soft: #2b2d31;
+    --bg: #191718;
+    --surface: #242123;
+    --soft: #312b2e;
     --text: #f1f0ee;
-    --muted: #b7b8bd;
-    --border: #46484e;
+    --muted: #cdc1c6;
+    --border: #51484d;
     --accent: #e39bad;
     --fill: #a33e5f;
     --error: #ff938c;
@@ -371,31 +373,46 @@ ul {
   top: 12px;
 }
 .brand-header {
-  background: var(--surface);
-  border-top: 5px solid #7a1f3d;
-  border-bottom: 1px solid var(--border);
-  padding: 22px 32px;
+  background: var(--masthead);
+  color: white;
+  padding: 14px clamp(18px, 3vw, 44px);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
 }
 .wordmark {
-  color: var(--text);
-  font-size: 1.65rem;
-  font-weight: 850;
-  letter-spacing: -0.05em;
-  line-height: 1;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  color: white;
+  line-height: 1.15;
   text-decoration: none;
 }
-.wordmark > span {
-  color: var(--accent);
+.wordmark strong {
+  font: 700 clamp(1.35rem, 3.4vw, 2.1rem)/1.05 var(--display);
+  letter-spacing: -0.045em;
 }
-.wordmark > small {
-  letter-spacing: 0;
-  font-size: 0.75rem;
-  font-weight: 500;
-  margin-top: 7px;
+.wordmark > span {
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid #bb8d9f;
+  font:
+    600 0.88rem/1.25 system-ui,
+    sans-serif;
+}
+.brand-header button {
+  color: #fff7fa;
+  background: transparent;
+  border-color: #a96d83;
+}
+.brand-header button:hover:not(:disabled),
+.brand-header button:active:not(:disabled) {
+  background: #722440;
+  border-color: #f5d6e1;
+}
+.brand-header :focus-visible {
+  outline-color: white;
 }
 .header-actions {
   display: flex;
@@ -540,6 +557,7 @@ ul {
   width: 120px;
 }
 .session-row {
+  align-items: center;
   width: 100%;
   display: flex;
   justify-content: flex-start;
@@ -559,14 +577,14 @@ ul {
   background: var(--soft) !important;
 }
 .session-date {
-  width: 46px;
+  width: 54px;
   flex: none;
   border-right: 1px solid var(--border);
   padding-right: 18px;
 }
 .session-date > strong {
-  font-size: 1.6rem;
-  font-weight: 600;
+  font: 700 1.85rem/1.05 var(--display);
+  color: var(--accent);
 }
 .session-date small {
   text-transform: uppercase;
@@ -641,7 +659,7 @@ ul {
   max-width: 55ch;
 }
 .session-banner {
-  background: #30272d;
+  background: var(--masthead);
   color: #fff;
   padding: 28px 30px;
   display: flex;
@@ -649,7 +667,7 @@ ul {
   justify-content: space-between;
   gap: 24px;
   margin: 18px 0 24px;
-  border-top: 4px solid #7a1f3d;
+  border-top: 0;
 }
 .session-banner p {
   color: #ded4da;
@@ -1771,16 +1789,16 @@ button {
   background: var(--surface);
 }
 .sign-in-intro {
-  background: #7a1f3d;
+  background: var(--masthead);
   color: #fff;
-  padding: 48px 40px;
+  padding: clamp(28px, 5vw, 70px);
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
 .sign-in-intro h2 {
-  font-size: 2.8rem;
-  line-height: 1.08;
+  font: 700 clamp(2.9rem, 5.7vw, 5.3rem)/1.02 var(--display);
+  letter-spacing: -0.055em;
   margin: 0;
   color: inherit;
 }
@@ -1949,5 +1967,131 @@ button {
   .tabs[aria-label="Team section"] {
     flex-wrap: wrap;
     gap: 0 18px;
+  }
+}
+
+/* The bulletin and the courtside ledger share type, section rules and identity. */
+@media screen {
+  .workspace-team-only > main {
+    width: 100%;
+    max-width: 1280px;
+    margin-inline: auto;
+  }
+  .page-heading h1,
+  .session-banner h1,
+  .session-banner h2,
+  .shared-team > .section-heading:first-child h1,
+  .sign-in-form h1 {
+    font-family: var(--display);
+    letter-spacing: -0.045em;
+  }
+  .page-heading,
+  .shared-team > .section-heading:first-child {
+    border-bottom: 2px solid var(--text);
+    padding-bottom: 18px;
+  }
+  .session-list,
+  .roster-list,
+  .ledger-rows,
+  .published-results .table-scroll,
+  .print-plan,
+  .shared-practice-plan {
+    border-top: 2px solid var(--text);
+  }
+  .roster-number,
+  .plan-number,
+  .clock {
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+  }
+  .roster-number {
+    font-weight: 750;
+    font-size: 1.1rem;
+  }
+  .clock-strip .clock {
+    color: inherit;
+  }
+  .roster-row:nth-child(even),
+  tbody tr:nth-child(even) td {
+    background: var(--surface);
+  }
+  .create-form,
+  .auth-form,
+  .team-administration {
+    border: 0;
+    border-block: 2px solid var(--text);
+    border-bottom-width: 1px;
+    border-radius: 0;
+  }
+  .template-row,
+  .plan-row,
+  .station-title {
+    border-radius: 0;
+  }
+  .tabs > button[aria-current="page"] {
+    color: var(--accent);
+    font-weight: 750;
+  }
+  .sign-in-form h1 {
+    font-size: clamp(1.7rem, 3.2vw, 2.4rem);
+  }
+  .sign-in-page {
+    border: 0;
+    border-top: 2px solid var(--masthead);
+  }
+  .sidebar nav > button[aria-current="page"] {
+    background: var(--surface);
+    box-shadow: inset 3px 0 var(--accent);
+  }
+}
+@media screen and (max-width: 760px) {
+  .sidebar nav > button[aria-current="page"] {
+    box-shadow: none;
+  }
+  .brand-header {
+    flex-wrap: wrap;
+    padding-block: 10px;
+  }
+}
+
+@media screen {
+  .spot-drill {
+    border-block-start: 2px solid var(--text);
+    padding-block: 16px;
+    margin-block: 20px;
+  }
+  .spot-drill .section-heading {
+    margin: 0;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .spot-drill .section-heading > div > small {
+    display: block;
+    font-variant-numeric: tabular-nums;
+  }
+  .spot-drill .section-heading .actions {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    margin: 0;
+    gap: 8px;
+  }
+  .spot-drill .actions button,
+  .spot-locations button {
+    min-height: 48px;
+    min-width: 48px;
+  }
+  .spot-drill fieldset .actions label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding-inline-end: 12px;
+  }
+  .spot-drill .section-heading .actions button {
+    min-width: 64px;
+  }
+  .spot-locations {
+    margin-block: 16px;
   }
 }

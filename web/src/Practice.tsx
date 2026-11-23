@@ -1,3 +1,4 @@
+import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
 import { useState } from "react";
 import type { Pair, Session, Template, Values } from "./domain.ts";
 import {
@@ -16,6 +17,7 @@ export function Practice({
   templates,
   tab,
   shared = false,
+  canRecord = true,
   provenance = "Draft on this device · not reviewed",
 }: {
   session: Session;
@@ -23,13 +25,18 @@ export function Practice({
   templates: Template[];
   tab: string;
   shared?: boolean;
+  canRecord?: boolean;
   provenance?: string;
 }) {
+  const [spotMode, setSpotMode] = useState(false);
+  const generalObservations = s.observations.filter(
+    (o) => !isSpotObservation(o),
+  );
   const [resultPlayer, setResultPlayer] = useState("all");
   const resultPlayers = s.players.filter(
     (p) => resultPlayer === "all" || p.id === resultPlayer,
   );
-  const resultObservations = currentObservations(s.observations).filter(
+  const resultObservations = currentObservations(generalObservations).filter(
     (o) =>
       resultPlayer === "all" ||
       o.playerID === resultPlayer ||
@@ -41,7 +48,7 @@ export function Practice({
     [note, setNote] = useState(""),
     [issue, setIssue] = useState(""),
     [editing, setEditing] = useState<string | null>(null);
-  const visibleObservations = currentObservations(s.observations);
+  const visibleObservations = currentObservations(generalObservations);
   const selected = s.players.find((p) => p.id === player) ?? s.players[0];
   const pair = (spot: string): Pair =>
     selected
@@ -302,7 +309,32 @@ export function Practice({
           </details>
         </>
       )}
-      {(tab === "Shooting" ||
+      {tab === "Shooting" && (
+        <div className="actions" role="group" aria-label="Shooting drill">
+          <button
+            type="button"
+            aria-pressed={!spotMode}
+            onClick={() => setSpotMode(false)}
+          >
+            Nine-spot shooting
+          </button>
+          <button
+            type="button"
+            aria-pressed={spotMode}
+            onClick={() => setSpotMode(true)}
+          >
+            Spot shooting
+          </button>
+        </div>
+      )}
+      {tab === "Shooting" &&
+        spotMode &&
+        (canRecord ? (
+          <SpotShooting key={s.id} session={s} onChange={onChange} />
+        ) : (
+          <p>Recording is available to the assigned recorder.</p>
+        ))}
+      {((tab === "Shooting" && !spotMode) ||
         tab === "FT conditioning" ||
         tab === "Collection") && (
         <>
@@ -504,9 +536,9 @@ export function Practice({
                   <div className="actions">
                     <button
                       type="button"
-                      disabled={!s.observations.length}
+                      disabled={!generalObservations.length}
                       onClick={() => {
-                        const last = s.observations.at(-1);
+                        const last = generalObservations.at(-1);
                         if (!last) return;
                         const before = s.observations.find(
                           (o) => o.id === last.supersedes,
@@ -529,7 +561,8 @@ export function Practice({
                       Undo last observation change
                     </button>
                     <span className="muted">
-                      {s.observations.length} changes, including corrections
+                      {generalObservations.length} changes, including
+                      corrections
                     </span>
                   </div>
                   <div className="ledger-rows">
@@ -620,6 +653,7 @@ export function Practice({
           <Notice>
             {provenance} Percentages use the makes and attempts entered.
           </Notice>
+          <SpotShooting key={s.id} session={s} playerFilter={resultPlayer} />
           <Scroller label="Practice shooting results">
             <table>
               <thead>
