@@ -1492,7 +1492,7 @@ function SharedTeam({
         <Tabs
           items={[
             "Published results",
-            "After-game stats",
+            "Game stats",
             "Practices & shots",
             "Roster",
           ]}
@@ -1539,7 +1539,7 @@ function SharedTeam({
           onBackToGame={() => {
             if (!navigationGuard.current()) return;
             setChartGame(null);
-            setSection("After-game stats");
+            setSection("Game stats");
           }}
         />
       ) : game && access ? (
@@ -2022,7 +2022,11 @@ function SharedGame({
     try {
       const chosen: Kind[] =
         target === "our_possessions" || target === "opponent_possessions"
-          ? ["our_possessions", "opponent_possessions"]
+          ? kinds.filter(
+              (k) =>
+                (k === "our_possessions" || k === "opponent_possessions") &&
+                (k === target || versions.some((v) => v.dataset_type === k)),
+            )
           : [target];
       const found: Version[] = [];
       for (const k of chosen) {
@@ -2216,25 +2220,33 @@ function SharedGame({
       )}
       {view === "Draft entry" && (
         <>
-          <label className="field">
-            Stat sheet
-            <select
-              value={kind}
-              disabled={dirty || busy}
-              onChange={(e) => {
-                const k = e.target.value as Kind;
-                setKind(k);
-                const v = paired.find((v) => v.dataset_type === k);
-                setEditing(v ?? null);
-              }}
-            >
-              {kinds.map((k) => (
-                <option key={k} value={k}>
-                  {KIND_LABEL[k]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {versions.some((v) => v.dataset_type !== "box_scores") && (
+            <label className="field">
+              Stat sheet
+              <select
+                value={kind}
+                disabled={dirty || busy}
+                onChange={(e) => {
+                  const k = e.target.value as Kind;
+                  setKind(k);
+                  const v = paired.find((v) => v.dataset_type === k);
+                  setEditing(v ?? null);
+                }}
+              >
+                {kinds
+                  .filter(
+                    (k) =>
+                      k === "box_scores" ||
+                      versions.some((v) => v.dataset_type === k),
+                  )
+                  .map((k) => (
+                    <option key={k} value={k}>
+                      {KIND_LABEL[k]}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           {!editing ? (
             <>
               <p>

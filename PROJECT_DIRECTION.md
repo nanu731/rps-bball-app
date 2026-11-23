@@ -102,7 +102,7 @@ This checkpoint does not mark the finished team experience or release accepted.
 | ID | Decision |
 |---|---|
 | Q1 | Responsive React/TypeScript web app for phone, iPad and desktop, using the existing Supabase backend. Preserve the Swift app as legacy work, not a parallel active product. |
-| Q2 | First web pilot includes practice plans/PDFs, practice shooting (current confirmed template above), game shot recording and selected game events, PLUS manual box scores, possessions and player paint touches. |
+| Q2 | First web pilot includes practice plans/PDFs, practice shooting (current confirmed template above), game shot recording and selected game events, plus player box scores. Additional game metrics depend on the coach’s selection. |
 | Q3 | Our-team game shots require player selection; opponent shots are team-only. Include a running game clock in the app. Practice shooting remains player-attributed. |
 | Q4 | Support simple reusable coach-selected templates using counts, makes/attempts, timed events and notes. Preserve the definition used for earlier sessions. |
 
@@ -232,9 +232,7 @@ tap alone must not persist an attempt. Retain a visible selection and recent
 records so a wrong player, value or location can be corrected.
 
 Our-team game shots are player-attributed; opponent shots are team-only. Practice
-player results are required. Preserve historical player attribution. Manual box
-scores, possessions and player paint touches are explicitly included in the web
-pilot, retaining their after-game entry and independent reconciliation. Court
+player results are required. Preserve historical player attribution. Every game uses a player box score. Record two-point, three-point and free-throw makes and attempts, offensive and defensive rebounds, assists, steals, blocks, turnovers, fouls and charges drawn. Derive shooting percentages and scoring from these inputs. Historical paint touches and possessions stay readable. Future game-specific metrics await coach input. Courtside staff must be able to record consecutive events without leaving the recorder. Court
 shots do not replace or reconstruct those datasets; never sum sources twice.
 
 The running game clock accompanies capture. Store the period and displayed clock
@@ -318,8 +316,7 @@ reduced motion and screen-reader paths. Prototype/native passes do not accept we
 4. Implement/test that slice on actual target browsers, including authorization,
    interrupted connection, duplicate handling, touch speed and accessibility.
 5. Deliver the rest of the approved pilot: running-clock shot capture, selected
-   game events, reusable templates and after-game box scores, possessions and
-   player paint touches. Smaller delivery slices do not remove pilot features.
+   game events, reusable templates and player box scores. Smaller delivery slices do not remove pilot features.
    Then evaluate OCR/voice separately against manual effort. Expand analysis only
    with evidence.
 6. Re-scope release dates after platform/pilot decisions; the previous November 17

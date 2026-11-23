@@ -1,0 +1,105 @@
+import { useState } from "react";
+import { boxFigures, type StatLine } from "./box-score.ts";
+import { Scroller } from "./ui.tsx";
+
+export function GameBoxScore({
+  rows,
+  teamLabel = "Team",
+}: {
+  rows: { id: string; name: string; number?: string; lines: StatLine[] }[];
+  teamLabel?: string;
+}) {
+  const [shooting, setShooting] = useState(false);
+  const totals = boxFigures(rows.flatMap((p) => p.lines));
+  const keys: (keyof typeof totals)[] = shooting
+    ? ["FG", "FG%", "2PT", "2P%", "3PT", "3P%", "FT", "FT%", "eFG%", "TS%"]
+    : ["PTS", "REB", "AST", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"];
+  return (
+    <section className="game-box" aria-label="Basketball box score">
+      <h3>Box score</h3>
+      <dl className="box-strip" aria-label={teamLabel + " totals"}>
+        {(["PTS", "FG", "3PT", "FT", "REB", "AST"] as const).map((k) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{totals[k] ?? "–"}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="box-switch" aria-label="Box score columns">
+        <button
+          type="button"
+          aria-pressed={!shooting}
+          onClick={() => setShooting(false)}
+        >
+          Player stats
+        </button>
+        <button
+          type="button"
+          aria-pressed={shooting}
+          onClick={() => setShooting(true)}
+        >
+          Shooting
+        </button>
+      </div>
+      <Scroller label="Player box score">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Player</th>
+              {keys.map((k) => (
+                <th key={k} scope="col">
+                  {k}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p) => {
+              const s = boxFigures(p.lines);
+              return (
+                <tr key={p.id}>
+                  <th scope="row">
+                    {p.number && <small>#{p.number} </small>}
+                    {p.name}
+                  </th>
+                  {keys.map((k) => (
+                    <td key={k}>{s[k] ?? "–"}</td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">{teamLabel}</th>
+              {keys.map((k) => (
+                <td key={k}>{totals[k] ?? "–"}</td>
+              ))}
+            </tr>
+          </tfoot>
+        </table>
+      </Scroller>
+      <small>
+        {shooting
+          ? "Shots are makes/attempts. eFG% weights threes. TS% includes free throws."
+          : "PF = fouls. CHG = charges drawn."}{" "}
+        A dash means unavailable.
+      </small>
+      {rows.some((p) =>
+        p.lines.some(
+          (l) =>
+            l.points != null &&
+            l.points !== "" &&
+            ["twosMade", "threesMade", "freeThrowsMade"].some(
+              (k) => l[k] == null || l[k] === "",
+            ),
+        ),
+      ) && (
+        <p className="muted">
+          Some scoring lines are incomplete. Points include the entered totals
+          for those lines.
+        </p>
+      )}
+    </section>
+  );
+}

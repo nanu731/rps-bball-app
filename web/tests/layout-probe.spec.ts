@@ -9,7 +9,7 @@ test("diagnose document overflow around roster table", async ({ page }) => {
     .click();
   await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Record box score", exact: true })
     .click();
   await page.getByRole("button", { name: "Roster table", exact: true }).click();
   const evidence = await page.evaluate(() => ({

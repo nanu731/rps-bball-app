@@ -31,6 +31,33 @@ export const BOX_FIELDS = [
   ["freeThrowsMade", "FTM", "Free throws made"],
   ["freeThrowsMissed", "FT−", "Free throws missed"],
 ] as const;
+export const BOX_SHOTS = [
+  {
+    label: "Twos",
+    short: "2P",
+    attempted: "twosAttempts",
+    made: "twosMade",
+    missed: "twosMissed",
+    points: 2,
+  },
+  {
+    label: "Threes",
+    short: "3P",
+    attempted: "threesAttempts",
+    made: "threesMade",
+    missed: "threesMissed",
+    points: 3,
+  },
+  {
+    label: "Free throws",
+    short: "FT",
+    attempted: "freeThrowsAttempts",
+    made: "freeThrowsMade",
+    missed: "freeThrowsMissed",
+    points: 1,
+  },
+] as const;
+export type BoxShot = (typeof BOX_SHOTS)[number];
 export const POS_FIELDS = [
   ["paintTouches", "PT", "Paint touches"],
   ["offensiveRebounds", "OREB", "Offensive rebounds"],
@@ -196,6 +223,21 @@ export function count(raw: string): number | null {
       "Enter 0 or a positive whole number, or leave blank. Very large numbers are not supported.",
     );
   return Number(raw);
+}
+export function enteredBoxMisses(values: Values, shot: BoxShot): number | null {
+  const attempted = count(values[shot.attempted] ?? "");
+  if (attempted === null) return null;
+  const made = count(values[shot.made] ?? "");
+  const savedMisses = count(values[shot.missed] ?? "");
+  if (made !== null && made > attempted)
+    throw Error("Makes cannot exceed attempts.");
+  if (savedMisses !== null) {
+    if (savedMisses > attempted)
+      throw Error("Attempts cannot be fewer than saved misses.");
+    if (made !== null && attempted - made !== savedMisses)
+      throw Error("The entered attempts disagree with saved misses.");
+  }
+  return made === null ? null : attempted - made;
 }
 export const validCount = (raw: string) => {
   try {
@@ -484,8 +526,10 @@ export function validateLedger(db: Ledger): Ledger {
     for (const row of Object.values(s.shooting))
       for (const p of Object.values(row)) validatePair(p);
     for (const p of Object.values(s.ft)) validatePair(p);
-    for (const v of Object.values(s.manual.box))
+    for (const v of Object.values(s.manual.box)) {
       for (const n of Object.values(v)) count(n);
+      for (const shot of BOX_SHOTS) enteredBoxMisses(v, shot);
+    }
     for (const n of Object.values(s.manual.paint)) count(n);
     for (const team of ["ours", "opponent"] as const)
       s.manual[team].forEach((r, i) => {

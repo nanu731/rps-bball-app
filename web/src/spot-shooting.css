@@ -153,6 +153,9 @@
   margin-block: 15px;
 }
 @container (max-width:610px) {
+  .drill-shooters {
+    grid-row: 1;
+  }
   .spot-setup,
   .drill-station {
     grid-template-columns: 1fr;

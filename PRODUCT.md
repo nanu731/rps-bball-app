@@ -13,7 +13,7 @@ shooting and selected game observations; players and coaches view authorized,
 reviewed results. The confirmed primary product is a responsive React/TypeScript
 web app for phone, iPad and desktop with existing Supabase; Swift remains legacy.
 The pilot includes practice plans/PDFs, the fixed Spot shooting template,
-game shots, selected events and manual box scores/possessions/player paint touches.
+game shots, coach-selected events and player box scores. Possessions and paint touches are historical or game-specific.
 Our-team shots are player-attributed; opponent shots are team-only. A running game
 clock and simple reusable collection templates are confirmed. Detailed clock
 operation and future coach-selected drill protocols remain unresolved.

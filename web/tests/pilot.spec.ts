@@ -190,26 +190,24 @@ test("game court provisional selection, explicit value, FT, correction Undo and 
   ).toBeVisible();
 });
 
-test("manual modes share draft, calm scoring does not block Save, independent paired counts", async ({
+test("manual modes share a box score and exclude unselected sheets", async ({
   page,
 }) => {
   await demo(page);
   await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Record box score", exact: true })
     .click();
-  await page.getByLabel("Points", { exact: true }).fill("4");
+  await page
+    .getByRole("button", { name: "Single player", exact: true })
+    .click();
+  await page.getByLabel("Threes attempted", { exact: true }).fill("8");
   await page.getByLabel("Threes made", { exact: true }).fill("7");
-  await expect(page.getByText("Check scoring", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText(
-      "TEST ONLY Player A: Entered 4; made baskets imply at least 21.",
-    ),
-  ).toBeVisible();
+  await expect(page.getByLabel("Points", { exact: true })).toContainText("21");
   await page.getByRole("button", { name: "Roster table", exact: true }).click();
   await expect(
-    page.getByLabel("TEST ONLY Player A Points", { exact: true }),
-  ).toHaveValue("4");
+    page.getByLabel("TEST ONLY Player A Threes attempted", { exact: true }),
+  ).toHaveValue("8");
   await page
     .getByRole("button", { name: "Save in this browser", exact: true })
     .click();
@@ -221,19 +219,9 @@ test("manual modes share draft, calm scoring does not block Save, independent pa
     path: evidence + "/desktop-manual-table.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Possessions", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Add next our-team possession", exact: true })
-    .click();
   await expect(
-    page.getByText("1 records entered", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("0 records entered", { exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Save in this browser", exact: true })
-    .click();
+    page.getByRole("button", { name: "Possessions", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("responsive phone/tablet, dark, reduced motion and accessible scrolling render evidence", async ({
@@ -253,9 +241,12 @@ test("responsive phone/tablet, dark, reduced motion and accessible scrolling ren
     fullPage: true,
   });
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Record box score", exact: true })
     .click();
-  await page.getByLabel("Points", { exact: true }).fill("4");
+  await page
+    .getByRole("button", { name: "Single player", exact: true })
+    .click();
+  await page.getByLabel("Threes attempted", { exact: true }).fill("8");
   await page.getByLabel("Threes made", { exact: true }).fill("7");
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
@@ -309,9 +300,12 @@ test("clock stop persists despite unrelated invalid manual input; capture select
     .click();
   await page.getByRole("button", { name: "Start clock", exact: true }).click();
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Record box score", exact: true })
     .click();
-  await page.getByLabel("Points", { exact: true }).fill("-1");
+  await page
+    .getByRole("button", { name: "Single player", exact: true })
+    .click();
+  await page.getByLabel("Assists", { exact: true }).fill("-1");
   await page.getByRole("button", { name: "Court", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "3 points", exact: true }),
@@ -326,9 +320,9 @@ test("clock stop persists despite unrelated invalid manual input; capture select
     page.getByText("Stopped · not the official scoreboard", { exact: false }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Record box score", exact: true })
     .click();
-  await expect(page.getByLabel("Points", { exact: true })).toHaveValue("-1");
+  await expect(page.getByLabel("Assists", { exact: true })).toHaveValue("-1");
   const stored = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("teamstats.web.demo.v1")!),
   );
@@ -1016,6 +1010,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Refresh results", exact: true })
     .click();
+  await page.getByText("Stat coverage", { exact: true }).click();
   const totals = page.getByRole("region", {
     name: "Published game and season totals",
     exact: true,
@@ -1049,7 +1044,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   ).toHaveCount(0);
 
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   await page.getByRole("button", { name: /^TEST ONLY A / }).click();
   await page
@@ -1121,7 +1116,7 @@ test("team results, recording, roster and saved plan sharing", async ({
 
   canEditRoster = false;
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   await page.getByRole("button", { name: "Roster", exact: true }).click();
   await expect(page.locator(".roster-row")).toContainText("Test Player");

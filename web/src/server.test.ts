@@ -529,3 +529,63 @@ test("notification uses the captured account token and never retries an unknown 
     globalThis.fetch = saved;
   }
 });
+
+test("box attempts translate to legacy misses while missing makes cannot reach a team save", () => {
+  const player = {
+    id: "synthetic",
+    name: "TEST ONLY",
+    number: "0",
+    version: 1,
+  };
+  const encode = (entry: Record<string, string>) =>
+    encodeRecords(
+      { box: { [player.id]: entry }, paint: {}, ours: [], opponent: [] },
+      "box_scores",
+      "g",
+      [player],
+    );
+  assert.deepEqual(
+    encode({
+      twosAttempts: "5",
+      twosMade: "2",
+      threesMade: "0",
+      freeThrowsMissed: "0",
+    }),
+    [
+      {
+        gameID: "g",
+        playerID: player.id,
+        values: {
+          twosMade: 2,
+          twosMissed: 3,
+          threesMade: 0,
+          freeThrowsMissed: 0,
+        },
+      },
+    ],
+  );
+  assert.deepEqual(encode({ twosAttempts: "0", twosMade: "0" }), [
+    {
+      gameID: "g",
+      playerID: player.id,
+      values: { twosMade: 0, twosMissed: 0 },
+    },
+  ]);
+  assert.throws(
+    () => encode({ twosAttempts: "0", twosMade: "" }),
+    /Enter twos made or clear attempts/,
+  );
+  assert.throws(
+    () => encode({ threesAttempts: "1", threesMade: "2" }),
+    /Makes cannot exceed attempts/,
+  );
+  assert.throws(
+    () =>
+      encode({
+        freeThrowsAttempts: "2",
+        freeThrowsMade: "1",
+        freeThrowsMissed: "0",
+      }),
+    /disagree with saved misses/,
+  );
+});

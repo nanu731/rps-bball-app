@@ -586,6 +586,14 @@ export default function App() {
                     }
                     value={tab}
                     onChange={setTab}
+                    labels={
+                      session.kind === "game"
+                        ? {
+                            "Manual entry": "Record box score",
+                            Summary: "Game results",
+                          }
+                        : undefined
+                    }
                     label="Practice or game section"
                   />
                   {session.kind === "practice" ? (
@@ -619,11 +627,11 @@ export default function App() {
                       </div>
                       {tab === "Summary" && (
                         <>
-                          <ShotResults session={session} />
                           <ManualSummary
                             manual={session.manual}
                             players={session.players}
                           />
+                          <ShotResults session={session} />
                         </>
                       )}
                     </>
@@ -706,7 +714,7 @@ export default function App() {
                                   <small>
                                     {s.kind === "practice"
                                       ? "Practice plan & stats"
-                                      : "Game shots & after-game stats"}
+                                      : "Shot chart & box score"}
                                   </small>
                                   <span>
                                     {s.kind === "practice"

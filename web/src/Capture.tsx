@@ -384,23 +384,6 @@ export function CaptureEntry({
                       </button>
                     ))}
                   </div>
-                  <label className="field">
-                    Player
-                    <select
-                      value={player}
-                      onChange={(e) => {
-                        setPlayer(e.target.value);
-                        setPoint(null);
-                      }}
-                    >
-                      <option value="">Choose a player</option>
-                      {s.players.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          #{p.number} {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                 </>
               ) : (
                 <p className="team-only">Opponent · team-only recording</p>
@@ -714,10 +697,21 @@ export function CourtDiagram({
       onClick={
         onPick
           ? (e) => {
-              const r = e.currentTarget.getBoundingClientRect();
+              const matrix = e.currentTarget.getScreenCTM();
+              if (!matrix) return;
+              const tap = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+                matrix.inverse(),
+              );
+              if (
+                tap.x < 0 ||
+                tap.y < 0 ||
+                tap.x > SHOT_COURT.width ||
+                tap.y > SHOT_COURT.height
+              )
+                return;
               onPick({
-                x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
-                y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
+                x: tap.x / SHOT_COURT.width,
+                y: tap.y / SHOT_COURT.height,
               });
             }
           : undefined

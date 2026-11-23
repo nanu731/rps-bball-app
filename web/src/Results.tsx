@@ -1,3 +1,5 @@
+import { GameBoxScore } from "./GameBoxScore.tsx";
+import type { StatLine } from "./box-score.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Capture } from "./domain.ts";
 import { BOX_FIELDS, POS_FIELDS, entryError, id } from "./domain.ts";
@@ -266,6 +268,26 @@ export function Results({
       v.dataset_type === "our_possessions" ||
       v.dataset_type === "opponent_possessions",
   );
+  const boxRows = new Map<
+    string,
+    { id: string; name: string; number?: string; lines: StatLine[] }
+  >();
+  for (const v of data?.versions ?? []) {
+    if (v.dataset_type !== "box_scores") continue;
+    for (const record of v.records) {
+      const id = record.playerID;
+      if (!id || (player && player !== id)) continue;
+      const p = roster.find((p) => p.id === id);
+      const row = boxRows.get(id) ?? {
+        id,
+        name: p?.name ?? "Former roster player",
+        number: p?.number,
+        lines: [],
+      };
+      row.lines.push(record.values ?? {});
+      boxRows.set(id, row);
+    }
+  }
   const charts = data ? selectedCharts(data, choices) : null;
   const events =
     charts?.charts.flatMap((chart) =>
@@ -423,78 +445,101 @@ export function Results({
               {data.games.length} {data.games.length === 1 ? "game" : "games"}{" "}
               included.
             </p>
-            {hasBoxScores || hasPaintTouches ? (
-              <Scroller label="Published game and season totals">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Statistic</th>
-                      <th>Entered total</th>
-                      <th>Coverage</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hasBoxScores &&
-                      BOX_FIELDS.map(([key, , label]) => row(key, label))}
-                    {hasBoxScores && row("rebounds", "Total rebounds")}
-                    {hasPaintTouches &&
-                      row("paintTouches", "Player paint touches")}
-                  </tbody>
-                </table>
-              </Scroller>
-            ) : null}
-            <h3>Shooting from box scores</h3>
-            {hasBoxScores ? (
-              <>
+            {hasBoxScores &&
+              data.versions.filter((v) => v.dataset_type === "box_scores")
+                .length < data.games.length && (
                 <p>
-                  Each percentage uses only records with both makes and misses
-                  entered. It is not an average of player or game percentages.
+                  Box scores published for{" "}
+                  {
+                    data.versions.filter((v) => v.dataset_type === "box_scores")
+                      .length
+                  }{" "}
+                  of {data.games.length} games.
                 </p>
-                <Scroller label="Published shooting percentages">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Shot</th>
-                        <th>Makes / attempts</th>
-                        <th>Percentage</th>
-                        <th>Coverage</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.entries(totals.shooting).map(([type, s]) => (
-                        <tr key={type}>
-                          <th>
-                            {type === "twos"
-                              ? "Twos"
-                              : type === "threes"
-                                ? "Threes"
-                                : "Free throws"}
-                          </th>
-                          <td>
-                            {!s.hasEntries
-                              ? "Not entered"
-                              : `${s.makes} / ${s.attempts}`}
-                          </td>
-                          <td>
-                            {s.percentage === null
-                              ? "Unavailable"
-                              : s.percentage.toFixed(1) + "%"}
-                          </td>
-                          <td>
-                            {s.missing
-                              ? `Entered-data percentage · ${s.missing} incomplete or missing records`
-                              : "Published records"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </Scroller>
-              </>
-            ) : (
-              <p>No box scores published yet.</p>
+              )}
+            {hasBoxScores && (
+              <GameBoxScore
+                rows={[...boxRows.values()]}
+                teamLabel={player ? "Player total" : "Team"}
+              />
             )}
-            <h3>Possession sheets</h3>
+            {!hasBoxScores && <p>No box scores published yet.</p>}
+            {(hasBoxScores || hasPaintTouches) && (
+              <details>
+                <summary>Stat coverage</summary>
+                {hasBoxScores || hasPaintTouches ? (
+                  <Scroller label="Published game and season totals">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Statistic</th>
+                          <th>Entered total</th>
+                          <th>Coverage</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {hasBoxScores &&
+                          BOX_FIELDS.map(([key, , label]) => row(key, label))}
+                        {hasBoxScores && row("rebounds", "Total rebounds")}
+                        {hasPaintTouches &&
+                          row("paintTouches", "Player paint touches")}
+                      </tbody>
+                    </table>
+                  </Scroller>
+                ) : null}
+                <h3>Shooting from box scores</h3>
+                {hasBoxScores ? (
+                  <>
+                    <p>
+                      Each percentage uses only records with both makes and
+                      misses entered. It is not an average of player or game
+                      percentages.
+                    </p>
+                    <Scroller label="Published shooting percentages">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Shot</th>
+                            <th>Makes / attempts</th>
+                            <th>Percentage</th>
+                            <th>Coverage</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.entries(totals.shooting).map(([type, s]) => (
+                            <tr key={type}>
+                              <th>
+                                {type === "twos"
+                                  ? "Twos"
+                                  : type === "threes"
+                                    ? "Threes"
+                                    : "Free throws"}
+                              </th>
+                              <td>
+                                {!s.hasEntries
+                                  ? "Not entered"
+                                  : `${s.makes} / ${s.attempts}`}
+                              </td>
+                              <td>
+                                {s.percentage === null
+                                  ? "Unavailable"
+                                  : s.percentage.toFixed(1) + "%"}
+                              </td>
+                              <td>
+                                {s.missing
+                                  ? `Entered-data percentage · ${s.missing} incomplete or missing records`
+                                  : "Published records"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </Scroller>
+                  </>
+                ) : null}
+              </details>
+            )}
+            {hasPossessions && <h3>Possession sheets</h3>}
             {hasPossessions ? (
               <>
                 <p>
@@ -562,9 +607,7 @@ export function Results({
                   );
                 })}
               </>
-            ) : (
-              <p>No possession sheets published yet.</p>
-            )}
+            ) : null}
             <h3>Shot charts</h3>
             {data.charts.length ? (
               <>

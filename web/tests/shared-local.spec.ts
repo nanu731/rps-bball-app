@@ -765,7 +765,7 @@ test("actual shared manual box, paired possessions and paint keep independent co
   test.setTimeout(90000);
   await signed(page, "recorder");
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   const title = "TEST ONLY manual browser " + randomUUID().slice(0, 8);
   await page
@@ -779,13 +779,29 @@ test("actual shared manual box, paired possessions and paint keep independent co
     .click();
   const game = await (await created).json();
   expect(game.opponent).toBe(title);
+  // Populate the optional historical sheets for this compatibility journey.
+  for (const kind of [
+    "our_possessions",
+    "opponent_possessions",
+    "player_paint_touches",
+  ]) {
+    await rpc("recorder", "stats_open_draft", {
+      p_team_id: fixture.team,
+      p_game_id: game.id,
+      p_dataset_type: kind,
+    });
+  }
+
   await page.getByRole("button", { name: "Enter stats", exact: true }).click();
   await page
     .getByRole("button", { name: "Open my draft", exact: true })
     .click();
-  await page.getByLabel("Points", { exact: true }).fill("4");
+  await page
+    .getByRole("button", { name: "Single player", exact: true })
+    .click();
+  await page.getByLabel("Assists", { exact: true }).fill("4");
   await page.getByLabel("Threes made", { exact: true }).fill("7");
-  await expect(page.getByText("Check scoring", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Points", { exact: true })).toContainText("21");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot(page, "phone-shared-manual-warning");
   await page
@@ -796,7 +812,7 @@ test("actual shared manual box, paired possessions and paint keep independent co
       /Saved to team|Entry complete|Waiting for review|Published to team|Correction request sent|Correction approved/,
     ),
   ).toBeVisible();
-  await page.getByLabel("Points", { exact: true }).fill("5");
+  await page.getByLabel("Assists", { exact: true }).fill("5");
   await expect(
     page.getByText("Saved to team. Not published yet.", { exact: true }),
   ).toHaveCount(0);
@@ -807,7 +823,6 @@ test("actual shared manual box, paired possessions and paint keep independent co
   const players = ["TEST ONLY Web Player A", "TEST ONLY Web Player B"];
   for (const name of players)
     for (const label of [
-      "Points",
       "Offensive rebounds",
       "Defensive rebounds",
       "Assists",
@@ -817,11 +832,11 @@ test("actual shared manual box, paired possessions and paint keep independent co
       "Fouls",
       "Charges drawn",
       "Twos made",
-      "Twos missed",
+      "Twos attempted",
       "Threes made",
-      "Threes missed",
+      "Threes attempted",
       "Free throws made",
-      "Free throws missed",
+      "Free throws attempted",
     ])
       await page.getByLabel(name + " " + label, { exact: true }).fill("0");
   await expect(page.getByText("Check scoring", { exact: true })).toHaveCount(0);
@@ -941,7 +956,7 @@ test("actual shared manual box, paired possessions and paint keep independent co
   const reviewer = await browser.newPage();
   await signed(reviewer, "reviewer");
   await reviewer
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   await reviewer
     .getByRole("button", { name: new RegExp("^" + title + " ") })
@@ -967,7 +982,7 @@ test("actual shared manual box, paired possessions and paint keep independent co
   const viewer = await browser.newPage();
   await signed(viewer, "viewer");
   await viewer
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   await viewer
     .getByRole("button", { name: new RegExp("^" + title + " ") })
@@ -993,7 +1008,7 @@ test("manual lost save stays blocked across remount and reconciles the saved rev
 }) => {
   await signed(page, "recorder");
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   const title = "TEST ONLY manual lost reply " + randomUUID().slice(0, 8);
   await page
@@ -1006,7 +1021,10 @@ test("manual lost save stays blocked across remount and reconciles the saved rev
   await page
     .getByRole("button", { name: "Open my draft", exact: true })
     .click();
-  await page.getByLabel("Points", { exact: true }).fill("4");
+  await page
+    .getByRole("button", { name: "Single player", exact: true })
+    .click();
+  await page.getByLabel("Assists", { exact: true }).fill("4");
   await page.getByLabel("Threes made", { exact: true }).fill("7");
   let writes = 0;
   await page.route(
@@ -1051,7 +1069,7 @@ test("manual lost save stays blocked across remount and reconciles the saved rev
     .getByRole("button", { name: "Check save status", exact: true })
     .click();
   await expect(page.getByText(/The expected change was saved/)).toBeVisible();
-  await expect(page.getByLabel("Points", { exact: true })).toHaveValue("4");
+  await expect(page.getByLabel("Assists", { exact: true })).toHaveValue("4");
   await expect(page.getByLabel("Threes made", { exact: true })).toHaveValue(
     "7",
   );
@@ -1108,7 +1126,7 @@ test("dirty shared navigation keeps editing when recovery storage is unavailable
     }),
   ).toHaveValue("TEST ONLY only-in-memory input");
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   await expect(
     page.getByRole("textbox", {
@@ -1418,7 +1436,7 @@ test("authorized manual correction review shows saved base versus proposal witho
   });
   await signed(page, "recorder");
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   await page
     .getByRole("button", { name: new RegExp("^" + title + " ") })
@@ -1442,7 +1460,7 @@ test("authorized manual correction review shows saved base versus proposal witho
   const reviewer = await browser.newPage();
   await signed(reviewer, "reviewer");
   await reviewer
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   await reviewer
     .getByRole("button", { name: new RegExp("^" + title + " ") })
@@ -1469,7 +1487,10 @@ test("authorized manual correction review shows saved base versus proposal witho
   await page
     .getByRole("button", { name: "Edit this draft", exact: true })
     .click();
-  await page.getByLabel("Points", { exact: true }).fill("");
+  await page
+    .getByRole("button", { name: "Single player", exact: true })
+    .click();
+  await page.getByLabel("Blocks", { exact: true }).fill("");
   await page.getByLabel("Assists", { exact: true }).fill("1");
   const savedResponse = page.waitForResponse((r) =>
     r.url().endsWith("/rpc/stats_save_draft"),
@@ -1537,7 +1558,7 @@ test("authorized manual correction review shows saved base versus proposal witho
   });
   await expect(
     changes.getByRole("row").filter({
-      has: reviewer.getByRole("cell", { name: "Points", exact: true }),
+      has: reviewer.getByRole("cell", { name: "Blocks", exact: true }),
     }),
   ).toContainText("0Not entered");
   await expect(
@@ -1834,7 +1855,7 @@ test("manual completion confirmation waits for the pending draft save", async ({
 }) => {
   await signed(page, "recorder");
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Game stats", exact: true })
     .click();
   await page
     .getByRole("textbox", { name: "Opponent", exact: true })
@@ -1846,7 +1867,10 @@ test("manual completion confirmation waits for the pending draft save", async ({
   await page
     .getByRole("button", { name: "Open my draft", exact: true })
     .click();
-  await page.getByLabel("Points", { exact: true }).fill("0");
+  await page
+    .getByRole("button", { name: "Single player", exact: true })
+    .click();
+  await page.getByLabel("Assists", { exact: true }).fill("0");
   await page.getByText("Finish this stat sheet", { exact: true }).click();
   let release!: () => void;
   const held = new Promise<void>((resolve) => {

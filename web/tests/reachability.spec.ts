@@ -13,12 +13,15 @@ test("large text, keyboard focus, reduced viewport and every roster column remai
     .click();
   await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
   await page
-    .getByRole("button", { name: "After-game stats", exact: true })
+    .getByRole("button", { name: "Record box score", exact: true })
     .click();
   await page.addStyleTag({ content: ":root {font-size:24px}" });
-  await page.getByLabel("Points", { exact: true }).fill("4");
+  await page
+    .getByRole("button", { name: "Single player", exact: true })
+    .click();
+  await page.getByLabel("Threes attempted", { exact: true }).fill("8");
   await page.getByLabel("Threes made", { exact: true }).fill("7");
-  await expect(page.getByText("Check scoring", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Points", { exact: true })).toContainText("21");
   const focused = page.getByLabel("Threes made", { exact: true });
   await focused.focus();
   await expect
@@ -44,7 +47,7 @@ test("large text, keyboard focus, reduced viewport and every roster column remai
     }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Roster table", exact: true }).click();
-  const input = page.getByLabel("TEST ONLY Player B Free throws missed", {
+  const input = page.getByLabel("TEST ONLY Player B Free throws made", {
     exact: true,
   });
   await input.focus();
@@ -69,7 +72,7 @@ test("large text, keyboard focus, reduced viewport and every roster column remai
     390,
   );
   const snapshot = await page.locator("main").ariaSnapshot();
-  expect(snapshot).toContain("Check scoring");
+  expect(snapshot).toContain("TEST ONLY Player A points");
   expect(snapshot).toContain("Save in this browser");
   if (evidence) {
     mkdirSync(evidence, { recursive: true });

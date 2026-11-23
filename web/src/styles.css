@@ -2098,16 +2098,135 @@ button {
   }
 }
 
-.bulletin-spread{display:grid;grid-template-columns: minmax(0,1.6fr) minmax(0,1fr);gap:clamp(18px,4vw,52px);align-items:start}
-.bulletin-spread h2{font-size:1rem}
-.bulletin-spread h3{font:700 clamp(1.6rem,3vw,2.6rem)/1.1 var(--display);margin:.4em 0}
-.bulletin-spread article{overflow-wrap:anywhere;padding-block:8px 14px;border-bottom:1px solid var(--border)}
-.bulletin-spread article p{white-space:pre-wrap}
-.bulletin-practice{padding:24px;background:var(--masthead);color:white}
-.bulletin-practice :is(h2,h3,p){color:inherit}
-@media(max-width:700px){.bulletin-spread{grid-template-columns:1fr}}
+.bulletin-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: clamp(18px, 4vw, 52px);
+  align-items: start;
+}
+.bulletin-spread h2 {
+  font-size: 1rem;
+}
+.bulletin-spread h3 {
+  font: 700 clamp(1.6rem, 3vw, 2.6rem)/1.1 var(--display);
+  margin: 0.4em 0;
+}
+.bulletin-spread article {
+  overflow-wrap: anywhere;
+  padding-block: 8px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.bulletin-spread article p {
+  white-space: pre-wrap;
+}
+.bulletin-practice {
+  padding: 24px;
+  background: var(--masthead);
+  color: white;
+}
+.bulletin-practice :is(h2, h3, p) {
+  color: inherit;
+}
+@media (max-width: 700px) {
+  .bulletin-spread {
+    grid-template-columns: 1fr;
+  }
+}
 
-.draft-group, .draft-setting { border-top: 1px solid var(--border); padding-block: 1rem; }
-.draft-group { margin-block-start: 1.5rem; }
-.draft-group > .section-heading { margin-bottom: .75rem; }
-.draft-setting > summary { cursor: pointer; padding-block: .75rem; font-weight: 700; }
+.draft-group,
+.draft-setting {
+  border-top: 1px solid var(--border);
+  padding-block: 1rem;
+}
+.draft-group {
+  margin-block-start: 1.5rem;
+}
+.draft-group > .section-heading {
+  margin-bottom: 0.75rem;
+}
+.draft-setting > summary {
+  cursor: pointer;
+  padding-block: 0.75rem;
+  font-weight: 700;
+}
+
+.game-box {
+  margin-block: 1rem 1.5rem;
+  min-width: 0;
+}
+.box-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+  padding: 0.85rem 0;
+  border-block: 2px solid currentColor;
+}
+.box-strip dt,
+.game-box th small {
+  font-size: 0.82em;
+}
+.box-strip dd {
+  margin: 0;
+  font-weight: 750;
+  font-size: 1.55rem;
+}
+.game-box table,
+.box-strip {
+  font-variant-numeric: tabular-nums;
+}
+.game-box :is(th, td):not(:first-child) {
+  text-align: right;
+  white-space: nowrap;
+}
+.game-box tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface, Canvas);
+  text-align: left;
+}
+.game-box tfoot {
+  font-weight: bold;
+}
+.box-switch {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+.box-switch [aria-pressed="true"] {
+  border-bottom: 3px solid currentColor;
+  font-weight: bold;
+}
+
+.capture-layout .court {
+  width: min(100%, 58svh);
+  max-height: none;
+  margin-inline: auto;
+}
+.player-quick {
+  touch-action: pan-x pan-y;
+}
+
+section[aria-label="Quick box-score entry"] {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+section[aria-label="Quick box-score entry"] > .section-heading {
+  margin: 0;
+  padding-block: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+section[aria-label="Quick box-score entry"] h4 {
+  margin-block: 0.35rem;
+}
+section[aria-label="Quick box-score entry"] .actions {
+  margin: 0;
+}
+section[aria-label="Quick box-score entry"] > .actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: 0.35rem;
+}
+section[aria-label="Quick box-score entry"] button {
+  min-height: 44px;
+}

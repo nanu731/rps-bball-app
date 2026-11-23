@@ -206,7 +206,12 @@ for (const width of [390, 1024, 1440])
     await page
       .getByRole("combobox", { name: "Results season", exact: true })
       .selectOption(season.season);
-    await expect(page.getByText("30.0%", { exact: true })).toBeVisible();
+    await page.getByText("Stat coverage", { exact: true }).click();
+    await expect(
+      page
+        .getByRole("region", { name: "Published shooting percentages" })
+        .getByText("30.0%", { exact: true }),
+    ).toBeVisible();
     const row = page.getByRole("row").filter({
       has: page.getByRole("rowheader", { name: "Assists", exact: true }),
     });
@@ -215,7 +220,11 @@ for (const width of [390, 1024, 1440])
     await page
       .getByRole("combobox", { name: "Results player", exact: true })
       .selectOption(season.player);
-    await expect(page.getByText("30.0%", { exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Published shooting percentages" })
+        .getByText("30.0%", { exact: true }),
+    ).toBeVisible();
     if (width === 390)
       await page.addStyleTag({ content: "html {font-size:24px !important}" });
     await page
@@ -226,12 +235,12 @@ for (const width of [390, 1024, 1440])
     ).toBe(width);
     if (width === 390) {
       const ledger = page.getByRole("region", {
-        name: "Published game and season totals",
+        name: "Player box score",
         exact: true,
       });
       await page
         .getByRole("button", {
-          name: "Scroll Published game and season totals right",
+          name: "Scroll Player box score right",
           exact: true,
         })
         .click();
@@ -245,7 +254,7 @@ for (const width of [390, 1024, 1440])
     await screenshot(page, "season-results-" + width);
     if (width === 390) {
       await page
-        .getByRole("button", { name: "After-game stats", exact: true })
+        .getByRole("button", { name: "Game stats", exact: true })
         .click();
       await page.locator(".shared-team button.session-row").first().click();
       const gameTabs = page.getByRole("navigation", {
@@ -321,7 +330,9 @@ test("definite plan and upload refusals release pending controls without blind w
       body: JSON.stringify({ code: "PT409" }),
     }),
   );
-  await section.getByText("Upload a practice plan PDF", { exact: true }).click();
+  await section
+    .getByText("Upload a practice plan PDF", { exact: true })
+    .click();
   await section
     .getByLabel("PDF plan title", { exact: true })
     .fill("TEST ONLY rejected reservation");

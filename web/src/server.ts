@@ -4,7 +4,14 @@ import type {
   Session as AuthSession,
 } from "@supabase/supabase-js";
 import type { Manual, Player, Possession, Values } from "./domain.ts";
-import { count, validCount, BOX_FIELDS, POS_FIELDS } from "./domain.ts";
+import {
+  count,
+  validCount,
+  BOX_FIELDS,
+  POS_FIELDS,
+  BOX_SHOTS,
+  enteredBoxMisses,
+} from "./domain.ts";
 export type Applicant = {
   first_name: string;
   last_name: string;
@@ -264,11 +271,21 @@ export function encodeRecords(
         }),
     );
   if (kind === "box_scores")
-    return players.map((p) => ({
-      gameID: game,
-      playerID: p.id,
-      values: values(m.box[p.id] ?? {}),
-    }));
+    return players.map((p) => {
+      const box = { ...m.box[p.id] };
+      for (const shot of BOX_SHOTS) {
+        if (box[shot.attempted]) {
+          const missed = enteredBoxMisses(box, shot);
+          if (missed === null)
+            throw Error(
+              `Enter ${shot.label.toLowerCase()} made or clear attempts before saving to the team.`,
+            );
+          box[shot.missed] = String(missed);
+        }
+        delete box[shot.attempted];
+      }
+      return { gameID: game, playerID: p.id, values: values(box) };
+    });
   if (kind === "player_paint_touches")
     return players.map((p) => ({
       gameID: game,

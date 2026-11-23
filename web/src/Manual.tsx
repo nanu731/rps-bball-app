@@ -1,15 +1,9 @@
+import { GameBoxScore } from "./GameBoxScore.tsx";
 import { useState } from "react";
 import type { Manual, Player, Values, Possession } from "./domain.ts";
-import {
-  BOX_FIELDS,
-  POS_FIELDS,
-  id,
-  rebound,
-  scoring,
-  shown,
-  sumKnown,
-} from "./domain.ts";
+import { POS_FIELDS, id, scoring, shown } from "./domain.ts";
 import { Count, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
+import { BoxEntry } from "./BoxEntry.tsx";
 export function ManualEntry({
   manual,
   players,
@@ -25,24 +19,13 @@ export function ManualEntry({
   shared?: boolean;
   disabledTeams?: ("ours" | "opponent")[];
 }) {
-  const [tab, setTab] = useState("Box scores"),
-    [mode, setMode] = useState("Single player"),
-    [selected, setSelected] = useState(players[0]?.id ?? "");
-  const active = only ?? tab,
-    p = players.find((p) => p.id === selected) ?? players[0];
-  const scope = mode === "Single player" ? (p ? [p] : []) : players;
-  const discrepancies = scope.flatMap((p) => {
-    const s = scoring(manual.box[p.id] ?? {});
-    return s.kind === "discrepancy" ? [{ p, detail: s.detail }] : [];
-  });
-  const box = (player: Player, field: string, value: string) =>
-    onChange({
-      ...manual,
-      box: {
-        ...manual.box,
-        [player.id]: { ...manual.box[player.id], [field]: value },
-      },
-    });
+  const [tab, setTab] = useState("Box scores");
+  const sheets = [
+    "Box scores",
+    ...(manual.ours.length || manual.opponent.length ? ["Possessions"] : []),
+    ...(Object.keys(manual.paint).length ? ["Paint touches"] : []),
+  ];
+  const active = only ?? (sheets.includes(tab) ? tab : "Box scores");
   const poss = (team: "ours" | "opponent", row: Possession) =>
     onChange({
       ...manual,
@@ -50,128 +33,25 @@ export function ManualEntry({
     });
   return (
     <div className="manual">
-      {!only && (
+      {!only && sheets.length > 1 && (
         <Tabs
-          items={["Box scores", "Possessions", "Paint touches"]}
+          items={sheets}
           value={tab}
           onChange={setTab}
           label="After-game stat sheet"
         />
       )}
-      <p className="muted">
-        Enter totals from your stat sheet. Shot-chart entries are separate.
-      </p>
       {active === "Box scores" && (
         <>
-          {discrepancies.length > 0 && (
-            <Notice>
-              <strong>Check scoring</strong>
-              <ul>
-                {discrepancies.map(({ p, detail }) => (
-                  <li key={p.id}>
-                    {p.name}: {detail}
-                  </li>
-                ))}
-              </ul>
-              <span>
-                You can still save this draft. Your entries will not be changed.
-              </span>
-            </Notice>
-          )}
-          <Tabs
-            items={["Single player", "Roster table"]}
-            value={mode}
-            onChange={setMode}
-            label="Box-score entry mode"
+          <p className="muted">
+            Record box-score totals separately from the shot chart.
+          </p>
+          <BoxEntry
+            manual={manual}
+            players={players}
+            onChange={onChange}
+            shared={shared}
           />
-          {!p ? (
-            <Empty title="No players included">
-              {shared
-                ? "No team players are available. Ask the team owner to check the team roster."
-                : "Add players in Settings, then include them in this practice or game."}
-            </Empty>
-          ) : mode === "Single player" ? (
-            <>
-              <label className="field">
-                Player
-                <select
-                  value={p.id}
-                  onChange={(e) => setSelected(e.target.value)}
-                >
-                  {players.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      #{p.number} {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <h3>
-                {p.name} <span className="muted">#{p.number}</span>
-              </h3>
-              <div className="field-grid">
-                {BOX_FIELDS.map(([f, , label]) => (
-                  <Count
-                    key={f}
-                    label={label}
-                    value={manual.box[p.id]?.[f] ?? ""}
-                    onChange={(v) => box(p, f, v)}
-                  />
-                ))}
-              </div>
-              <p>
-                Total rebounds:{" "}
-                <strong>{rebound(manual.box[p.id] ?? {})}</strong>
-              </p>
-              {scoring(manual.box[p.id] ?? {}).kind !== "discrepancy" && (
-                <p className="muted">
-                  {scoring(manual.box[p.id] ?? {}).detail}
-                </p>
-              )}
-            </>
-          ) : (
-            <Scroller label="Box-score roster">
-              <table className="entry-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Player</th>
-                    {BOX_FIELDS.map(([f, abbr, label]) => (
-                      <th key={f} scope="col" title={label}>
-                        {abbr}
-                      </th>
-                    ))}
-                    <th>REB</th>
-                    <th>Scoring check</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {players.map((p) => (
-                    <tr key={p.id}>
-                      <th scope="row">
-                        {p.name}
-                        <small>#{p.number}</small>
-                      </th>
-                      {BOX_FIELDS.map(([f, , label]) => (
-                        <td key={f}>
-                          <Count
-                            compact
-                            label={`${p.name} ${label}`}
-                            value={manual.box[p.id]?.[f] ?? ""}
-                            onChange={(v) => box(p, f, v)}
-                          />
-                        </td>
-                      ))}
-                      <td>{rebound(manual.box[p.id] ?? {})}</td>
-                      <td>
-                        {scoring(manual.box[p.id] ?? {}).kind === "discrepancy"
-                          ? "See Check scoring above"
-                          : scoring(manual.box[p.id] ?? {}).detail}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Scroller>
-          )}
         </>
       )}
       {active === "Possessions" && (
@@ -324,113 +204,86 @@ export function ManualSummary({
   players: Player[];
   provenance?: string;
 }) {
-  const [filter, setFilter] = useState("all");
-  const visible =
-    filter === "all" ? players : players.filter((p) => p.id === filter);
-  let subtotal = "Unavailable",
-    missing = players.length;
-  try {
-    const s = sumKnown(players.map((p) => manual.box[p.id]?.points));
-    subtotal = String(s.total);
-    missing = s.missing;
-  } catch {
-    /* Invalid values are displayed below, never coerced. */
-  }
+  const hasBox = players.some(
+    (p) => Object.keys(manual.box[p.id] ?? {}).length,
+  );
   return (
     <>
-      <div className="section-heading">
-        <h2>After-game totals</h2>
-        <span className="badge">{provenance}</span>
-      </div>
-      <p>
-        <strong>{subtotal} points</strong> — entered points subtotal; {missing}{" "}
-        of {players.length} players missing points. This is not a final score.
-      </p>
-      <label className="field player-select">
-        View player
-        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="all">All players</option>
-          {players.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} · #{p.number}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Scroller label="Saved player statistics">
-        <table>
-          <thead>
-            <tr>
-              <th>Player</th>
-              {BOX_FIELDS.map(([f, abbr]) => (
-                <th key={f}>{abbr}</th>
-              ))}
-              <th>REB</th>
-              <th>Paint touches</th>
-              <th>Points check</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((p) => (
-              <tr key={p.id}>
-                <th scope="row">
-                  {p.name}
-                  <small>#{p.number}</small>
-                </th>
-                {BOX_FIELDS.map(([f]) => (
-                  <td key={f}>{shown(manual.box[p.id]?.[f])}</td>
-                ))}
-                <td>{rebound(manual.box[p.id] ?? {})}</td>
-                <td>{shown(manual.paint[p.id])}</td>
-                <td>{scoring(manual.box[p.id] ?? {}).detail}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Scroller>
-      {(["ours", "opponent"] as const).map((team) => (
-        <section key={team}>
-          <h3>
-            {team === "ours" ? "Our team" : "Opponent"} — {manual[team].length}{" "}
-            possession records entered
-          </h3>
-          <p className="muted">
-            Entered records only, not a final possession count.
+      <p>{provenance}</p>
+      {!hasBox &&
+        !Object.keys(manual.paint).length &&
+        !manual.ours.length &&
+        !manual.opponent.length && <p>No box score entered yet.</p>}
+      {hasBox && (
+        <GameBoxScore
+          rows={players.map((p) => ({ ...p, lines: [manual.box[p.id] ?? {}] }))}
+        />
+      )}
+      {players.map((p) => {
+        const check = scoring(manual.box[p.id] ?? {});
+        return check.kind === "discrepancy" ? (
+          <p key={p.id}>
+            Check scoring · {p.name}: {check.detail}
           </p>
-          <Scroller
-            label={`${team === "ours" ? "Our team" : "Opponent"} possession records`}
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>Record</th>
-                  {POS_FIELDS.map(([f, , label]) => (
-                    <th key={f}>{label}</th>
-                  ))}
-                  <th>Turnover</th>
-                </tr>
-              </thead>
-              <tbody>
-                {manual[team].map((r) => (
-                  <tr key={r.id}>
-                    <th scope="row">{r.number}</th>
-                    {POS_FIELDS.map(([f]) => (
-                      <td key={f}>{shown(r.values[f])}</td>
-                    ))}
-                    <td>
-                      {r.turnover === null
-                        ? "Not answered"
-                        : r.turnover
-                          ? "Yes"
-                          : "No"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Scroller>
+        ) : null;
+      })}
+      {Object.values(manual.paint).some((v) => v !== "") && (
+        <section>
+          <h3>Recorded paint touches</h3>
+          {players.map((p) =>
+            manual.paint[p.id] ? (
+              <p key={p.id}>
+                {p.name} · {manual.paint[p.id]}
+              </p>
+            ) : null,
+          )}
         </section>
-      ))}
+      )}
+      {(["ours", "opponent"] as const)
+        .filter((team) => manual[team].length > 0)
+        .map((team) => (
+          <section key={team}>
+            <h3>
+              {team === "ours" ? "Our team" : "Opponent"} —{" "}
+              {manual[team].length} possession records entered
+            </h3>
+            <p className="muted">
+              Entered records only, not a final possession count.
+            </p>
+            <Scroller
+              label={`${team === "ours" ? "Our team" : "Opponent"} possession records`}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th>Record</th>
+                    {POS_FIELDS.map(([f, , label]) => (
+                      <th key={f}>{label}</th>
+                    ))}
+                    <th>Turnover</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {manual[team].map((r) => (
+                    <tr key={r.id}>
+                      <th scope="row">{r.number}</th>
+                      {POS_FIELDS.map(([f]) => (
+                        <td key={f}>{shown(r.values[f])}</td>
+                      ))}
+                      <td>
+                        {r.turnover === null
+                          ? "Not answered"
+                          : r.turnover
+                            ? "Yes"
+                            : "No"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Scroller>
+          </section>
+        ))}
     </>
   );
 }

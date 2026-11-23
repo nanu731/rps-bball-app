@@ -338,3 +338,40 @@ test("unreadable and blocked browser storage errors give recovery steps without 
     "Makes cannot exceed attempts.",
   );
 });
+
+test("browser drafts retain attempts-only, preserve zero, and reject attempts below makes", async () => {
+  const values = new Map<string, string>();
+  const store = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, data: string) => {
+      values.set(key, data);
+    },
+  };
+  const player = {
+    id: "synthetic-player",
+    name: "TEST ONLY",
+    number: "0",
+    version: 1,
+  };
+  const game = newSession("game", "TEST ONLY", "2037-01-01", [player]);
+  const draft = emptyLedger();
+  draft.sessions = [game];
+  game.manual.box[player.id] = { twosAttempts: "0" };
+  const locks = {
+    request: async (_key: string, fn: () => typeof draft) => fn(),
+  };
+  await saveLedger(store, "synthetic-box", draft, 0, locks);
+  assert.deepEqual(
+    readLedger(store, "synthetic-box").sessions[0].manual.box[player.id],
+    { twosAttempts: "0" },
+  );
+  game.manual.box[player.id] = { twosAttempts: "0", twosMade: "1" };
+  await assert.rejects(
+    () => saveLedger(store, "synthetic-box", draft, 1, locks),
+    /Makes cannot exceed attempts/,
+  );
+  assert.deepEqual(
+    readLedger(store, "synthetic-box").sessions[0].manual.box[player.id],
+    { twosAttempts: "0" },
+  );
+});
