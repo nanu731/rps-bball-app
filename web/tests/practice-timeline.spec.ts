@@ -22,18 +22,26 @@ test("planned drills and recorded activities remain separate when the practice i
     .selectOption({ label: "Spot shooting" });
   await expect(page.getByLabel("Drill name", { exact: true })).toHaveCount(2);
   await expect(timeline.getByRole("listitem")).toHaveCount(0);
+  await page.clock.setFixedTime(new Date("2030-11-20T14:00:00Z"));
   await timeline.getByLabel("Activity name").fill("  Stretches  ");
   await timeline
     .getByRole("button", { name: "Add activity", exact: true })
     .click();
   await expect(timeline.getByRole("listitem")).toHaveText("Stretches");
   await expect(timeline.getByLabel("Activity name")).toHaveValue("");
+  await page.clock.setFixedTime(new Date("2030-11-20T14:30:00Z"));
   await timeline.getByLabel("Activity name").fill("Scrimmage");
   await timeline.getByLabel("Activity name").press("Enter");
   await expect(timeline.getByRole("listitem")).toHaveText([
     "Stretches",
     "Scrimmage",
   ]);
+  // The group's earlier shots arrive after the manager has logged scrimmage.
+  await page.clock.setFixedTime(new Date("2030-11-20T14:10:00Z"));
+  await page.getByRole("button", { name: "Shooting", exact: true }).click();
+  await page.getByRole("checkbox", { name: /TEST ONLY Player A/ }).check();
+  await page.getByRole("button", { name: "Start rotation 1" }).click();
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
   await page
     .getByRole("button", { name: "Save in this browser", exact: true })
     .click();
@@ -46,8 +54,9 @@ test("planned drills and recorded activities remain separate when the practice i
     .getByRole("button", { name: "Try sample demo", exact: true })
     .click();
   await openPractice();
-  await expect(timeline.getByRole("listitem")).toHaveText([
+  await expect(timeline.getByRole("listitem")).toContainText([
     "Stretches",
+    "Spot shooting",
     "Scrimmage",
   ]);
 });

@@ -45,12 +45,21 @@ export function Practice({
   const activityName = activity.trim();
   const rows = currentObservations(s.observations);
   const runs = new Set<number>();
-  const timeline = rows.flatMap(
-    (o): { id: string; name: string; run?: number }[] => {
+  // Hoop batches can arrive after a later activity was recorded at another station.
+  const timeline = [
+    ...rows.filter((o) => o.template.id === completedActivity.id),
+    ...s.observations.filter(
+      (o) => isSpotObservation(o) && !o.supersedes && !o.withdrawn,
+    ),
+  ]
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .flatMap((o): { id: string; name: string; run?: number }[] => {
       if (o.template.id === completedActivity.id)
         return [{ id: o.id, name: o.note }];
       if (!isSpotObservation(o)) return [];
-      const match = /^Hoop [1-3](?: \/ Run ([1-9]\d*))?(?: · |$)/.exec(o.note);
+      const match = /^Hoop [1-9]\d?(?: \/ Run ([1-9]\d*))?(?: · |$)/.exec(
+        o.note,
+      );
       if (!match) return [];
       const run = Number(match[1] ?? 1);
       if (runs.has(run)) return [];
@@ -62,8 +71,7 @@ export function Practice({
           run,
         },
       ];
-    },
-  );
+    });
   const legacyShooting =
     Object.keys(s.shooting).length > 0 ||
     s.plan.some((p) => p.name.trim().toLowerCase() === "nine-spot shooting");
