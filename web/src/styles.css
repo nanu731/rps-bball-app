@@ -1495,6 +1495,8 @@ pre {
   .actions,
   main > p,
   summary,
+  .practice-timeline,
+  .print-plan button,
   .print-plan ~ *,
   .plan-meta > button,
   .muted {

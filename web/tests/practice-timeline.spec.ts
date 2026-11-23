@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test";
+
+test("planned drills and recorded activities remain separate when the practice is reopened", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "My drafts", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Try sample demo", exact: true })
+    .click();
+  const openPractice = () =>
+    page.getByRole("button", { name: /TEST ONLY shooting practice/ }).click();
+  await openPractice();
+  const timeline = page.getByRole("region", { name: "Practice timeline" });
+  await expect(timeline.getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByText("Name the nine shooting spots")).toHaveCount(0);
+  await expect(page.getByLabel("Drill name", { exact: true })).toHaveValue(
+    "Spot shooting",
+  );
+  await page
+    .getByLabel("Add from a reusable template")
+    .selectOption({ label: "Spot shooting" });
+  await expect(page.getByLabel("Drill name", { exact: true })).toHaveCount(2);
+  await expect(timeline.getByRole("listitem")).toHaveCount(0);
+  await timeline.getByLabel("Activity name").fill("  Stretches  ");
+  await timeline
+    .getByRole("button", { name: "Add activity", exact: true })
+    .click();
+  await expect(timeline.getByRole("listitem")).toHaveText("Stretches");
+  await expect(timeline.getByLabel("Activity name")).toHaveValue("");
+  await timeline.getByLabel("Activity name").fill("Scrimmage");
+  await timeline.getByLabel("Activity name").press("Enter");
+  await expect(timeline.getByRole("listitem")).toHaveText([
+    "Stretches",
+    "Scrimmage",
+  ]);
+  await page
+    .getByRole("button", { name: "Save in this browser", exact: true })
+    .click();
+  await expect(
+    page.getByText("Sample data saved in this browser only."),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "My drafts", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Try sample demo", exact: true })
+    .click();
+  await openPractice();
+  await expect(timeline.getByRole("listitem")).toHaveText([
+    "Stretches",
+    "Scrimmage",
+  ]);
+});

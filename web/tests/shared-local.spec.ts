@@ -338,10 +338,26 @@ test("actual signed practice plan, recording, review, accepted viewer and correc
   await expect(page.getByText(/Saved to team/)).toBeVisible();
   await shot(page, "desktop-shared-practice-plan");
   await assign(page);
+  // Start from historical station data to exercise existing schools' saved practices.
+  const previous = await rpc("recorder", "web_session_state", {
+    p_team_id: fixture.team,
+    p_session_id: session,
+  });
+  const legacyPlayer = previous.document.session.players[0].id;
+  previous.document.session.shooting[legacyPlayer] = {
+    "0": { made: "", attempts: "" },
+  };
+  previous.document.session.ft[legacyPlayer] = { made: "", attempts: "" };
+  await sessionCommand("recorder", "save", session, previous.document, {
+    assignment_revision: previous.session.assignment_revision,
+  });
   const recorder = await browser.newPage();
   await signed(recorder, "recorder");
   await openShared(recorder, title);
   await recorder.getByRole("button", { name: "Shooting", exact: true }).click();
+  await recorder
+    .getByRole("button", { name: "Nine-spot shooting", exact: true })
+    .click();
   await recorder.getByLabel("Spot 1 makes", { exact: true }).fill("0");
   await recorder.getByLabel("Spot 1 attempts", { exact: true }).fill("0");
   await recorder
@@ -374,6 +390,9 @@ test("actual signed practice plan, recording, review, accepted viewer and correc
     .getByRole("button", { name: "Reload saved entries", exact: true })
     .click();
   await recorder.getByRole("button", { name: "Shooting", exact: true }).click();
+  await recorder
+    .getByRole("button", { name: "Nine-spot shooting", exact: true })
+    .click();
   await expect(
     recorder.getByLabel("Spot 1 makes", { exact: true }),
   ).toHaveValue("0");

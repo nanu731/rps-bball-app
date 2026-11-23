@@ -50,6 +50,21 @@ export type Template = {
   definition: string;
   version: number;
 };
+export const spotShootingDrill: Template = {
+  id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa06",
+  name: "Spot shooting",
+  kind: "note",
+  definition:
+    "Right elbow and short corner, both elbows, left elbow and short corner, then top-of-key threes. Each player shoots for one minute per rotation.",
+  version: 1,
+};
+export const completedActivity: Template = {
+  id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa05",
+  name: "Practice activity",
+  kind: "note",
+  definition: "Activity completed during this practice.",
+  version: 1,
+};
 export type PlanItem = {
   id: string;
   name: string;
@@ -669,16 +684,10 @@ export function demoLedger(): Ledger {
   practice.plan = [
     {
       id: id(),
-      name: "Nine-spot shooting",
-      minutes: "12",
-      instructions:
-        "Configure spot labels and the coach’s protocol before real collection.",
-    },
-    {
-      id: id(),
-      name: "Free-throw conditioning",
+      name: spotShootingDrill.name,
       minutes: "",
-      instructions: "Enter observed makes and attempts. Protocol not supplied.",
+      instructions: spotShootingDrill.definition,
+      template: structuredClone(spotShootingDrill),
     },
   ];
   db.sessions = [

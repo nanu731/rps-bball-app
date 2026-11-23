@@ -1,7 +1,9 @@
 import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { Pair, Session, Template, Values } from "./domain.ts";
 import {
+  completedActivity,
+  spotShootingDrill,
   entryError,
   count,
   id,
@@ -18,7 +20,8 @@ export function Practice({
   tab,
   shared = false,
   canRecord = true,
-  startWithSpotShooting = false,
+  onAddActivity,
+  onOpenHoop,
   provenance = "Draft on this device · not reviewed",
 }: {
   session: Session;
@@ -28,11 +31,89 @@ export function Practice({
   shared?: boolean;
   canRecord?: boolean;
   startWithSpotShooting?: boolean;
+  onAddActivity?: (name: string) => Promise<boolean>;
+  onOpenHoop?: () => void;
   provenance?: string;
 }) {
-  const [spotMode, setSpotMode] = useState(startWithSpotShooting);
+  const planNamesID = useId();
+  const [spotMode, setSpotMode] = useState(true);
+  const [activity, setActivity] = useState("");
+  const [addingActivity, setAddingActivity] = useState(false);
+  const [activityIssue, setActivityIssue] = useState("");
+  const [openedPlanRow, setOpenedPlanRow] = useState<string | null>(null);
+  const [viewRun, setViewRun] = useState<number | null>(null);
+  const activityName = activity.trim();
+  const rows = currentObservations(s.observations);
+  const runs = new Set<number>();
+  const timeline = rows.flatMap(
+    (o): { id: string; name: string; run?: number }[] => {
+      if (o.template.id === completedActivity.id)
+        return [{ id: o.id, name: o.note }];
+      if (!isSpotObservation(o)) return [];
+      const match = /^Hoop [1-3](?: \/ Run ([1-9]\d*))?(?: · |$)/.exec(o.note);
+      if (!match) return [];
+      const run = Number(match[1] ?? 1);
+      if (runs.has(run)) return [];
+      runs.add(run);
+      return [
+        {
+          id: "run-" + run,
+          name: run === 1 ? "Spot shooting" : `Spot shooting · Run ${run}`,
+          run,
+        },
+      ];
+    },
+  );
+  const legacyShooting =
+    Object.keys(s.shooting).length > 0 ||
+    s.plan.some((p) => p.name.trim().toLowerCase() === "nine-spot shooting");
+  const legacyFT =
+    Object.keys(s.ft).length > 0 ||
+    s.plan.some(
+      (p) => p.name.trim().toLowerCase() === "free-throw conditioning",
+    );
+  const planFrozen =
+    shared &&
+    (!!s.observations.length ||
+      !!s.changes.length ||
+      Object.keys(s.shooting).length > 0 ||
+      Object.keys(s.ft).length > 0);
+  const planTemplates = [
+    spotShootingDrill,
+    ...templates.filter((t) => t.id !== spotShootingDrill.id),
+  ];
+  const addActivity = async () => {
+    if (!activityName || addingActivity) return;
+    setAddingActivity(true);
+    setActivityIssue("");
+    try {
+      if (shared) {
+        if (!onAddActivity || !(await onAddActivity(activityName))) return;
+      } else {
+        onChange({
+          ...s,
+          observations: [
+            ...s.observations,
+            {
+              id: id(),
+              at: new Date().toISOString(),
+              template: { ...completedActivity },
+              playerID: null,
+              values: {},
+              note: activityName,
+            },
+          ],
+        });
+      }
+      setActivity("");
+    } catch (e) {
+      setActivityIssue(entryError(e));
+    } finally {
+      setAddingActivity(false);
+    }
+  };
   const generalObservations = s.observations.filter(
-    (o) => !isSpotObservation(o),
+    (o) => !isSpotObservation(o) && o.template.id !== completedActivity.id,
   );
   const [resultPlayer, setResultPlayer] = useState("all");
   const resultPlayers = s.players.filter(
@@ -116,6 +197,79 @@ export function Practice({
       : undefined) ?? templates.find((t) => t.id === chosen);
   return (
     <>
+      {(tab === "Plan" || tab === "Results") && (
+        <section className="practice-timeline" aria-label="Practice timeline">
+          <h2>Practice timeline</h2>
+          {timeline.length > 0 ? (
+            <ol className="ledger-rows">
+              {timeline.map((item) => (
+                <li key={item.id} className="observation">
+                  <strong>{item.name}</strong>
+                  {item.run !== undefined && (
+                    <button
+                      type="button"
+                      aria-expanded={viewRun === item.run}
+                      onClick={() =>
+                        setViewRun(viewRun === item.run ? null : item.run!)
+                      }
+                    >
+                      {viewRun === item.run
+                        ? "Close shooting results"
+                        : "View shooting results"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="muted">Activities appear here as practice happens.</p>
+          )}
+          {viewRun !== null && runs.has(viewRun) && (
+            <SpotShooting
+              key={s.id + "-" + viewRun}
+              session={s}
+              {...{ startRun: viewRun }}
+            />
+          )}
+          {tab === "Plan" && (!shared || !!onAddActivity) && (
+            <form
+              className="actions"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void addActivity();
+              }}
+            >
+              <label className="field">
+                Activity name
+                <input
+                  list={planNamesID}
+                  maxLength={100}
+                  value={activity}
+                  disabled={addingActivity}
+                  onChange={(e) => setActivity(e.target.value)}
+                  placeholder="e.g. Stretches"
+                />
+              </label>
+              <datalist id={planNamesID}>
+                {[
+                  ...new Set(
+                    s.plan
+                      .filter((p) => p.template?.id !== spotShootingDrill.id)
+                      .map((p) => p.name.trim())
+                      .filter(Boolean),
+                  ),
+                ].map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+              <button disabled={!activityName || addingActivity}>
+                {addingActivity ? "Adding…" : "Add activity"}
+              </button>
+              {activityIssue && <Notice error>{activityIssue}</Notice>}
+            </form>
+          )}
+        </section>
+      )}
       {tab === "Plan" && (
         <>
           <div className="section-heading">
@@ -124,10 +278,11 @@ export function Practice({
               Print / Save PDF
             </button>
           </div>
-          <p className="muted">
-            Print this plan before practice. Your browser’s print dialog
-            provides Save as PDF; no file is uploaded.
-          </p>
+          {planFrozen && (
+            <p className="muted">
+              Recording has started. Add changes to the practice timeline above.
+            </p>
+          )}
           <div className="print-plan">
             <div className="print-heading">
               <h2>{s.title}</h2>
@@ -142,176 +297,195 @@ export function Practice({
               <section className="plan-row" key={row.id}>
                 <div className="plan-number">{i + 1}</div>
                 <div>
-                  <label className="field">
-                    Drill name
-                    <input
-                      value={row.name}
-                      maxLength={100}
-                      onChange={(e) =>
-                        onChange({
-                          ...s,
-                          plan: s.plan.map((r) =>
-                            r.id === row.id
-                              ? { ...r, name: e.target.value }
-                              : r,
-                          ),
-                        })
-                      }
-                    />
-                  </label>
-                  <div className="plan-meta">
+                  <fieldset disabled={planFrozen} className="entry-fields">
                     <label className="field">
-                      Minutes
+                      Drill name
                       <input
-                        value={row.minutes}
-                        inputMode="numeric"
+                        value={row.name}
+                        maxLength={100}
                         onChange={(e) =>
                           onChange({
                             ...s,
                             plan: s.plan.map((r) =>
                               r.id === row.id
-                                ? { ...r, minutes: e.target.value }
+                                ? { ...r, name: e.target.value }
                                 : r,
                             ),
                           })
                         }
                       />
                     </label>
-                    {row.template && (
-                      <span className="badge">{row.template.name}</span>
-                    )}
-                    <button
-                      type="button"
-                      disabled={i === 0}
-                      onClick={() => {
-                        const plan = [...s.plan];
-                        [plan[i - 1], plan[i]] = [plan[i], plan[i - 1]];
-                        onChange({ ...s, plan });
-                      }}
-                    >
-                      Move earlier
-                    </button>
-                    <button
-                      type="button"
-                      disabled={i === s.plan.length - 1}
-                      onClick={() => {
-                        const plan = [...s.plan];
-                        [plan[i + 1], plan[i]] = [plan[i], plan[i + 1]];
-                        onChange({ ...s, plan });
-                      }}
-                    >
-                      Move later
-                    </button>
-                  </div>
-                  <label className="field">
-                    Coach’s instructions
-                    <textarea
-                      rows={3}
-                      value={row.instructions}
-                      maxLength={4000}
-                      placeholder="Instructions not supplied"
-                      onChange={(e) =>
-                        onChange({
-                          ...s,
-                          plan: s.plan.map((r) =>
-                            r.id === row.id
-                              ? { ...r, instructions: e.target.value }
-                              : r,
-                          ),
-                        })
-                      }
-                    />
-                  </label>
+                    <div className="plan-meta">
+                      <label className="field">
+                        Minutes
+                        <input
+                          value={row.minutes}
+                          inputMode="numeric"
+                          onChange={(e) =>
+                            onChange({
+                              ...s,
+                              plan: s.plan.map((r) =>
+                                r.id === row.id
+                                  ? { ...r, minutes: e.target.value }
+                                  : r,
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                      {row.template && (
+                        <span className="badge">{row.template.name}</span>
+                      )}
+                      <button
+                        type="button"
+                        disabled={i === 0}
+                        onClick={() => {
+                          const plan = [...s.plan];
+                          [plan[i - 1], plan[i]] = [plan[i], plan[i - 1]];
+                          onChange({ ...s, plan });
+                        }}
+                      >
+                        Move earlier
+                      </button>
+                      <button
+                        type="button"
+                        disabled={i === s.plan.length - 1}
+                        onClick={() => {
+                          const plan = [...s.plan];
+                          [plan[i + 1], plan[i]] = [plan[i], plan[i + 1]];
+                          onChange({ ...s, plan });
+                        }}
+                      >
+                        Move later
+                      </button>
+                    </div>
+                    <label className="field">
+                      Coach’s instructions
+                      <textarea
+                        rows={3}
+                        value={row.instructions}
+                        maxLength={4000}
+                        placeholder="Instructions not supplied"
+                        onChange={(e) =>
+                          onChange({
+                            ...s,
+                            plan: s.plan.map((r) =>
+                              r.id === row.id
+                                ? { ...r, instructions: e.target.value }
+                                : r,
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                  </fieldset>
+                  {row.template?.id === spotShootingDrill.id &&
+                    (shared ? (
+                      onOpenHoop && (
+                        <button type="button" onClick={onOpenHoop}>
+                          Open hoop recorder
+                        </button>
+                      )
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          aria-expanded={openedPlanRow === row.id}
+                          onClick={() =>
+                            setOpenedPlanRow(
+                              openedPlanRow === row.id ? null : row.id,
+                            )
+                          }
+                        >
+                          {openedPlanRow === row.id
+                            ? "Close recorder"
+                            : "Record spot shooting"}
+                        </button>
+                        {openedPlanRow === row.id && (
+                          <SpotShooting
+                            key={s.id}
+                            session={s}
+                            onChange={onChange}
+                            {...{
+                              startRun: s.plan
+                                .slice(0, i + 1)
+                                .filter(
+                                  (p) =>
+                                    p.template?.id === spotShootingDrill.id,
+                                ).length,
+                            }}
+                          />
+                        )}
+                      </>
+                    ))}
                 </div>
               </section>
             ))}
           </div>
-          <div className="actions">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() =>
-                onChange({
-                  ...s,
-                  plan: [
-                    ...s.plan,
-                    { id: id(), name: "", minutes: "", instructions: "" },
-                  ],
-                })
-              }
-            >
-              Add drill
-            </button>
-            <label className="field">
-              Add from a reusable template
-              <select
-                value=""
-                onChange={(e) => {
-                  const t = templates.find((t) => t.id === e.target.value);
-                  if (t)
-                    onChange({
-                      ...s,
-                      plan: [
-                        ...s.plan,
-                        {
-                          id: id(),
-                          name: t.name,
-                          minutes: "",
-                          instructions: t.definition,
-                          template: structuredClone(t),
-                        },
-                      ],
-                    });
-                }}
+          <fieldset disabled={planFrozen} className="entry-fields">
+            <div className="actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  onChange({
+                    ...s,
+                    plan: [
+                      ...s.plan,
+                      { id: id(), name: "", minutes: "", instructions: "" },
+                    ],
+                  })
+                }
               >
-                <option value="">Choose a template</option>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} · rule {t.version}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <h3>Drill instructions</h3>
-          <label className="field">
-            Sets, rotations, baskets and collector responsibility
-            <textarea
-              value={s.protocol}
-              maxLength={4000}
-              placeholder="Enter your coach’s sets, rotations and recording responsibilities"
-              onChange={(e) => onChange({ ...s, protocol: e.target.value })}
-            />
-          </label>
-          <details>
-            <summary>Name the nine shooting spots</summary>
-            <p>
-              Enter your coach’s spot names. The grid shows their order, not
-              court locations.
-            </p>
-            <div className="spot-settings">
-              {s.spots.map((spot, i) => (
-                <label className="field" key={i}>
-                  Spot {i + 1}
-                  <input
-                    value={spot}
-                    maxLength={80}
-                    onChange={(e) =>
+                Add drill
+              </button>
+              <label className="field">
+                Add from a reusable template
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const t = planTemplates.find(
+                      (t) => t.id === e.target.value,
+                    );
+                    if (t)
                       onChange({
                         ...s,
-                        spots: s.spots.map((v, j) =>
-                          i === j ? e.target.value : v,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-              ))}
+                        plan: [
+                          ...s.plan,
+                          {
+                            id: id(),
+                            name: t.name,
+                            minutes: "",
+                            instructions: t.definition,
+                            template: structuredClone(t),
+                          },
+                        ],
+                      });
+                  }}
+                >
+                  <option value="">Choose a template</option>
+                  {planTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-          </details>
+            <h3>Drill instructions</h3>
+            <label className="field">
+              Sets, rotations, baskets and collector responsibility
+              <textarea
+                value={s.protocol}
+                maxLength={4000}
+                placeholder="Enter your coach’s sets, rotations and recording responsibilities"
+                onChange={(e) => onChange({ ...s, protocol: e.target.value })}
+              />
+            </label>
+          </fieldset>
         </>
       )}
-      {tab === "Shooting" && (
+      {tab === "Shooting" && legacyShooting && (
         <div className="actions" role="group" aria-label="Shooting drill">
           <button
             type="button"
@@ -331,10 +505,14 @@ export function Practice({
       )}
       {tab === "Shooting" &&
         spotMode &&
-        (canRecord ? (
+        (shared && onOpenHoop ? (
+          <button className="primary" type="button" onClick={onOpenHoop}>
+            Open hoop recorder
+          </button>
+        ) : !shared && canRecord ? (
           <SpotShooting key={s.id} session={s} onChange={onChange} />
         ) : (
-          <p>Recording is available to the assigned recorder.</p>
+          <p>Ask a coach or manager to open the hoop recorder.</p>
         ))}
       {((tab === "Shooting" && !spotMode) ||
         tab === "FT conditioning" ||
@@ -373,8 +551,7 @@ export function Practice({
                   </p>
                   {!s.protocol && (
                     <Notice>
-                      Drill instructions are missing. Add the spot names and
-                      instructions in Plan before recording team results.
+                      This practice used the earlier nine-spot drill.
                     </Notice>
                   )}
                   <div className="nine-spots">
@@ -655,47 +832,56 @@ export function Practice({
           <Notice>
             {provenance} Percentages use the makes and attempts entered.
           </Notice>
-          <SpotShooting key={s.id} session={s} playerFilter={resultPlayer} />
-          <Scroller label="Practice shooting results">
-            <table>
-              <thead>
-                <tr>
-                  <th>Player</th>
-                  {s.spots.map((spot, i) => (
-                    <th key={i}>
-                      {spot || `Spot ${i + 1}`}
-                      <small>Made / attempted</small>
-                    </th>
-                  ))}
-                  <th>FT made / attempted</th>
-                </tr>
-              </thead>
-              <tbody>
-                {resultPlayers.map((p) => (
-                  <tr key={p.id}>
-                    <th scope="row">
-                      {p.name}
-                      <small>#{p.number}</small>
-                    </th>
-                    {s.spots.map((_, i) => {
-                      const a = s.shooting[p.id]?.[String(i)];
-                      return (
-                        <td key={i}>
-                          {shown(a?.made)} / {shown(a?.attempts)}
-                          <small>
-                            {percent(a ?? { made: "", attempts: "" })}
-                          </small>
-                        </td>
-                      );
-                    })}
-                    <td>
-                      {shown(s.ft[p.id]?.made)} / {shown(s.ft[p.id]?.attempts)}
-                    </td>
+          {viewRun === null && runs.size > 0 && (
+            <SpotShooting key={s.id} session={s} playerFilter={resultPlayer} />
+          )}
+          {(legacyShooting || legacyFT) && (
+            <Scroller label="Practice shooting results">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Player</th>
+                    {legacyShooting &&
+                      s.spots.map((spot, i) => (
+                        <th key={i}>
+                          {spot || `Spot ${i + 1}`}
+                          <small>Made / attempted</small>
+                        </th>
+                      ))}
+                    {legacyFT && <th>FT made / attempted</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </Scroller>
+                </thead>
+                <tbody>
+                  {resultPlayers.map((p) => (
+                    <tr key={p.id}>
+                      <th scope="row">
+                        {p.name}
+                        <small>#{p.number}</small>
+                      </th>
+                      {legacyShooting &&
+                        s.spots.map((_, i) => {
+                          const a = s.shooting[p.id]?.[String(i)];
+                          return (
+                            <td key={i}>
+                              {shown(a?.made)} / {shown(a?.attempts)}
+                              <small>
+                                {percent(a ?? { made: "", attempts: "" })}
+                              </small>
+                            </td>
+                          );
+                        })}
+                      {legacyFT && (
+                        <td>
+                          {shown(s.ft[p.id]?.made)} /{" "}
+                          {shown(s.ft[p.id]?.attempts)}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Scroller>
+          )}
           <h3>Other drill results</h3>
           {resultObservations.length === 0 ? (
             <p className="muted">No observations entered.</p>
