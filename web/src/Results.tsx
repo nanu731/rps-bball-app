@@ -1,5 +1,4 @@
 import { GameBoxScore } from "./GameBoxScore.tsx";
-import type { StatLine } from "./box-score.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Capture } from "./domain.ts";
 import { BOX_FIELDS, POS_FIELDS, entryError, id } from "./domain.ts";
@@ -8,6 +7,7 @@ import type { Access, Game } from "./server.ts";
 import {
   summarizeResults,
   selectedCharts,
+  publishedBoxRows,
   summarizeEvents,
 } from "./results.ts";
 import type { Results as ResultData, Subtotal } from "./results.ts";
@@ -251,9 +251,13 @@ export function Results({
     }
   };
   let totals: ReturnType<typeof summarizeResults> | null = null,
+    box: ReturnType<typeof publishedBoxRows> | null = null,
     calculationError = "";
   try {
-    if (data) totals = summarizeResults(data, player || undefined);
+    if (data) {
+      totals = summarizeResults(data, player || undefined);
+      box = publishedBoxRows(data, roster, player || undefined);
+    }
   } catch (e) {
     calculationError = entryError(e);
   }
@@ -268,26 +272,6 @@ export function Results({
       v.dataset_type === "our_possessions" ||
       v.dataset_type === "opponent_possessions",
   );
-  const boxRows = new Map<
-    string,
-    { id: string; name: string; number?: string; lines: StatLine[] }
-  >();
-  for (const v of data?.versions ?? []) {
-    if (v.dataset_type !== "box_scores") continue;
-    for (const record of v.records) {
-      const id = record.playerID;
-      if (!id || (player && player !== id)) continue;
-      const p = roster.find((p) => p.id === id);
-      const row = boxRows.get(id) ?? {
-        id,
-        name: p?.name ?? "Former roster player",
-        number: p?.number,
-        lines: [],
-      };
-      row.lines.push(record.values ?? {});
-      boxRows.set(id, row);
-    }
-  }
   const charts = data ? selectedCharts(data, choices) : null;
   const events =
     charts?.charts.flatMap((chart) =>
@@ -445,25 +429,34 @@ export function Results({
               {data.games.length} {data.games.length === 1 ? "game" : "games"}{" "}
               included.
             </p>
-            {hasBoxScores &&
-              data.versions.filter((v) => v.dataset_type === "box_scores")
-                .length < data.games.length && (
+            {box && box.rows.length > 0 && (
+              <>
                 <p>
-                  Box scores published for{" "}
-                  {
-                    data.versions.filter((v) => v.dataset_type === "box_scores")
-                      .length
-                  }{" "}
-                  of {data.games.length} games.
+                  {box.officialGames.length > 0 && (
+                    <>
+                      Official box scores for {box.officialGames.length} of{" "}
+                      {data.games.length} games.{" "}
+                    </>
+                  )}
+                  {box.chartGames.length > 0 && (
+                    <>
+                      Recorded shooting from published shot charts for{" "}
+                      {box.chartGames.length} of {data.games.length} games.
+                      Chart coverage may be incomplete.{" "}
+                    </>
+                  )}
+                  {new Set([...box.officialGames, ...box.chartGames]).size <
+                    data.games.length && (
+                    <>Other games have no included box-score data.</>
+                  )}
                 </p>
-              )}
-            {hasBoxScores && (
-              <GameBoxScore
-                rows={[...boxRows.values()]}
-                teamLabel={player ? "Player total" : "Team"}
-              />
+                <GameBoxScore
+                  rows={box.rows}
+                  teamLabel={player ? "Player total" : "Team"}
+                />
+              </>
             )}
-            {!hasBoxScores && <p>No box scores published yet.</p>}
+            {!box?.rows.length && <p>No box-score data for this selection.</p>}
             {(hasBoxScores || hasPaintTouches) && (
               <details>
                 <summary>Stat coverage</summary>
@@ -612,8 +605,9 @@ export function Results({
             {data.charts.length ? (
               <>
                 <p>
-                  Recorded attempts only. Chart points are separate from
-                  box-score points and are never added together.
+                  Recorded attempts only. If a game has a linked chart, its
+                  shooting appears in the box score until official shooting is
+                  published.
                 </p>
                 {charts &&
                   (charts.missing.length > 0 ||

@@ -48,6 +48,7 @@ def run(sql):
     denied('outsider cannot open a team draft',lambda:rpc(outsider,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores'))
     denied('player cannot open a draft',lambda:rpc(player,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores'))
     roster=rpc(owner,'team_save_roster',p_team_id=team,p_display_name='TEST ONLY player',p_jersey_number='0',p_expected_access_revision=access(owner)['access_revision'])
+    chart_box_contract(rpc, access, team, owner, coach, manager, player, outsider, roster)
     spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, player, outsider, roster)
     version=rpc(coach,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores')
     records=[dict(gameID=game['id'],playerID=roster,values={'points':0,'assists':None})]
@@ -163,6 +164,105 @@ def run(sql):
     sql(f"update public.team_memberships set status='removed' where team_id='{team}' and user_id='{coach}';")
     denied('removed staff member denied current access',lambda:access(coach))
     denied('removed staff member cannot read roster',lambda:roster_for(coach))
+
+def chart_box_contract(rpc, access, team, owner, coach, manager, viewer, outsider, roster):
+    def uid(): return str(uuid.uuid4())
+    game=uid()
+    rpc(owner, 'stats_create_game', p_team_id=team, p_game_id=game, p_date='2037-01-01',
+        p_opponent='TEST ONLY chart box', p_home_away='home', p_game_type='regularSeason')
+    at='2037-01-01T00:00:00.000Z'
+
+    def command(actor, action, session, revision, document=None, argument=None):
+        return rpc(actor, 'web_session_command', p_team_id=team, p_operation_id=uid(),
+            p_action=action, p_session_id=session, p_expected_revision=revision,
+            p_expected_access_revision=access(actor)['access_revision'], p_document=document,
+            p_argument=argument or {})
+
+    def document(session):
+        return {'schema': 1, 'session': {'id': session, 'kind': 'game',
+            'title': 'TEST ONLY recording', 'date':'2037-01-01','venue':'home','season':'regularSeason',
+            'players':[{'id':roster,'name':'TEST ONLY player','number':'0','version':1}],
+            'spots':list('abcdefghi'),'protocol':'','plan':[], 'shooting':{},'ft':{},
+            'observations':[],'changes':[],'savedAt':at}}
+
+    def results(actor=viewer):
+        return rpc(actor, 'web_results', p_team_id=team, p_game_id=game)
+
+    def denied(code, action):
+        try: action()
+        except RuntimeError as error:
+            assert str(error) == 'SQLSTATE '+code
+        else:
+            raise AssertionError('Unexpected chart operation success')
+
+    older, active=uid(),uid()
+    old=document(older)
+    linked=document(active)
+    linked['session']['courtBox']=True
+    command(coach,'create',older,0,old,{'game_id':game})
+    command(coach,'create',active,0,linked,{'game_id':game})
+    assert results()['charts']==[] and results(coach)['charts']==[]
+    denied('42501', lambda: results(outsider))
+    duplicate=document(uid())
+    duplicate['session']['courtBox']=True
+    denied('PT409', lambda: command(manager,'create',duplicate['session']['id'],0,duplicate,{'game_id':game}))
+    old['session']['courtBox']=True
+    denied('PT409', lambda: command(coach,'save',older,1,old,{'assignment_revision':1}))
+    stopped=deepcopy(linked)
+    del stopped['session']['courtBox']
+    denied('PT409', lambda: command(coach,'save',active,1,stopped,{'assignment_revision':1}))
+
+    def attempt(kind, points, made):
+        xy=.5 if kind=='shot' else None
+        return {'id':uid(),'kind':kind,'team':'ours','playerID':roster, 'x':xy,'y':xy,
+                'value':points,'made':made,'label':'','note':'','at':at,'period':'Period 1','clock':0}
+
+    def change(retained, before, after):
+        return {'id':uid(),'eventID':retained['id'],'before':before,'after':after,'at':at}
+
+    two, free, removed=attempt('shot',2,True),attempt('freeThrow',1,True),attempt('shot',3,True)
+    corrected=two | {'made':False}
+    linked['session']['changes']=[
+        change(two,None,two), change(free,None,free), change(removed,None,removed),
+        change(two,two,corrected),
+    ]
+    last=linked['session']['changes'][2]
+    linked['session']['changes'].append(change(removed,removed,None) | {'undoOf':last['id']})
+    draft=command(coach,'save',active,1,linked,{'assignment_revision':1})
+    assert results()['charts']==[]
+    submitted=command(coach,'submit',active,draft['session']['revision'])
+    published=command(manager,'review',active,submitted['session']['revision'],argument={'approve':True})
+    before=results()
+    assert before['versions']==[]
+    assert len(before['charts'])==1 and before['charts'][0]['box_shooting'] is True
+    chart=before['charts'][0]
+    assert chart['snapshot_id']==published['session']['accepted_snapshot_id']
+    assert {e['id']:e for e in chart['events']}=={corrected['id']:corrected,free['id']:free}
+    assert chart['players']==linked['session']['players']
+
+    submitted_old=command(coach,'submit',older,1)
+    command(manager,'review',older,submitted_old['session']['revision'],argument={'approve':True})
+    assert {c['id']:c['box_shooting'] for c in results()['charts']}=={active:True,older:False}
+    requested=command(coach,'request_edit',active,published['session']['revision'])
+    reopened=command(manager,'reopen',active,requested['session']['revision'])
+    linked['session']['changes'].append(change(two,corrected,two))
+    command(coach,'save',active,reopened['session']['revision'],linked,{'assignment_revision':2})
+    assert next(c for c in results()['charts'] if c['id']==active)==chart
+
+    version=rpc(coach,'stats_open_draft',p_team_id=team,p_game_id=game,p_dataset_type='box_scores')
+    records=[{'gameID':game,'playerID':roster,'values':{'assists':2}}]
+    saved=rpc(coach,'stats_save_draft',p_team_id=team,p_version_id=version['id'],
+        p_expected_revision=version['revision'],p_records=records,p_covered_roster=[{'id':roster,'version':1}])
+    assert results()['versions']==[]
+    complete=rpc(coach,'stats_complete',p_team_id=team,p_version_id=version['id'],
+        p_expected_revision=saved['revision'],p_confirm_roster=True)
+    accepted=rpc(coach,'stats_publish',p_team_id=team,p_version_id=version['id'],
+        p_expected_revision=complete['revision'])
+    result=results()
+    assert result['versions'][0]['id']==accepted['id'] and result['versions'][0]['records']==records
+    assert next(c for c in result['charts'] if c['id']==active)==chart
+    print('PASS explicit chart source, accepted-only effective shots, retained independent official publication',flush=True)
+
 
 def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, outsider, roster):
     def uid():

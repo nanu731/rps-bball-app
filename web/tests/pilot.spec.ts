@@ -711,7 +711,9 @@ test("team results, recording, roster and saved plan sharing", async ({
     { api, user },
   );
   let chartPublished = false;
+  let chartLinked = false;
   let boxPublished = false;
+  let officialShooting = false;
   let sharedPlan: object[] = [];
   let resultFails = false;
   let shareRequests = 0;
@@ -757,6 +759,41 @@ test("team results, recording, roster and saved plan sharing", async ({
     changes: [],
     savedAt: "2037-01-03T00:00:00Z",
   };
+  const player = entry.players[0];
+  const rosterRow = {
+    id: player.id,
+    roster_id: player.id,
+    display_name: player.name,
+    jersey_number: player.number,
+    version: player.version,
+  };
+  let draftBox = {
+    id: "test-draft-box",
+    dataset_id: "test-dataset",
+    team_id: team,
+    game_id: game.id,
+    author_user_id: actor,
+    dataset_type: "box_scores",
+    revision: 1,
+    status: "draft",
+    covered_roster: [{ id: player.id, version: player.version }],
+    records: [],
+    base_published_version_id: null,
+  };
+  let gameEntry = {
+    ...entry,
+    id: chart.id,
+    kind: "game",
+    title: chart.title,
+    courtBox: true,
+  };
+  const chartReply = (operationID?: string) => ({
+    session: { ...chart, box_shooting: true },
+    document: { schema: 1, session: gameEntry },
+    document_scope: "working",
+    server_time: entry.savedAt,
+    operation_id: operationID,
+  });
   let hoopOperation: string | undefined;
   let hoopRequests = 0;
   let handoffRequests = 0;
@@ -778,6 +815,27 @@ test("team results, recording, roster and saved plan sharing", async ({
     if (name === "web_results" && resultFails)
       return route.fulfill({ status: 500, json: { code: "500" }, headers });
     const args = request.postDataJSON?.();
+    if (name === "stats_save_draft") {
+      expect(args.p_records).toEqual([
+        { gameID: game.id, playerID: player.id, values: { assists: 1 } },
+      ]);
+      draftBox = {
+        ...draftBox,
+        revision: draftBox.revision + 1,
+        records: args.p_records,
+      };
+      return route.fulfill({ json: draftBox, headers });
+    }
+    if (name === "web_session_state" && args?.p_session_id === chart.id)
+      return route.fulfill({ json: chartReply(), headers });
+    if (name === "web_session_command" && args?.p_session_id === chart.id) {
+      expect(args.p_action).toBe("save");
+      expect(args.p_expected_revision).toBe(chart.revision);
+      expect(args.p_document.session.courtBox).toBe(true);
+      chart.revision++;
+      gameEntry = args.p_document.session;
+      return route.fulfill({ json: chartReply(args.p_operation_id), headers });
+    }
     if (name === "web_take_over_spot_hoop") {
       handoffRequests++;
       expect(args).toMatchObject({
@@ -903,6 +961,9 @@ test("team results, recording, roster and saved plan sharing", async ({
       return route.fulfill({ json: row.id, headers });
     }
     const replies: Record<string, unknown> = {
+      roster_entries: [rosterRow],
+      roster_entry_revisions: [rosterRow],
+      stats_open_draft: draftBox,
       web_roster: { can_edit: canEditRoster, players: rosterRows },
       user,
       web_signup_status: { has_access: true, configured: true, request: null },
@@ -926,8 +987,10 @@ test("team results, recording, roster and saved plan sharing", async ({
                 dataset_type: "box_scores",
                 records: [
                   {
-                    playerID: "test-player",
-                    values: { points: 0, twosMade: 0, twosMissed: 0 },
+                    playerID: entry.players[0].id,
+                    values: officialShooting
+                      ? { points: 0, twosMade: 0, twosMissed: 0, assists: 2 }
+                      : { assists: 2 },
                   },
                 ],
               },
@@ -940,12 +1003,15 @@ test("team results, recording, roster and saved plan sharing", async ({
                 game_id: game.id,
                 title: chart.title,
                 snapshot_id: "test-snapshot",
-                players: [],
+                box_shooting: chartLinked,
+                players: entry.players,
                 events: [
                   {
                     id: "test-ft",
                     kind: "freeThrow",
                     team: "ours",
+                    playerID: entry.players[0].id,
+                    value: 1,
                     made: true,
                   },
                 ],
@@ -994,7 +1060,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     .getByRole("button", { name: "Refresh results", exact: true })
     .click();
   await expect(
-    page.getByText("No box scores published yet.", { exact: true }),
+    page.getByText("No box-score data for this selection.", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Free throws: 1 of 1 made.", {
@@ -1006,10 +1072,26 @@ test("team results, recording, roster and saved plan sharing", async ({
       exact: true,
     }),
   ).toBeVisible();
+  chartLinked = true;
   boxPublished = true;
   await page
     .getByRole("button", { name: "Refresh results", exact: true })
     .click();
+  const teamBox = page.getByRole("region", { name: "Basketball box score" });
+  const score = teamBox.getByRole("row", { name: /^Team / }).getByRole("cell");
+  await expect(score.nth(0)).toHaveText("1");
+  await expect(score.nth(2)).toHaveText("2");
+  await expect(
+    page.getByText(/Recorded shooting from published shot charts/),
+  ).toBeVisible();
+  officialShooting = true;
+  await page
+    .getByRole("button", { name: "Refresh results", exact: true })
+    .click();
+  await expect(score.nth(0)).toHaveText("0");
+  await expect(
+    page.getByText(/Recorded shooting from published shot charts/),
+  ).toHaveCount(0);
   await page.getByText("Stat coverage", { exact: true }).click();
   const totals = page.getByRole("region", {
     name: "Published game and season totals",
@@ -1043,10 +1125,37 @@ test("team results, recording, roster and saved plan sharing", async ({
     page.getByText("No results published yet", { exact: true }),
   ).toHaveCount(0);
 
-  await page
-    .getByRole("button", { name: "Game stats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Game stats", exact: true }).click();
+  resultFails = false;
+  officialShooting = false;
   await page.getByRole("button", { name: /^TEST ONLY A / }).click();
+  await expect(
+    page.getByText(/Recorded shooting from the linked published chart/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Enter stats", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Open my draft", exact: true })
+    .click();
+  const manualShooting = page.getByRole("checkbox", {
+    name: "Enter official shooting manually",
+  });
+  const recordMake = page.getByRole("button", {
+    name: "Record 2P make",
+    exact: true,
+  });
+  await expect(recordMake).toHaveCount(0);
+  await manualShooting.check();
+  await expect(recordMake).toBeVisible();
+  await manualShooting.uncheck();
+  await page
+    .getByRole("button", { name: "Record Assists: Not entered", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Save team draft", exact: true })
+    .click();
+  await expect(
+    page.getByText("Saved to team. Not published yet.", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Game shot recording", exact: true })
     .click();
@@ -1059,6 +1168,37 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(
     page.getByRole("button", { name: "Create team shot chart", exact: true }),
   ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: /TEST ONLY A chart.*Record shots/ })
+    .click();
+  await page.getByText("Box score from this chart", { exact: true }).click();
+  await expect(
+    page.getByText("No shots recorded for our players yet."),
+  ).toBeVisible();
+  await page
+    .getByRole("group", { name: "Quick player selection" })
+    .getByRole("button", { name: /Test Player/ })
+    .click();
+  await page
+    .getByRole("button", { name: "Free throw made", exact: true })
+    .click();
+  await expect(
+    page.getByText("Saved to team. Not published yet.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Box score from this chart · 1 recorded point", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Undo last change", exact: true })
+    .click();
+  await expect(
+    page.getByText("No shots recorded for our players yet."),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Back to game shot charts", exact: true })
+    .click();
   await page.getByRole("button", { name: "Back to game", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
@@ -1115,9 +1255,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     .toBe(192);
 
   canEditRoster = false;
-  await page
-    .getByRole("button", { name: "Game stats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Game stats", exact: true }).click();
   await page.getByRole("button", { name: "Roster", exact: true }).click();
   await expect(page.locator(".roster-row")).toContainText("Test Player");
   await expect(

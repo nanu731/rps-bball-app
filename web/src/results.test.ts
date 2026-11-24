@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   summarizeResults,
+  publishedBoxRows,
   selectedCharts,
   summarizeEvents,
   type Results,
@@ -207,4 +208,77 @@ test("custom event totals retain rule versions, paired ratios and individual clo
     },
   ]);
   assert.equal(timed[0].total, null);
+});
+
+test("linked chart shooting survives nonshooting publication and an official zero takes precedence", () => {
+  const data = fixture();
+  data.versions = [
+    {
+      ...data.versions[0],
+      records: [
+        { playerID: "p1", values: { assists: 2, offensiveRebounds: 0 } },
+      ],
+    },
+  ];
+  const player = {
+    id: "p1",
+    name: "TEST ONLY shooter",
+    number: "0",
+    version: 1,
+  };
+  const shot = {
+    id: "shot",
+    kind: "shot" as const,
+    team: "ours" as const,
+    playerID: "p1",
+    x: 0.3,
+    y: 0.4,
+    value: 3 as const,
+    made: true,
+    label: "",
+    note: "",
+    at: "2037-01-01T00:00:00Z",
+    period: "Q1",
+    clock: 20,
+  };
+  data.charts = [
+    {
+      id: "old",
+      game_id: "g1",
+      title: "TEST ONLY historical",
+      snapshot_id: "old-snapshot",
+      players: [player],
+      events: [shot],
+    },
+    {
+      id: "live-linked",
+      game_id: "g1",
+      title: "TEST ONLY linked",
+      snapshot_id: "accepted-snapshot",
+      players: [player],
+      box_shooting: true,
+      events: [
+        shot,
+        { ...shot, id: "opponent", team: "opponent", playerID: null },
+      ],
+    },
+  ];
+  const combined = publishedBoxRows(data, [player]);
+  assert.deepEqual(combined.chartGames, ["g1"]);
+  assert.equal(combined.rows.length, 1);
+  const [line] = combined.rows[0].lines;
+  assert.equal(line.points, "3");
+  assert.equal(line.assists, 2);
+  assert.equal(line.offensiveRebounds, 0);
+  assert.equal(line.defensiveRebounds, undefined);
+  data.versions[0].records[0].values!.points = 0;
+  const official = publishedBoxRows(data, [player]);
+  assert.deepEqual(official.chartGames, []);
+  assert.deepEqual(official.rows[0].lines, [
+    { points: 0, assists: 2, offensiveRebounds: 0 },
+  ]);
+  data.versions = [];
+  assert.equal(publishedBoxRows(data, []).rows[0].name, player.name);
+  delete data.charts[1].box_shooting;
+  assert.deepEqual(publishedBoxRows(data, []).rows, []);
 });

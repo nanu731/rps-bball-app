@@ -5,12 +5,20 @@ import {
   type ApplicantDraft,
 } from "./Admission.tsx";
 import { Results } from "./Results.tsx";
+import { GameBoxScore } from "./GameBoxScore.tsx";
+import { chartShooting } from "./chart-box.ts";
+import {
+  publishedBoxRows,
+  boxHasShooting,
+  linkedBoxChart,
+  type Results as PublishedResults,
+} from "./results.ts";
 import { Roster } from "./Roster.tsx";
 import { WebSessions } from "./WebSessions.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Manual, Player } from "./domain.ts";
-import { id, entryError } from "./domain.ts";
+import { id, entryError, validateBoxValues } from "./domain.ts";
 import {
   clientFor,
   applicantDetails,
@@ -1728,6 +1736,9 @@ function SharedGame({
     [confirmZeros, setConfirmZeros] = useState(false),
     [paired, setPaired] = useState<Version[]>([]),
     [loaded, setLoaded] = useState(false),
+    [published, setPublished] = useState<PublishedResults | null>(null),
+    [chartError, setChartError] = useState(""),
+    [manualShooting, setManualShooting] = useState(false),
     [reconciled, setReconciled] = useState(false);
   useUnsavedGuard(navigationGuard, dirty);
   const busyRef = useRef(false),
@@ -1740,7 +1751,7 @@ function SharedGame({
     setError("");
     try {
       await server.access(game.team_id);
-      const [v, p, r] = await Promise.all([
+      const [v, p, r, chartRead] = await Promise.all([
         server.rows<Version>("stat_versions", "*", {
           team_id: game.team_id,
           game_id: game.id,
@@ -1757,6 +1768,33 @@ function SharedGame({
           "*,source:stat_versions!stat_edit_requests_source_version_id_fkey!inner(game_id)",
           { team_id: game.team_id, "source.game_id": game.id },
         ),
+        server
+          .command<PublishedResults>(game.team_id, "web_results", {
+            p_game_id: game.id,
+          })
+          .then((result) => {
+            if (
+              result?.games?.length !== 1 ||
+              result.games[0].id !== game.id ||
+              !Array.isArray(result.versions) ||
+              result.versions.some((v) => v.game_id !== game.id) ||
+              !Array.isArray(result.charts) ||
+              result.charts.some((c) => c.game_id !== game.id)
+            )
+              throw Error(
+                "The published charts could not be matched to this game.",
+              );
+            publishedBoxRows(result, roster);
+            return { result, failure: "" };
+          })
+          .catch((reason) => {
+            if (
+              reason instanceof ServerError &&
+              ["42501", "401", "403"].includes(reason.code)
+            )
+              throw reason;
+            return { result: null, failure: entryError(reason) };
+          }),
       ]);
       v.forEach((x) => {
         validateVersion(x, game.team_id, game.id);
@@ -1777,6 +1815,8 @@ function SharedGame({
       setVersions(v);
       setPointers(p);
       setRequests(r);
+      setPublished(chartRead.result);
+      setChartError(chartRead.failure);
       setLoaded(true);
       if (editing && reportExternalChange) {
         const latest = v.find((x) => x.id === editing.id);
@@ -1794,6 +1834,8 @@ function SharedGame({
         setVersions([]);
         setPointers([]);
         setRequests([]);
+        setPublished(null);
+        setChartError("");
         setView("Accepted summary");
         setEditing(null);
         onDenied();
@@ -1954,6 +1996,33 @@ function SharedGame({
   } catch {
     /* The visible error below prevents fabricated labels. */
   }
+  const officialBox = accepted.find((v) => v.dataset_type === "box_scores");
+  const latestOfficialBox = published?.versions.find(
+    (v) => v.dataset_type === "box_scores",
+  );
+  const officialShooting = (latestOfficialBox ?? officialBox)?.records.some(
+    (record) =>
+      boxHasShooting((record.values ?? {}) as Record<string, number | null>),
+  );
+  const combinedBox = published
+    ? publishedBoxRows(published, [...acceptedPlayers, ...roster])
+    : null;
+  const hasChartShooting = !!combinedBox?.chartGames.length;
+  const showCombinedBox =
+    !!combinedBox?.rows.length && (hasChartShooting || !officialBox);
+  const visibleSheets = showCombinedBox
+    ? accepted.filter((v) => v.dataset_type !== "box_scores")
+    : accepted;
+  const linkedChart =
+    !officialShooting && published
+      ? linkedBoxChart(published, game.id)
+      : undefined;
+  const canUseChartShooting =
+    linkedChart && !Object.values(manual.box).some(boxHasShooting);
+  const draftChartShooting =
+    canUseChartShooting && !manualShooting
+      ? chartShooting(linkedChart.events)
+      : undefined;
   const reconcile = async () => {
     try {
       await server.access(game.team_id);
@@ -2199,22 +2268,49 @@ function SharedGame({
       )}
       {view === "Accepted summary" && loaded && (
         <>
-          {accepted.length === 0 ? (
-            <Empty title="No stat sheets published for this game yet">
-              Open Published results to check for a shot chart.
-            </Empty>
-          ) : (
+          {showCombinedBox && combinedBox && (
+            <>
+              {hasChartShooting && (
+                <p>
+                  Recorded shooting from the linked published chart. Attempts
+                  may be incomplete.
+                </p>
+              )}
+              <GameBoxScore rows={combinedBox.rows} />
+            </>
+          )}
+          {visibleSheets.length > 0 && (
             <>
               <p>
                 {accepted.length} published stat sheets. Sheets not yet
                 published are not included.
               </p>
               <ManualSummary
-                manual={acceptedManual}
+                manual={
+                  showCombinedBox
+                    ? { ...acceptedManual, box: {} }
+                    : acceptedManual
+                }
                 players={acceptedPlayers}
                 provenance="Published to team · missing sheets not included"
               />
             </>
+          )}
+          {chartError && !officialShooting && (
+            <Notice error>
+              <p>
+                Published shot-chart results could not be loaded. {chartError}
+              </p>
+              <button type="button" disabled={busy} onClick={() => void load()}>
+                Retry published results
+              </button>
+            </Notice>
+          )}
+          {!visibleSheets.length && !showCombinedBox && !chartError && (
+            <Empty title="No stat sheets published for this game yet">
+              Published box scores and shooting from the linked chart will
+              appear here.
+            </Empty>
           )}
         </>
       )}
@@ -2291,8 +2387,21 @@ function SharedGame({
                     disabled={busy || uncertain}
                     className="entry-fields"
                   >
+                    {kind === "box_scores" && canUseChartShooting && (
+                      <label className="checkbox">
+                        <input
+                          type="checkbox"
+                          checked={manualShooting}
+                          onChange={(e) => setManualShooting(e.target.checked)}
+                        />
+                        Enter official shooting manually
+                      </label>
+                    )}
                     <ManualEntry
                       shared
+                      courtShooting={
+                        kind === "box_scores" ? draftChartShooting : undefined
+                      }
                       only={
                         kind === "box_scores"
                           ? "Box scores"
@@ -2362,7 +2471,10 @@ function SharedGame({
                             throw Error(
                               "These unsaved entries belong to a different draft. Nothing was imported.",
                             );
-                          encodeRecords(b.manual, kind, game.id, players);
+                          if (kind === "box_scores")
+                            for (const player of players)
+                              validateBoxValues(b.manual.box[player.id] ?? {});
+                          else encodeRecords(b.manual, kind, game.id, players);
                           buffer(b.manual);
                           setMessage(
                             "Unsaved entries restored. Save them to your team when ready.",

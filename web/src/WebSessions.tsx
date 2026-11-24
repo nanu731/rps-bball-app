@@ -1,8 +1,11 @@
+import { GameBoxScore } from "./GameBoxScore.tsx";
+import { chartShooting } from "./chart-box.ts";
 import { SharedSpotRecorder } from "./SharedSpotRecorder.tsx";
 import { PracticePlans } from "./PracticePlans.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Session, Template, Ledger } from "./domain.ts";
 import {
+  currentEvents,
   currentObservations,
   entryError,
   id,
@@ -31,6 +34,7 @@ type WebRow = {
   team_id: string;
   kind: "practice" | "game";
   game_id: string | null;
+  box_shooting?: boolean;
   title: string;
   session_date: string;
   revision: number;
@@ -100,6 +104,37 @@ function sessionFor(r: Reply): Session | null {
   validateLedger(db);
   return s;
 }
+function RecordedBox({ session }: { session: Session }) {
+  const shooting = chartShooting(currentEvents(session.changes));
+  const rows = session.players.flatMap((player) => {
+    const values = shooting[player.id];
+    return values ? [{ ...player, lines: [values] }] : [];
+  });
+  const points = rows.reduce(
+    (total, row) => total + Number(row.lines[0].points),
+    0,
+  );
+  return (
+    <details>
+      <summary>
+        Box score from this chart
+        {rows.length > 0
+          ? ` · ${points} recorded ${points === 1 ? "point" : "points"}`
+          : ""}
+      </summary>
+      <p>
+        Team chart draft. This shows recorded shooting only. Published game
+        totals use an official box score when one exists.
+      </p>
+      {rows.length ? (
+        <GameBoxScore rows={rows} />
+      ) : (
+        <p>No shots recorded for our players yet.</p>
+      )}
+    </details>
+  );
+}
+
 export function WebSessions({
   navigationGuard,
   server,
@@ -123,6 +158,7 @@ export function WebSessions({
   chartGame: Game | null;
   onBackToGame: () => void;
 }) {
+  const [useBoxShooting, setUseBoxShooting] = useState(true);
   const [station, setStation] = useState<string | null>(null);
   const [clockNow, setClockNow] = useState(Date.now);
   const bufferKey = `teamstats-web-session-buffer:${encodeURIComponent(server.namespace)}:${team}:${actor}`;
@@ -612,6 +648,9 @@ export function WebSessions({
   const listedRows = chartGame
     ? rows.filter((row) => row.kind === "game" && row.game_id === chartGame.id)
     : rows;
+  const existingBoxChart = rows.some(
+    (row) => row.game_id === game && row.box_shooting === true,
+  );
   const canUseHoop =
     withClock?.kind === "practice" &&
     current?.status === "draft" &&
@@ -840,6 +879,8 @@ export function WebSessions({
                     if (kind === "game" && !game)
                       throw Error("Choose an existing team game.");
                     const s = newSession(kind, title, date, roster);
+                    if (kind === "game" && useBoxShooting && !existingBoxChart)
+                      s.courtBox = true;
                     void command(
                       "create",
                       sessionDocument(s),
@@ -908,6 +949,21 @@ export function WebSessions({
                     </label>
                   )}
                 </div>
+                {kind === "game" &&
+                  (existingBoxChart ? (
+                    <p className="muted">
+                      This game already has a chart for box-score shooting.
+                    </p>
+                  ) : (
+                    <label className="checkbox">
+                      <input
+                        type="checkbox"
+                        checked={useBoxShooting}
+                        onChange={(e) => setUseBoxShooting(e.target.checked)}
+                      />
+                      Use this chart for box-score shooting
+                    </label>
+                  ))}
                 <button
                   type="submit"
                   className="primary"
@@ -1202,25 +1258,32 @@ export function WebSessions({
                             provenance="Team draft · not reviewed"
                           />
                         </fieldset>
-                      ) : tab === "Court" ? (
-                        <CaptureEntry
-                          shared
-                          session={withClock}
-                          save={captureSave}
-                          templates={templates}
-                          blocked={busy || !!pending || !canRecord}
-                          clockBlocked={
-                            busy ||
-                            !!pending ||
-                            current!.clock_user_id !== actor ||
-                            !can("sessions.clock")
-                          }
-                        />
                       ) : (
-                        <ShotResults
-                          session={withClock}
-                          provenance="Team draft · not reviewed"
-                        />
+                        <>
+                          {tab === "Court" ? (
+                            <CaptureEntry
+                              shared
+                              session={withClock}
+                              save={captureSave}
+                              templates={templates}
+                              blocked={busy || !!pending || !canRecord}
+                              clockBlocked={
+                                busy ||
+                                !!pending ||
+                                current!.clock_user_id !== actor ||
+                                !can("sessions.clock")
+                              }
+                            />
+                          ) : (
+                            <ShotResults
+                              session={withClock}
+                              provenance="Team draft · not reviewed"
+                            />
+                          )}
+                          {withClock.courtBox && (
+                            <RecordedBox session={withClock} />
+                          )}
+                        </>
                       )}
                       <div className="shared-save">
                         <span>

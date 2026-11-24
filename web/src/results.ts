@@ -1,6 +1,8 @@
-import { BOX_FIELDS, POS_FIELDS, count } from "./domain.ts";
+import { BOX_FIELDS, BOX_SHOTS, POS_FIELDS, count } from "./domain.ts";
 import type { Player, Capture } from "./domain.ts";
 import { safeValue } from "./server.ts";
+import type { StatLine } from "./box-score.ts";
+import { chartShooting } from "./chart-box.ts";
 export type Results = {
   games: { id: string; opponent: string; date: string }[];
   versions: {
@@ -20,6 +22,7 @@ export type Results = {
     game_id: string;
     title: string;
     snapshot_id: string;
+    box_shooting?: boolean;
     players: Player[];
     events: Capture[];
   }[];
@@ -255,6 +258,78 @@ export function selectedCharts(
     else missing.push(game.id);
   }
   return { charts, ambiguous, missing };
+}
+
+export function boxHasShooting(line: StatLine) {
+  return [
+    "points",
+    ...BOX_SHOTS.flatMap((shot) => [shot.made, shot.missed, shot.attempted]),
+  ].some((field) => line[field] != null && line[field] !== "");
+}
+
+export function linkedBoxChart(results: Results, game: string) {
+  const linked = results.charts.filter(
+    (chart) => chart.game_id === game && chart.box_shooting === true,
+  );
+  return linked.length === 1 ? linked[0] : undefined;
+}
+
+export function publishedBoxRows(
+  results: Results,
+  roster: Player[],
+  playerID?: string,
+) {
+  const official = new Map(
+    results.versions
+      .filter((version) => version.dataset_type === "box_scores")
+      .map((version) => [version.game_id, version]),
+  );
+  const rows = new Map<
+    string,
+    { id: string; name: string; number?: string; lines: StatLine[] }
+  >();
+  const chartGames: string[] = [];
+  const target = playerID?.toLowerCase();
+  function add(id: string, line: StatLine, labels: Player[]) {
+    id = id.toLowerCase();
+    if (target && id !== target) return;
+    const saved = labels.find((player) => player.id.toLowerCase() === id);
+    const row = rows.get(id) ?? {
+      id,
+      name: saved?.name ?? "Former roster player",
+      number: saved?.number,
+      lines: [],
+    };
+    row.lines.push(line);
+    rows.set(id, row);
+  }
+  for (const game of results.games) {
+    const box = official.get(game.id);
+    // One source supplies shooting for the game. An explicit official zero counts.
+    const chart = box?.records.some((record) =>
+      boxHasShooting(record.values ?? {}),
+    )
+      ? undefined
+      : linkedBoxChart(results, game.id);
+    const shooting = new Map(
+      Object.entries(chart ? chartShooting(chart.events) : {}).map(
+        ([id, line]) => [id.toLowerCase(), line],
+      ),
+    );
+    if (shooting.size) chartGames.push(game.id);
+    for (const record of box?.records ?? []) {
+      if (!record.playerID) continue;
+      const id = record.playerID.toLowerCase();
+      add(id, { ...record.values, ...shooting.get(id) }, roster);
+      shooting.delete(id);
+    }
+    for (const [id, line] of shooting) add(id, line, chart?.players ?? []);
+  }
+  return {
+    rows: [...rows.values()],
+    officialGames: [...official.keys()],
+    chartGames,
+  };
 }
 
 // Rule versions stay separate; a clock reading is context, never an additive count.
