@@ -306,12 +306,12 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     page.getByRole("heading", { name: "Sign in to TeamStats", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Reset password", exact: true })
+    .getByRole("button", { name: "Forgot password?", exact: true })
     .click();
   await page.getByLabel("Email", { exact: true }).fill(email);
   const firstResetAt = Date.now();
   await page
-    .getByRole("button", { name: "Request reset email", exact: true })
+    .getByRole("button", { name: "Send reset link", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("reset link");
   await mailLink("Reset");
@@ -351,7 +351,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     page.getByRole("heading", { name: "Sign in to TeamStats", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Reset password", exact: true })
+    .getByRole("button", { name: "Forgot password?", exact: true })
     .click();
   await page.getByLabel("Email", { exact: true }).fill(email);
   // Respect the explicitly configured one-second local SMTP frequency.
@@ -364,7 +364,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     r.url().includes("/auth/v1/recover"),
   );
   await page
-    .getByRole("button", { name: "Request reset email", exact: true })
+    .getByRole("button", { name: "Send reset link", exact: true })
     .click();
   expect((await resetReply).status()).toBe(200);
   await expect(page.getByRole("status")).toContainText("reset link");

@@ -80,7 +80,7 @@ const authProgress = {
   google: "Opening Google…",
   signin: "Signing in…",
   signup: "Creating account…",
-  reset: "Requesting reset email…",
+  reset: "Sending reset link…",
   update: "Saving password…",
 };
 
@@ -105,6 +105,13 @@ export function Connected({
     ),
     [sent, setSent] = useState(false),
     [authMode, setAuthMode] = useState("signin"),
+    [resetCooldown, setResetCooldown] = useState(false),
+    [expiredLink, setExpiredLink] = useState(() =>
+      [location.search.slice(1), location.hash.slice(1)].some(
+        (params) =>
+          new URLSearchParams(params).get("error_code") === "otp_expired",
+      ),
+    ),
     [password, setPassword] = useState(""),
     [confirmation, setConfirmation] = useState(""),
     [applicant, setApplicant] = useState<ApplicantDraft>({
@@ -118,6 +125,11 @@ export function Connected({
     [teams, setTeams] = useState<Team[]>([]),
     [team, setTeam] = useState(""),
     [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!resetCooldown) return;
+    const timer = window.setTimeout(() => setResetCooldown(false), 60000);
+    return () => window.clearTimeout(timer);
+  }, [resetCooldown]);
   const server = useMemo(
       () => (client ? new CoreServer(client, url, publicKey) : null),
       [client],
@@ -237,6 +249,7 @@ export function Connected({
       const incoming = recoveryIdentity(session);
       if (_event === "PASSWORD_RECOVERY" && incoming) {
         recoveryRef.current = incoming;
+        setResetCooldown(false);
         setRecovering(true);
         setAuthMode("update");
         setPassword("");
@@ -280,7 +293,7 @@ export function Connected({
     };
   }, [client]);
   const auth = async (action: keyof typeof authProgress) => {
-    if (!client || pending) return;
+    if (!client || pending || (action === "reset" && resetCooldown)) return;
     setAuthAction(action);
     setPending(true);
     setError("");
@@ -346,8 +359,10 @@ export function Connected({
           throw Error(
             "The reset email could not be requested. Try again later or ask the team owner for help.",
           );
+        setAuthMode("resetSent");
+        setResetCooldown(true);
         setMessage(
-          "If this email has an account, a password-reset link has been requested. Open it in this browser. Delivery is not confirmed yet.",
+          "If this email has an account, you’ll receive a reset link. Open it in this browser.",
         );
       } else if (action === "update") {
         if (!recovering || password !== confirmation)
@@ -427,13 +442,15 @@ export function Connected({
           <h1>
             {authMode === "signup"
               ? "Create your account"
-              : authMode === "reset"
-                ? "Reset your password"
-                : authMode === "update"
-                  ? "Choose a new password"
-                  : authMode === "email"
-                    ? "Sign in with an email link"
-                    : "Sign in to TeamStats"}
+              : authMode === "resetSent"
+                ? "Check your inbox"
+                : authMode === "reset"
+                  ? "Reset your password"
+                  : authMode === "update"
+                    ? "Choose a new password"
+                    : authMode === "email"
+                      ? "Sign in with an email link"
+                      : "Sign in to TeamStats"}
           </h1>
           {authMode === "signup" && (
             <p>Verify your email, then request team access.</p>
@@ -444,7 +461,7 @@ export function Connected({
             </Empty>
           ) : (
             <>
-              {!recovering && emailEnabled && (
+              {!recovering && emailEnabled && !authMode.startsWith("reset") && (
                 <Tabs
                   items={["Sign in", "Email link", "Create account"]}
                   value={
@@ -484,7 +501,36 @@ export function Connected({
                     : "Checking sign-in…"
                   : message}
               </p>
-              {emailEnabled || recovering ? (
+              {expiredLink && !recovering && authMode === "signin" && (
+                <Notice error>
+                  This email link has expired or was already used. For a
+                  password reset, choose Forgot password? to request a new link.
+                </Notice>
+              )}
+              {authMode === "resetSent" ? (
+                <div className="actions">
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => {
+                      setAuthMode("reset");
+                      setMessage("");
+                      setError("");
+                    }}
+                  >
+                    Change email
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending || resetCooldown}
+                    onClick={() => void auth("reset")}
+                  >
+                    {resetCooldown
+                      ? "Resend available in a minute"
+                      : "Send another link"}
+                  </button>
+                </div>
+              ) : emailEnabled || recovering ? (
                 <form
                   aria-busy={pending}
                   onSubmit={(e) => {
@@ -535,6 +581,22 @@ export function Connected({
                             onChange={(e) => setPassword(e.target.value)}
                           />
                         </label>
+                        {authMode === "signin" && (
+                          <button
+                            type="button"
+                            className="back"
+                            onClick={() => {
+                              setAuthMode("reset");
+                              setExpiredLink(false);
+                              setError("");
+                              setMessage("");
+                              setPassword("");
+                              setShowPassword(false);
+                            }}
+                          >
+                            Forgot password?
+                          </button>
+                        )}
                         {authMode !== "signin" && (
                           <label className="field">
                             Confirm password
@@ -577,7 +639,11 @@ export function Connected({
                         </button>
                       </details>
                     ) : (
-                      <button className="primary" type="submit">
+                      <button
+                        className="primary"
+                        type="submit"
+                        disabled={authMode === "reset" && resetCooldown}
+                      >
                         {pending
                           ? authAction && authAction !== "google"
                             ? authProgress[authAction]
@@ -585,7 +651,9 @@ export function Connected({
                           : authMode === "signup"
                             ? "Create account"
                             : authMode === "reset"
-                              ? "Request reset email"
+                              ? resetCooldown
+                                ? "Try again in a minute"
+                                : "Send reset link"
                               : authMode === "update"
                                 ? "Save new password"
                                 : authMode === "email"
@@ -612,19 +680,17 @@ export function Connected({
               ) : null}
               {!recovering && (
                 <div className="sign-in-options">
-                  {emailEnabled && (
+                  {emailEnabled && authMode.startsWith("reset") && (
                     <button
                       type="button"
                       disabled={pending}
                       onClick={() => {
-                        setAuthMode(authMode === "reset" ? "signin" : "reset");
+                        setAuthMode("signin");
                         setError("");
                         setMessage("");
                       }}
                     >
-                      {authMode === "reset"
-                        ? "Back to sign in"
-                        : "Reset password"}
+                      Back to sign in
                     </button>
                   )}
                   {googleEnabled && (
