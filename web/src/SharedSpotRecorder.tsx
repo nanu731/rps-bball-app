@@ -173,6 +173,8 @@ export function SharedSpotRecorder({
               ? " For a handoff, choose Change hoop recorder after reloading."
               : ""),
         );
+      } else if (e instanceof ServerError && e.code === "PGRST202") {
+        setNotice("Shared hoop recording is unavailable. Your entries are kept in this tab. Retry saving once recording is available.");
       } else setNotice(entryError(e));
     } finally {
       gate.current = false;
@@ -337,6 +339,12 @@ export function SharedSpotRecorder({
           </button>
         </details>
       )}
+      <p role="status">
+        {busy ? "Checking the hoop with the team…" : notice || (batch?.sent ? "Confirm the last save before recording more shots." : "")}
+      </p>
+      {batch?.sent && !busy && !anotherRecorder && (
+        <button type="button" onClick={() => void save(batch)}>Retry hoop save</button>
+      )}
       <fieldset
         disabled={busy || batch?.sent || anotherRecorder}
         className="entry-fields"
@@ -362,7 +370,6 @@ export function SharedSpotRecorder({
       >
         {busy ? "Saving…" : "Save hoop to practice"}
       </button>
-      {notice && <p role="status">{notice}</p>}
       {batch && (batch.sent || anotherRecorder) && !busy && (
         <details>
           <summary>Recover hoop entries</summary>
