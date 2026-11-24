@@ -240,6 +240,10 @@ export function enteredBoxMisses(values: Values, shot: BoxShot): number | null {
   }
   return made === null ? null : attempted - made;
 }
+export function validateBoxValues(values: Values) {
+  for (const value of Object.values(values)) count(value);
+  for (const shot of BOX_SHOTS) enteredBoxMisses(values, shot);
+}
 export const validCount = (raw: string) => {
   try {
     count(raw);
@@ -528,10 +532,7 @@ export function validateLedger(db: Ledger): Ledger {
     for (const row of Object.values(s.shooting))
       for (const p of Object.values(row)) validatePair(p);
     for (const p of Object.values(s.ft)) validatePair(p);
-    for (const v of Object.values(s.manual.box)) {
-      for (const n of Object.values(v)) count(n);
-      for (const shot of BOX_SHOTS) enteredBoxMisses(v, shot);
-    }
+    for (const values of Object.values(s.manual.box)) validateBoxValues(values);
     for (const n of Object.values(s.manual.paint)) count(n);
     for (const team of ["ours", "opponent"] as const)
       s.manual[team].forEach((r, i) => {
