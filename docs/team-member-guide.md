@@ -1,22 +1,25 @@
 # TeamStats team member guide
 
-Open the [Rutgers Prep team hub](https://teamstats-nonproduction.pages.dev/) in Safari or Chrome on a phone, iPad, or computer. You need internet access, your own email address, access to its inbox, and team owner approval. A laptop running a preview, a jersey number, a payment card, and an app installation are unnecessary.
+Open the [Rutgers Prep team hub](https://teamstats-nonproduction.pages.dev/) in Safari or Chrome on a phone, iPad, or computer. You need internet access, your own email address, access to its inbox, and team owner approval.
 
-## Find the right screen
+## Start here as a player
 
-| Task | Player | Manager | Coach |
-|---|---|---|---|
-| Sign in, recover your password, change appearance, sign out | Yes | Yes | Yes |
-| Read published game stats, player and team shot charts, and available season totals | Games | Stats | Stats |
-| Read shared practice plans, practice results and player shooting charts | Practices | Practices | Practices |
-| Read announcements and browse player names, numbers and photos | Yes | Yes | Yes |
-| Write team announcements | Read only | Yes | Yes |
-| Create practice or game records, build plans, add activities/drills and record stats | Read only | Yes | Yes |
-| Submit, review, publish and correct stats | Read published results | With assigned permissions | With assigned permissions |
-| Add roster players, change names or jersey numbers, add or remove photos | View | View | Edit |
-| Approve signup requests | Owner only | Owner only | Owner only |
+| I want to… | Where to go |
+|---|---|
+| Join the team for the first time | [Create your account](#create-your-account), verify your email, then check for owner approval. |
+| Get back into my account | [Sign in](#return-change-devices-and-sign-out) or [reset my password](#recover-a-forgotten-teamstats-password). |
+| See my game or season stats | Tap **Games**, choose the game or season, then tap **My stats**. If that button is missing, select your name under **Results player**. [Game stats and shot charts](team-games-guide.md#read-a-game-or-season-as-a-player-coach-or-manager) |
+| Find the plan for practice | Tap **Practices**, choose the date and title, then open **Shared practice plan**. Staff can share a plan before results are ready. [Practice plans and results](team-practice-guide.md#find-the-plan-and-results) |
+| Read the latest team message | Tap **Announcements**. [Read announcements](#read-and-post-announcements) |
+| Find a teammate’s jersey number | Tap **Roster**. [View the roster](#view-or-update-the-roster) |
 
-These are the standard roles. The owner can change individual permissions. A staff role alone does not assign a person as the recorder at a particular hoop. Follow the actual buttons available for the selected team, practice or game. Full instructions for data entry, charts, results and review are in the [games guide](team-games-guide.md) and [practice guide](team-practice-guide.md).
+## Coach, manager and owner screens
+
+- **Stats** opens published game and season results for coaches and managers. **Games** opens their game workspace. [Game entry and review](team-games-guide.md)
+- **Practices** opens practice plans, activities, shooting and results. Coaches and managers can build plans, record, correct and review with the required permissions. Check who is assigned to each hoop before recording. [Practice entry and review](team-practice-guide.md)
+- Coaches and managers can [post announcements](#read-and-post-announcements). Coaches and the owner can [edit the roster](#view-or-update-the-roster). The owner [approves access and links accounts](#owner-actions-that-role-signup-does-not-grant).
+
+The owner can change individual permissions. Use the controls shown for your account.
 
 ## Create your account
 
@@ -41,8 +44,8 @@ These are the standard roles. The owner can change individual permissions. A sta
 
 ## Recover a forgotten TeamStats password
 
-1. On the sign-in form, select **Forgot password?**. Check the email shown or enter the address used for this account.
-2. Press **Send reset link** once and read the on-screen confirmation. Check your inbox and spam folder. The same confirmation protects everyone's privacy whether or not an address is registered.
+1. On the sign-in form, select **Forgot password?**. If the hub shows **Reset password**, select that instead. Check the email shown or enter the address used for this account.
+2. Press **Send reset link** (or **Request reset email**) once and read the on-screen confirmation. Check your inbox and spam folder. The same confirmation protects everyone's privacy whether or not an address is registered.
 3. Open the latest reset email in the same browser that started the request. On **Choose a new password**, enter and confirm a fresh password, then press **Save new password**. Wait for the password-updated confirmation.
 4. Sign in with that email and new password if prompted. Team role and approval remain attached to your existing account. If a link expired, was already used or opened under a different session, start a fresh reset for your own email. A shared-device user should check the signed-in identity before continuing.
 
