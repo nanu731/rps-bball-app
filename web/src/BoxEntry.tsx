@@ -191,11 +191,13 @@ export function BoxEntry({
   players,
   onChange,
   shared,
+  courtShooting,
 }: {
   manual: Manual;
   players: Player[];
   onChange: (m: Manual) => void;
   shared: boolean;
+  courtShooting?: Record<string, Values>;
 }) {
   const [mode, setMode] = useState(() =>
     Object.values(manual.box).some((row) =>
@@ -260,6 +262,18 @@ export function BoxEntry({
   ) {
     const row = manual.box[p.id] ?? {};
     const label = `${compact ? p.name + " " : ""}${shot.label} ${field}`;
+    if (courtShooting) {
+      const captured = courtShooting[p.id] ?? {};
+      return (
+        <span aria-label={label}>
+          {shown(
+            field === "attempted"
+              ? attempts(captured, shot)
+              : captured[shot.made],
+          )}
+        </span>
+      );
+    }
     return (
       <Count
         compact={compact}
@@ -369,7 +383,10 @@ export function BoxEntry({
                         </td>,
                       ])}
                       <td>
-                        <Points values={row} label={`${p.name} points`} />
+                        <Points
+                          values={courtShooting?.[p.id] ?? row}
+                          label={`${p.name} points`}
+                        />
                       </td>
                       {counts.map(([field, , label]) => (
                         <td key={field}>{countField(p, field, label, true)}</td>
@@ -419,58 +436,60 @@ export function BoxEntry({
             </label>
           )}
           <p>
-            Points: <Points values={values} />
+            Points: <Points values={courtShooting?.[player.id] ?? values} />
           </p>
           {mode === "Quick entry" ? (
             <section aria-label="Quick box-score entry">
               <h3>Record for {player.name}</h3>
-              {shots.map((shot) => {
-                const make = quickShot(values, shot, true);
-                const miss = quickShot(values, shot, false);
-                return (
-                  <div key={shot.made} className="section-heading">
-                    <div>
-                      <h4>{shot.label}</h4>
-                      <small className="muted">
-                        {quickShotTotals(values, shot)}
-                      </small>
+              {!courtShooting &&
+                shots.map((shot) => {
+                  const make = quickShot(values, shot, true);
+                  const miss = quickShot(values, shot, false);
+                  return (
+                    <div key={shot.made} className="section-heading">
+                      <div>
+                        <h4>{shot.label}</h4>
+                        <small className="muted">
+                          {quickShotTotals(values, shot)}
+                        </small>
+                      </div>
+                      <div className="actions">
+                        <button
+                          type="button"
+                          className="primary"
+                          aria-label={`Record ${shot.short} make`}
+                          disabled={!make}
+                          onClick={() =>
+                            record(player, make, `${shot.short} make`)
+                          }
+                        >
+                          Make
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Record ${shot.short} miss`}
+                          disabled={!miss}
+                          onClick={() =>
+                            record(player, miss, `${shot.short} miss`)
+                          }
+                        >
+                          Miss
+                        </button>
+                      </div>
                     </div>
-                    <div className="actions">
-                      <button
-                        type="button"
-                        className="primary"
-                        aria-label={`Record ${shot.short} make`}
-                        disabled={!make}
-                        onClick={() =>
-                          record(player, make, `${shot.short} make`)
-                        }
-                      >
-                        Make
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Record ${shot.short} miss`}
-                        disabled={!miss}
-                        onClick={() =>
-                          record(player, miss, `${shot.short} miss`)
-                        }
-                      >
-                        Miss
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-              {shots.some(
-                (shot) =>
-                  !quickShot(values, shot, true) ||
-                  !quickShot(values, shot, false),
-              ) && (
-                <p className="muted">
-                  Check missing, invalid or very large shooting totals in Single
-                  player to continue recording.
-                </p>
-              )}
+                  );
+                })}
+              {!courtShooting &&
+                shots.some(
+                  (shot) =>
+                    !quickShot(values, shot, true) ||
+                    !quickShot(values, shot, false),
+                ) && (
+                  <p className="muted">
+                    Check missing, invalid or very large shooting totals in
+                    Single player to continue recording.
+                  </p>
+                )}
               <h4>Other stats</h4>
               <div className="actions">
                 {counts.map(([field, abbr, label]) => {

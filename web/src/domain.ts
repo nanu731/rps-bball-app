@@ -156,6 +156,7 @@ export type Manual = {
   opponent: Possession[];
 };
 export type Session = {
+  courtBox?: true;
   id: string;
   kind: "practice" | "game";
   title: string;
@@ -496,6 +497,7 @@ export function validateLedger(db: Ledger): Ledger {
   for (const s of db.sessions) {
     identity(s.id);
     if (
+      (s.courtBox !== undefined && (s.courtBox !== true || s.kind !== "game")) ||
       !s.title?.trim() ||
       !["practice", "game"].includes(s.kind) ||
       !Array.isArray(s.players) ||

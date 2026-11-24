@@ -86,3 +86,36 @@ test("a manager can record consecutive outcomes and undo at one hoop-sized iPad 
     box.getByRole("row", { name: /TEST ONLY Player A/ }),
   ).toContainText("1/1");
 });
+
+test("court entry updates the same player's box score once and Undo reverses it", async ({
+  page,
+}) => {
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await b("My drafts").click();
+  await b("Try sample demo").click();
+  await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
+  await page
+    .getByRole("img", { name: /Schematic court/ })
+    .click({ position: { x: 110, y: 140 } });
+  await b("3 points").click();
+  await b("Make").click();
+  await b("Free throw missed").click();
+  await b("Record box score").click();
+  await expect(page.getByLabel("Points", { exact: true })).toHaveText("3");
+  await expect(b("Record 3P make")).toHaveCount(0);
+  await page.getByRole("button", { name: /Record Assists:/ }).click();
+  await b("Save in this browser").click();
+  await b("Game results").click();
+  const box = page.getByRole("region", { name: "Basketball box score" });
+  await box.getByRole("button", { name: "Shooting", exact: true }).click();
+  const row = box.getByRole("row", { name: /TEST ONLY Player A/ });
+  await expect(row.getByRole("cell").nth(4)).toHaveText("1/1");
+  await expect(row.getByRole("cell").nth(6)).toHaveText("0/1");
+  await b("Court").click();
+  await b("Undo last change").click();
+  await b("Undo last change").click();
+  await b("Game results").click();
+  await expect(row.getByRole("cell").nth(2)).toHaveText("1");
+  await expect(row.getByRole("cell").first()).toHaveText("–");
+});

@@ -14,7 +14,7 @@ reviewed results. The confirmed primary product is a responsive React/TypeScript
 web app for phone, iPad and desktop with existing Supabase; Swift remains legacy.
 The pilot includes practice plans/PDFs, the fixed Spot shooting template,
 game shots, coach-selected events and player box scores. Possessions and paint touches are historical or game-specific.
-Our-team shots are player-attributed; opponent shots are team-only. A running game
+In a court-recorded game, one Make or Miss supplies both the shot chart and the player’s shooting line. Undo and corrections update both. Official entered totals take precedence where an independent box score already exists. Our-team shots are player-attributed; opponent shots are team-only. A running game
 clock and simple reusable collection templates are confirmed. Detailed clock
 operation and future coach-selected drill protocols remain unresolved.
 The web pilot is implemented under web/ with local and signed isolated-service

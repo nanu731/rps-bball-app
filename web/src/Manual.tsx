@@ -11,12 +11,14 @@ export function ManualEntry({
   only,
   disabledTeams = [],
   shared = false,
+  courtShooting,
 }: {
   manual: Manual;
   players: Player[];
   onChange: (m: Manual) => void;
   only?: string;
   shared?: boolean;
+  courtShooting?: Record<string, Values>;
   disabledTeams?: ("ours" | "opponent")[];
 }) {
   const [tab, setTab] = useState("Box scores");
@@ -44,12 +46,15 @@ export function ManualEntry({
       {active === "Box scores" && (
         <>
           <p className="muted">
-            Record box-score totals separately from the shot chart.
+            {courtShooting
+              ? "Shooting updates from the court. Record rebounds, assists and other stats here."
+              : "Enter shooting here when recording without the court."}
           </p>
           <BoxEntry
             manual={manual}
             players={players}
             onChange={onChange}
+            courtShooting={courtShooting}
             shared={shared}
           />
         </>

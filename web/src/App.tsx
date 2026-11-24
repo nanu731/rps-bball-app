@@ -1,7 +1,13 @@
+import {
+  canStartChartBox,
+  chartShooting,
+  withCourtShooting,
+} from "./chart-box.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Ledger, Session, Template } from "./domain.ts";
 import {
   entryError,
+  currentEvents,
   demoLedger,
   emptyLedger,
   id,
@@ -45,6 +51,9 @@ export default function App() {
   const key = demo ? DEMO : LOCAL,
     dirty = JSON.stringify(db) !== JSON.stringify(work),
     session = work.sessions.find((s) => s.id === selected);
+  const courtRows = session?.courtBox
+    ? chartShooting(currentEvents(session.changes), session.players)
+    : undefined;
   const load = (mode = demo) => {
     try {
       const store = tabletPreview ? sessionStorage : localStorage;
@@ -177,10 +186,28 @@ export default function App() {
     }
   };
   const saveCapture = (s: Session) => {
+    const base = db.sessions.find((v) => v.id === s.id);
+    const draft = work.sessions.find((v) => v.id === s.id);
+    const last = s.changes.at(-1);
+    const firstShot =
+      last?.after && last.after.team === "ours" && last.after.kind !== "event";
+    const link =
+      base?.courtBox ||
+      (firstShot &&
+        base &&
+        draft &&
+        canStartChartBox(base) &&
+        canStartChartBox(draft));
+    const capture = {
+      clock: s.clock,
+      changes: s.changes,
+      ...(link ? { courtBox: true as const } : {}),
+    };
+
     const retained = {
       ...work,
       sessions: work.sessions.map((v) =>
-        v.id === s.id ? { ...v, clock: s.clock, changes: s.changes } : v,
+        v.id === s.id ? { ...v, ...capture } : v,
       ),
     };
     const candidate = {
@@ -189,8 +216,7 @@ export default function App() {
         v.id === s.id
           ? {
               ...v,
-              clock: s.clock,
-              changes: s.changes,
+              ...capture,
               savedAt: new Date().toISOString(),
             }
           : v,
@@ -611,6 +637,11 @@ export default function App() {
                         <CaptureEntry
                           key={session.id}
                           session={session}
+                          boxFeedback={
+                            session.courtBox || canStartChartBox(session)
+                              ? "linked"
+                              : "separate"
+                          }
                           save={saveCapture}
                           blocked={busy || storageFailure}
                           templates={work.templates}
@@ -618,17 +649,34 @@ export default function App() {
                         />
                       </div>
                       <div hidden={tab !== "Manual entry"}>
-                        <ManualEntry
-                          key={session.id}
-                          manual={session.manual}
-                          players={session.players}
-                          onChange={(manual) => change({ ...session, manual })}
-                        />
+                        <fieldset
+                          className="entry-fields"
+                          disabled={busy || storageFailure}
+                        >
+                          <ManualEntry
+                            key={session.id}
+                            courtShooting={courtRows}
+                            manual={session.manual}
+                            players={session.players}
+                            onChange={(manual) =>
+                              change({ ...session, manual })
+                            }
+                          />
+                        </fieldset>
                       </div>
                       {tab === "Summary" && (
                         <>
                           <ManualSummary
-                            manual={session.manual}
+                            provenance={
+                              courtRows
+                                ? "Draft · shooting from recorded court attempts"
+                                : undefined
+                            }
+                            manual={
+                              courtRows
+                                ? withCourtShooting(session.manual, courtRows)
+                                : session.manual
+                            }
                             players={session.players}
                           />
                           <ShotResults session={session} />

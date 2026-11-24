@@ -232,8 +232,7 @@ tap alone must not persist an attempt. Retain a visible selection and recent
 records so a wrong player, value or location can be corrected.
 
 Our-team game shots are player-attributed; opponent shots are team-only. Practice
-player results are required. Preserve historical player attribution. Every game uses a player box score. Record two-point, three-point and free-throw makes and attempts, offensive and defensive rebounds, assists, steals, blocks, turnovers, fouls and charges drawn. Derive shooting percentages and scoring from these inputs. Historical paint touches and possessions stay readable. Future game-specific metrics await coach input. Courtside staff must be able to record consecutive events without leaving the recorder. Court
-shots do not replace or reconstruct those datasets; never sum sources twice.
+player results are required. Preserve historical player attribution. Every game uses a player box score. Record two-point, three-point and free-throw makes and attempts, offensive and defensive rebounds, assists, steals, blocks, turnovers, fouls and charges drawn. Derive shooting percentages and scoring from these inputs. Historical paint touches and possessions stay readable. Future game-specific metrics await coach input. Courtside staff must be able to record consecutive events without leaving the recorder. For court-recorded games, the effective shot history supplies player shooting totals and points. Undo and corrections use the same shot identity. Non-shooting stats remain independently editable. Keep earlier independent records readable and use official box scores ahead of chart totals; never add the two totals together.
 
 The running game clock accompanies capture. Store the period and displayed clock
 reading associated with an event separately from device timestamps. Define how

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Capture, Session, Template, Values } from "./domain.ts";
 import {
   entryError,
@@ -29,6 +29,7 @@ export function CaptureEntry({
   pending = false,
   clockBlocked = blocked,
   shared = false,
+  boxFeedback,
 }: {
   session: Session;
   save: (s: Session) => Promise<boolean>;
@@ -37,6 +38,7 @@ export function CaptureEntry({
   pending?: boolean;
   clockBlocked?: boolean;
   shared?: boolean;
+  boxFeedback?: "linked" | "separate";
 }) {
   const [team, setTeam] = useState<"ours" | "opponent">("ours"),
     [player, setPlayer] = useState(s.players[0]?.id ?? ""),
@@ -64,7 +66,7 @@ export function CaptureEntry({
     return () => clearInterval(timer);
   }, []);
   const seconds = clockSeconds(s.clock, now),
-    events = currentEvents(s.changes);
+    events = useMemo(() => currentEvents(s.changes), [s.changes]);
   const correction = events.find((e) => e.id === correct);
   const eventTemplate =
       correction?.template ?? templates.find((t) => t.id === label),
@@ -443,8 +445,13 @@ export function CaptureEntry({
                 </button>
               </div>
               <p className="muted">
-                Location selects 2 or 3 points. Adjust if needed, then Make/Miss
-                records one observed attempt.
+                {team === "opponent"
+                  ? "Make or Miss updates the opponent shot chart."
+                  : boxFeedback === "linked"
+                    ? "Make or Miss updates the shot chart and this player’s box score."
+                    : boxFeedback === "separate"
+                      ? "This game already has separate shooting records. Court taps update its chart only."
+                      : "Tap the court, then Make or Miss."}
               </p>
             </div>
             <h3>Free throws</h3>
@@ -836,10 +843,7 @@ export function ShotResults({
         </div>
         <div>
           <h3>{points} recorded points</h3>
-          <p className="muted">
-            Recorded attempts only, not the final score. These points are
-            separate from after-game totals.
-          </p>
+          <p className="muted">Recorded attempts only.</p>
           <Scroller label="Recorded-shot totals">
             <table>
               <thead>
