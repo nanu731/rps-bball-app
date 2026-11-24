@@ -1,3 +1,4 @@
+import { Announcements } from "./Announcements.tsx";
 import {
   ApplicantFields,
   PendingAccess,
@@ -116,7 +117,6 @@ export function Connected({
     [recovering, setRecovering] = useState(false),
     [teams, setTeams] = useState<Team[]>([]),
     [team, setTeam] = useState(""),
-    [join, setJoin] = useState(""),
     [message, setMessage] = useState("");
   const server = useMemo(
       () => (client ? new CoreServer(client, url, publicKey) : null),
@@ -206,7 +206,7 @@ export function Connected({
               ? rows[0].id
               : "",
       );
-      setMessage("Signed in. Your available teams are shown below.");
+      setMessage("");
     } catch (e) {
       if (g === generation.current) {
         if (
@@ -300,7 +300,7 @@ export function Connected({
           throw Error(
             "Team entries are hidden, but sign-out could not be confirmed. Check your sign-in before continuing.",
           );
-        setMessage("Signed out. Your device-only drafts are still here.");
+        setMessage("Signed out.");
       } else if (action === "signin") {
         const { error } = await client.auth.signInWithPassword({
           email: email.trim(),
@@ -423,13 +423,6 @@ export function Connected({
   if (!client || !user || recovering)
     return (
       <section className="sign-in-page" aria-label="TeamStats account access">
-        <div className="sign-in-intro">
-          <h2>
-            Practice plans.
-            <br />
-            Game stats.
-          </h2>
-        </div>
         <div className="sign-in-form">
           <h1>
             {authMode === "signup"
@@ -685,7 +678,7 @@ export function Connected({
       )}
       <details className="account-details" open={!team && !awaitingAccess}>
         <summary>Account and team{user ? " · verified" : ""}</summary>
-        {(team || awaitingAccess) && client && (
+        {team && client && (
           <button
             type="button"
             disabled={pending}
@@ -712,10 +705,7 @@ export function Connected({
                 Sign out of this browser
               </button>
             </div>
-            <p className="muted">
-              On a shared device, sign out when you finish.
-            </p>
-            {teams.length > 0 && (
+            {teams.length > 1 && (
               <label className="field">
                 Team
                 <select
@@ -732,48 +722,6 @@ export function Connected({
                   ))}
                 </select>
               </label>
-            )}
-            {admission?.has_access && (
-              <details>
-                <summary>Join a team</summary>
-                <form
-                  className="inline-form"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (pending) return;
-                    setPending(true);
-                    try {
-                      const { data, error } = await client.rpc(
-                        "team_request_membership",
-                        { p_team_id: join.trim() },
-                      );
-                      if (error) throw new ServerError(error.code);
-                      setMessage(
-                        data === "active"
-                          ? "You have joined this team. Check your sign-in again to load it."
-                          : "Request sent. A team administrator must approve it.",
-                      );
-                    } catch (e) {
-                      setError(entryError(e));
-                    } finally {
-                      setPending(false);
-                    }
-                  }}
-                >
-                  <label className="field">
-                    Team code from the owner
-                    <input
-                      required
-                      value={join}
-                      onChange={(e) => setJoin(e.target.value)}
-                      pattern="[0-9a-fA-F-]{36}"
-                    />
-                  </label>
-                  <button type="submit" disabled={pending}>
-                    Request to join
-                  </button>
-                </form>
-              </details>
             )}
           </>
         }
@@ -796,14 +744,6 @@ export function Connected({
           navigationGuard={navigationGuard}
         />
       )}
-      <details className="capability-boundary">
-        <summary>About this pilot</summary>
-        <p>
-          This is a test version. Team entries and drafts saved only on this
-          device stay separate. Google Sheets exports and videos are not
-          available.
-        </p>
-      </details>
     </>
   );
 }
@@ -936,10 +876,10 @@ function SharedTeam({
         const saved = list.find((x) => x.id === newID);
         if (saved) {
           setGame(saved);
-          setUncertain(false);
           setNewID(id());
           setOpponent("");
         }
+        setUncertain(false);
       }
     } catch (e) {
       if (g !== generation.current) return;
@@ -1191,38 +1131,40 @@ function SharedTeam({
       setBusy(false);
     }
   };
+  const gameTools =
+    access &&
+    (access.is_owner ||
+      access.can_propose_stats ||
+      access.capabilities.some(
+        (c) =>
+          c.startsWith("sessions.") ||
+          c === "datasets.reopen" ||
+          c === "stats.review" ||
+          c === "stats.publish",
+      ));
   return (
     <section className="shared-team">
       <div className="section-heading">
         <h1>{team.name}</h1>
-        <details className="team-authority">
-          <summary>Team access</summary>
-          {access && (
-            <p className="muted">
-              {access.is_owner
-                ? "Team owner · access verified"
-                : access.can_propose_stats
-                  ? "Team member · can enter draft stats"
-                  : "Team member · access verified"}
-            </p>
-          )}
-
-          <div className="actions">
-            <button type="button" disabled={busy} onClick={() => void load()}>
-              Check team access
+        {access &&
+          (access.is_owner ||
+            access.capabilities.includes("members.manage") ||
+            access.capabilities.includes("roster.manage")) && (
+            <button
+              type="button"
+              aria-expanded={manage}
+              onClick={() => void openManage(!manage)}
+            >
+              Manage team
             </button>
-            {access &&
-              (access.is_owner ||
-                access.capabilities.includes("members.manage") ||
-                access.capabilities.includes("roster.manage")) && (
-                <button type="button" onClick={() => void openManage(!manage)}>
-                  Manage team
-                </button>
-              )}
-          </div>
-        </details>
+          )}
       </div>
       {error && <Notice error>{error}</Notice>}
+      {error && !access && (
+        <button type="button" disabled={busy} onClick={() => void load()}>
+          Retry
+        </button>
+      )}
       {busy && <p role="status">Loading your team…</p>}
       {manage && access && (
         <section className="create-form team-administration">
@@ -1510,8 +1452,9 @@ function SharedTeam({
         <Tabs
           items={[
             "Published results",
-            "Game stats",
+            ...(gameTools ? ["Game stats"] : []),
             "Practices & shots",
+            "Announcements",
             "Roster",
           ]}
           value={section}
@@ -1521,10 +1464,22 @@ function SharedTeam({
               setSection(next);
             }
           }}
+          labels={{
+            "Published results": gameTools ? "Stats" : "Games",
+            "Game stats": "Games",
+            "Practices & shots": "Practices",
+          }}
           label="Team section"
         />
       )}
-      {section === "Roster" && access ? (
+      {section === "Announcements" && access ? (
+        <Announcements
+          server={server}
+          team={team.id}
+          onDenied={conceal}
+          navigationGuard={navigationGuard}
+        />
+      ) : section === "Roster" && access ? (
         <Roster
           server={server}
           team={team.id}
@@ -1532,7 +1487,7 @@ function SharedTeam({
           onSaved={load}
           navigationGuard={navigationGuard}
         />
-      ) : section === "Published results" && access ? (
+      ) : section === "Published results" && !chartGame && access ? (
         <Results
           server={server}
           team={team.id}
@@ -1541,23 +1496,32 @@ function SharedTeam({
             new Map([...revisions, ...roster].map((p) => [p.id, p])).values(),
           )}
           games={games}
+          initialGame={game?.id}
+          onOpenGameCharts={
+            !gameTools
+              ? (selectedGame) => {
+                  setGame(selectedGame);
+                  setChartGame(selectedGame);
+                }
+              : undefined
+          }
           onDenied={conceal}
         />
-      ) : section === "Practices & shots" && access ? (
+      ) : (section === "Practices & shots" || chartGame) && access ? (
         <WebSessions
+          key={chartGame?.id ?? "practices"}
           server={server}
           team={team.id}
           actor={actor}
           access={access}
           roster={roster}
-          games={games}
           onDenied={conceal}
           navigationGuard={navigationGuard}
           chartGame={chartGame}
           onBackToGame={() => {
             if (!navigationGuard.current()) return;
             setChartGame(null);
-            setSection("Game stats");
+            setSection(gameTools ? "Game stats" : "Published results");
           }}
         />
       ) : game && access ? (
@@ -1579,18 +1543,10 @@ function SharedTeam({
             access={access}
             roster={roster}
             rosterHistory={revisions}
-            onOpenCharts={
-              access.is_owner ||
-              access.capabilities.some((cap) =>
-                ["sessions.record", "sessions.manage"].includes(cap),
-              )
-                ? () => {
-                    if (!navigationGuard.current()) return;
-                    setChartGame(game);
-                    setSection("Practices & shots");
-                  }
-                : undefined
-            }
+            onOpenCharts={() => {
+              if (!navigationGuard.current()) return;
+              setChartGame(game);
+            }}
             onDenied={conceal}
             navigationGuard={navigationGuard}
           />
@@ -1598,6 +1554,78 @@ function SharedTeam({
       ) : (
         access && (
           <>
+            {access.can_propose_stats && (
+              <details className="game-create">
+                <summary>Add game</summary>
+                <form
+                  className="create-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void create();
+                  }}
+                >
+                  <div className="field-grid">
+                    <label className="field">
+                      Opponent
+                      <input
+                        required
+                        maxLength={100}
+                        value={opponent}
+                        onChange={(e) => setOpponent(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      Date
+                      <input
+                        type="date"
+                        required
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      Our team
+                      <select
+                        value={venue}
+                        onChange={(e) => setVenue(e.target.value)}
+                      >
+                        <option value="home">Home</option>
+                        <option value="away">Away</option>
+                      </select>
+                    </label>
+                    <label className="field">
+                      Game type
+                      <select
+                        value={type}
+                        onChange={(e) => setType(e.target.value)}
+                      >
+                        <option value="regularSeason">Regular season</option>
+                        <option value="playoff">Playoff</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button
+                    type="submit"
+                    className="primary"
+                    disabled={busy || uncertain}
+                  >
+                    Create team game
+                  </button>
+                  {uncertain && (
+                    <p>
+                      Couldn’t confirm the save.{" "}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void load()}
+                      >
+                        Check for saved game
+                      </button>
+                    </p>
+                  )}
+                </form>
+              </details>
+            )}
             <div className="ledger-rows">
               {games.map((g) => (
                 <button
@@ -1616,73 +1644,7 @@ function SharedTeam({
                 </button>
               ))}
             </div>
-            {games.length === 0 && (
-              <p>No saved games visible to this account.</p>
-            )}
-            {access.can_propose_stats && (
-              <form
-                className="create-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void create();
-                }}
-              >
-                <h3>Add team game</h3>
-                <div className="field-grid">
-                  <label className="field">
-                    Opponent
-                    <input
-                      required
-                      maxLength={100}
-                      value={opponent}
-                      onChange={(e) => setOpponent(e.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    Date
-                    <input
-                      type="date"
-                      required
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    Our team
-                    <select
-                      value={venue}
-                      onChange={(e) => setVenue(e.target.value)}
-                    >
-                      <option value="home">Home</option>
-                      <option value="away">Away</option>
-                    </select>
-                  </label>
-                  <label className="field">
-                    Game type
-                    <select
-                      value={type}
-                      onChange={(e) => setType(e.target.value)}
-                    >
-                      <option value="regularSeason">Regular season</option>
-                      <option value="playoff">Playoff</option>
-                    </select>
-                  </label>
-                </div>
-                <button
-                  type="submit"
-                  className="primary"
-                  disabled={busy || uncertain}
-                >
-                  Create team game
-                </button>
-                {uncertain && (
-                  <p>
-                    We could not confirm whether the game was created. Reload
-                    the game list before trying again.
-                  </p>
-                )}
-              </form>
-            )}
+            {games.length === 0 && <p>No games yet.</p>}
           </>
         )
       )}
@@ -2202,8 +2164,7 @@ function SharedGame({
         <div>
           <h2>{game.opponent}</h2>
           <p>
-            {game.date} · {game.home_away === "home" ? "Home" : "Away"} · Team
-            game
+            {game.date} · {game.home_away === "home" ? "Home" : "Away"}
           </p>
         </div>
         {onOpenCharts && (
@@ -2770,10 +2731,6 @@ function SharedGame({
                     players={labelsFor(v)}
                     provenance={statusLabel(v.status)}
                   />
-                  <details>
-                    <summary>Saved data for troubleshooting</summary>
-                    <pre>{JSON.stringify(v.records, null, 2)}</pre>
-                  </details>
                 </details>
               </section>
             ))}

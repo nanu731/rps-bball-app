@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { applicantDetails, CoreServer, type SignupStatus } from "./server.ts";
 import { entryError } from "./domain.ts";
-import { Empty, Notice, Tabs } from "./ui.tsx";
-import { CourtDiagram } from "./Capture.tsx";
+import { Empty, Notice } from "./ui.tsx";
 export type ApplicantDraft = {
   first_name: string;
   last_name: string;
@@ -90,8 +89,7 @@ export function PendingAccess({
   const [status, setStatus] = useState(initial),
     [details, setDetails] = useState(() => ownDetails(user)),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [preview, setPreview] = useState("Results preview");
+    [error, setError] = useState("");
   const active = useRef(true),
     gate = useRef(false);
   const check = async (submit = false) => {
@@ -191,7 +189,6 @@ export function PendingAccess({
         {user.email_confirmed_at
           ? "Your email is verified."
           : "Verify an email address before requesting team access."}{" "}
-        Team permission is a separate decision by the owner.
       </p>
       {error && <Notice error>{error}</Notice>}
       {busy && <p role="status">Checking your access request…</p>}
@@ -203,7 +200,7 @@ export function PendingAccess({
           · Requested {request.requested_role}.
           <p>
             {request.status === "pending"
-              ? "Your request is saved. The owner must verify your identity and confirm your role."
+              ? "Your request is with the team owner. Check back here after approval."
               : request.status === "declined"
                 ? "The owner declined this access request. No team access was granted. Contact the owner about the decision; submitting another role does not change it."
                 : "Your current server-confirmed access does not open the team. Contact the owner; submitting a different role will not restore access."}
@@ -222,7 +219,7 @@ export function PendingAccess({
             )}
           <p>
             {request.notification === "sent"
-              ? "Notification accepted by the email server; inbox delivery is not confirmed here."
+              ? "The owner notification was sent."
               : request.notification_error === "disabled" ||
                   request.notification_error === "configuration"
                 ? "Email notification is unavailable. The owner can still review your saved request."
@@ -258,61 +255,15 @@ export function PendingAccess({
       >
         <h3>Preview — no team data</h3>
         <p>
-          Explore the layout while you wait. These empty templates do not load
-          team records.
+          After approval, you can see team announcements, the roster, practice
+          plans and stats.
         </p>
-        <Tabs
-          items={["Results preview", "Practice preview"]}
-          value={preview}
-          onChange={setPreview}
-          label="Welcome preview"
-        />
-        {preview === "Results preview" ? (
-          <>
-            <h4>Player and team results</h4>
-            <p>
-              After approval, view published game and season box scores,
-              independent paint-touch totals and shot charts for yourself and
-              teammates.
-            </p>
-            <div className="preview-ledger">
-              <strong>Statistic</strong>
-              <strong>Published value</strong>
-              {["Points", "Rebounds", "Paint touches"].map((name) => (
-                <div key={name}>
-                  <span>{name}</span>
-                  <span>Available after approval</span>
-                </div>
-              ))}
-            </div>
-            <figure>
-              <CourtDiagram events={[]} team="ours" />
-              <figcaption>
-                Empty shot-chart template. No attempts or player records are
-                shown.
-              </figcaption>
-            </figure>
-          </>
-        ) : (
-          <>
-            <h4>Shared practice plan</h4>
-            <p>
-              Read shared builder plans and PDFs before practice. Published
-              shooting and free-throw results stay separate from the plan.
-            </p>
-            <Empty title="Practice-plan template">
-              The shared drill name, duration and coach instructions appear here
-              after approval. This preview has no practice records.
-            </Empty>
-          </>
+        {(request?.requested_role ?? details.requested_role) !== "player" && (
+          <p>
+            Coaches and managers can also plan practices, record games and post
+            announcements.
+          </p>
         )}
-        <h4>Requested staff tools</h4>
-        <p>
-          {details.requested_role === "player" ||
-          request?.requested_role === "player"
-            ? "Players view published results and shared plans. Recording and review controls are reserved for authorized staff."
-            : "If the owner confirms Coach or Manager, both roles can create/edit builder plans, upload PDFs, record/correct statistics and verify their own entries. Server-confirmed permissions and recorder assignments still apply."}
-        </p>
       </section>
     </section>
   );
@@ -510,7 +461,7 @@ export function OwnerApplications({
           )}
           <p>
             {row.notification === "sent"
-              ? "Notification accepted by the mail server; inbox receipt unverified."
+              ? "Owner notification sent."
               : row.notification_error
                 ? `Notification unavailable (${row.notification_error}). The request is still saved.`
                 : "Email notification pending or unconfirmed. Review does not depend on email."}

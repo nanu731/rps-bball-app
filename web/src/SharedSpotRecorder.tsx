@@ -297,23 +297,25 @@ export function SharedSpotRecorder({
             ))}
           </select>
         </label>
-        <label>
-          Drill run{" "}
-          <select
-            value={run}
-            onChange={(e) => {
-              setRun(Number(e.target.value));
-              setNotice("");
-            }}
-          >
-            {runs.map((n) => (
-              <option key={n} value={n}>
-                Run {n}
-              </option>
-            ))}
-            {completed && <option value={latest + 1}>Repeat drill</option>}
-          </select>
-        </label>
+        {(runs.length > 1 || completed) && (
+          <label>
+            Drill run{" "}
+            <select
+              value={run}
+              onChange={(e) => {
+                setRun(Number(e.target.value));
+                setNotice("");
+              }}
+            >
+              {runs.map((n) => (
+                <option key={n} value={n}>
+                  Run {n}
+                </option>
+              ))}
+              {completed && <option value={latest + 1}>Repeat drill</option>}
+            </select>
+          </label>
+        )}
       </fieldset>
       {anotherRecorder && (
         <p>

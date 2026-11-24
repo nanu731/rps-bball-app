@@ -25,7 +25,7 @@ test("planned drills and recorded activities remain separate when the practice i
   await page.clock.setFixedTime(new Date("2030-11-20T14:00:00Z"));
   await timeline.getByLabel("Activity name").fill("  Stretches  ");
   await timeline
-    .getByRole("button", { name: "Add activity", exact: true })
+    .getByRole("button", { name: "Log activity", exact: true })
     .click();
   await expect(timeline.getByRole("listitem")).toHaveText("Stretches");
   await expect(timeline.getByLabel("Activity name")).toHaveValue("");

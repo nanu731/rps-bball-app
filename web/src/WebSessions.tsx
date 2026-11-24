@@ -142,7 +142,6 @@ export function WebSessions({
   actor,
   access,
   roster,
-  games,
   onDenied,
   chartGame,
   onBackToGame,
@@ -152,7 +151,6 @@ export function WebSessions({
   actor: string;
   access: Access;
   roster: Player[];
-  games: Game[];
   onDenied: () => void;
   navigationGuard: NavigationGuard;
   chartGame: Game | null;
@@ -176,10 +174,6 @@ export function WebSessions({
     [date, setDate] = useState(
       chartGame?.date ?? new Date().toLocaleDateString("en-CA"),
     ),
-    [kind, setKind] = useState<"practice" | "game">(
-      chartGame ? "game" : "practice",
-    ),
-    [game, setGame] = useState(chartGame?.id ?? ""),
     [pending, setPending] = useState<Command | null>(() => {
       try {
         const raw = sessionStorage.getItem(bufferKey + ":pending");
@@ -647,9 +641,9 @@ export function WebSessions({
     draft && reply ? { ...draft, clock: clockFor(reply) } : draft;
   const listedRows = chartGame
     ? rows.filter((row) => row.kind === "game" && row.game_id === chartGame.id)
-    : rows;
+    : rows.filter((row) => row.kind === "practice");
   const existingBoxChart = rows.some(
-    (row) => row.game_id === game && row.box_shooting === true,
+    (row) => row.game_id === chartGame?.id && row.box_shooting === true,
   );
   const canUseHoop =
     withClock?.kind === "practice" &&
@@ -743,12 +737,10 @@ export function WebSessions({
       {!selected && (
         <div className="section-heading">
           <h2>
-            {chartGame
-              ? `Shot recording · ${chartGame.opponent}`
-              : "Team practices & shots"}
+            {chartGame ? `Shot recording · ${chartGame.opponent}` : "Practices"}
           </h2>
           <button type="button" disabled={busy} onClick={() => void loadList()}>
-            Reload practices & shots
+            Refresh
           </button>
         </div>
       )}
@@ -799,92 +791,80 @@ export function WebSessions({
       )}
       {!selected ? (
         <>
-          {available &&
-            (chartGame
-              ? (["game"] as const)
-              : (["practice", "game"] as const)
-            ).map((kind) => (
-              <section
-                key={kind}
-                aria-label={
-                  kind === "practice" ? "Team practices" : "Team games"
-                }
-              >
-                {!chartGame && (
-                  <h3>{kind === "practice" ? "Practices" : "Games"}</h3>
-                )}
-                {listedRows.some((row) => row.kind === kind) ? (
-                  <div className="ledger-rows">
-                    {listedRows
-                      .filter((row) => row.kind === kind)
-                      .map((row) => (
-                        <button
-                          type="button"
-                          key={row.id}
-                          className="session-row"
-                          onClick={() => {
-                            setSelected(row.id);
-                            void state(row.id);
-                          }}
-                        >
-                          <span className="session-title">
-                            <strong>{row.title}</strong>
-                            <small>
-                              {row.session_date} ·{" "}
-                              {kind === "practice" ? "Practice" : "Game"}
-                            </small>
-                          </span>
-                          <span>
-                            {kind === "practice"
-                              ? "Open practice"
-                              : row.status === "draft" &&
-                                  row.recorder_user_id === actor &&
-                                  can("sessions.record")
-                                ? "Record shots"
-                                : "Open game"}
-                          </span>
-                          <span className="badge">
-                            {statusLabel(row.status)}
-                          </span>
-                        </button>
-                      ))}
-                  </div>
-                ) : (
-                  <Empty
-                    title={
-                      kind === "practice"
-                        ? "No team practices yet"
-                        : "No team shot charts yet"
-                    }
-                  >
-                    {kind === "practice"
-                      ? "A team plan manager can add a practice."
-                      : chartGame
-                        ? can("sessions.manage")
-                          ? "Create a shot chart below to start recording."
-                          : "Ask a coach or manager with session access to set up a chart and assign you to record."
-                        : "A team plan manager can link a shot chart to a team game."}
-                  </Empty>
-                )}
-              </section>
-            ))}
-          {available &&
-            can("sessions.manage") &&
-            (!chartGame || listedRows.length === 0) && (
+          {available && (
+            <section
+              aria-label={chartGame ? "Game shot charts" : "Team practices"}
+            >
+              {listedRows.length > 0 ? (
+                <div className="ledger-rows">
+                  {listedRows.map((row) => (
+                    <button
+                      type="button"
+                      key={row.id}
+                      className="session-row"
+                      onClick={() => {
+                        setSelected(row.id);
+                        void state(row.id);
+                      }}
+                    >
+                      <span className="session-title">
+                        <strong>{row.title}</strong>
+                        <small>
+                          {row.session_date} ·{" "}
+                          {row.kind === "practice" ? "Practice" : "Game"}
+                        </small>
+                      </span>
+                      <span>
+                        {row.kind === "practice"
+                          ? "Open practice"
+                          : row.status === "draft" &&
+                              row.recorder_user_id === actor &&
+                              can("sessions.record")
+                            ? "Record shots"
+                            : "Open game"}
+                      </span>
+                      <span className="badge">{statusLabel(row.status)}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p>
+                  {chartGame
+                    ? "No shot charts for this game yet."
+                    : "No practices yet."}
+                </p>
+              )}
+            </section>
+          )}
+          {available && can("sessions.manage") && (
+            <details
+              key={chartGame?.id ?? "practice"}
+              open={chartGame && !listedRows.length ? true : undefined}
+            >
+              <summary>
+                {chartGame
+                  ? listedRows.length
+                    ? "Add another shot chart"
+                    : "Set up shot recording"
+                  : "Add practice"}
+              </summary>
               <form
                 className="create-form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   try {
-                    if (kind === "game" && !game)
-                      throw Error("Choose an existing team game.");
-                    const s = newSession(kind, title, date, roster);
-                    if (kind === "game" && useBoxShooting && !existingBoxChart)
+                    const s = newSession(
+                      chartGame ? "game" : "practice",
+                      title.trim() || chartGame?.opponent || "",
+                      chartGame?.date ?? date,
+                      roster,
+                    );
+                    if (chartGame && useBoxShooting && !existingBoxChart)
                       s.courtBox = true;
                     void command(
                       "create",
                       sessionDocument(s),
-                      kind === "game" ? { game_id: game } : {},
+                      chartGame ? { game_id: chartGame.id } : {},
                       s.id,
                       0,
                     );
@@ -893,63 +873,29 @@ export function WebSessions({
                   }
                 }}
               >
-                <h3>
-                  {chartGame
-                    ? "Set up shot recording"
-                    : "Add team practice or shot chart"}
-                </h3>
                 <div className="field-grid">
-                  {!chartGame && (
-                    <label className="field">
-                      What to add
-                      <select
-                        value={kind}
-                        onChange={(e) =>
-                          setKind(e.target.value as "practice" | "game")
-                        }
-                      >
-                        <option value="practice">Practice</option>
-                        <option value="game">Game shot chart</option>
-                      </select>
-                    </label>
-                  )}
                   <label className="field">
-                    Name
+                    {chartGame ? "Chart name" : "Practice name"}
                     <input
-                      required
+                      required={!chartGame}
                       maxLength={100}
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                     />
                   </label>
-                  <label className="field">
-                    Date
-                    <input
-                      required
-                      type="date"
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                    />
-                  </label>
-                  {kind === "game" && !chartGame && (
+                  {!chartGame && (
                     <label className="field">
-                      Team game
-                      <select
+                      Date
+                      <input
                         required
-                        value={game}
-                        onChange={(e) => setGame(e.target.value)}
-                      >
-                        <option value="">Choose a game</option>
-                        {games.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.opponent} · {g.date}
-                          </option>
-                        ))}
-                      </select>
+                        type="date"
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                      />
                     </label>
                   )}
                 </div>
-                {kind === "game" &&
+                {chartGame &&
                   (existingBoxChart ? (
                     <p className="muted">
                       This game already has a chart for box-score shooting.
@@ -969,11 +915,11 @@ export function WebSessions({
                   className="primary"
                   disabled={busy || !!pending}
                 >
-                  Create{" "}
-                  {kind === "practice" ? "team practice" : "team shot chart"}
+                  Create {chartGame ? "team shot chart" : "team practice"}
                 </button>
               </form>
-            )}
+            </details>
+          )}
         </>
       ) : (
         <>
@@ -993,9 +939,7 @@ export function WebSessions({
               setBase(null);
             }}
           >
-            {chartGame
-              ? "Back to game shot charts"
-              : "Back to practices & shots"}
+            {chartGame ? "Back to game shot charts" : "Back to practices"}
           </button>
           {reply && (
             <>
@@ -1245,6 +1189,7 @@ export function WebSessions({
                                 ? () => setStation(selected)
                                 : undefined
                             }
+                            hoopNeedsSave={!!canUseHoop && dirty}
                             onAddActivity={
                               can("sessions.manage")
                                 ? appendActivity
@@ -1431,7 +1376,7 @@ export function WebSessions({
                 )}
               {can("sessions.manage") && (
                 <details>
-                  <summary>Recorder, clock operator & tracking rules</summary>
+                  <summary>Assign recording staff</summary>
                   <p>
                     Choose existing team accounts with recording or clock
                     access. Changing the assignment stops the clock and ends the
@@ -1464,7 +1409,17 @@ export function WebSessions({
                   >
                     Assign recorder & clock operator
                   </button>
-                  {draft && current!.status === "draft" && (
+                </details>
+              )}
+              {can("sessions.manage") &&
+                draft &&
+                current!.status === "draft" && (
+                  <details>
+                    <summary>
+                      {draft.kind === "practice"
+                        ? "Add a tracked drill"
+                        : "Add a game tracking rule"}
+                    </summary>
                     <fieldset
                       disabled={busy || !!pending}
                       className="entry-fields"
@@ -1498,11 +1453,6 @@ export function WebSessions({
                           setDefinition("");
                         }}
                       >
-                        <h3>What to track</h3>
-                        <p>
-                          Choose what counts before recording. Earlier entries
-                          keep the rule they used.
-                        </p>
                         <label className="field">
                           Name
                           <input
@@ -1540,9 +1490,8 @@ export function WebSessions({
                         <button type="submit">Add tracking rule</button>
                       </form>
                     </fieldset>
-                  )}
-                </details>
-              )}
+                  </details>
+                )}
             </>
           )}
         </>

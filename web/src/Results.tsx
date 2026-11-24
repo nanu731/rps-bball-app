@@ -22,6 +22,8 @@ export function Results({
   access,
   roster,
   games,
+  initialGame,
+  onOpenGameCharts,
   onDenied,
 }: {
   server: CoreServer;
@@ -29,14 +31,17 @@ export function Results({
   access: Access;
   roster: Player[];
   games: Game[];
+  initialGame?: string;
+  onOpenGameCharts?: (game: Game) => void;
   onDenied: () => void;
 }) {
   const [ownPlayer, setOwnPlayer] = useState(""),
     [seasons, setSeasons] = useState<Season[]>([]),
     [assignments, setAssignments] = useState<Assignment[]>([]),
-    [scope, setScope] = useState("Game"),
+    [preferredScope, setScope] = useState("Game"),
+    [setupLoaded, setSetupLoaded] = useState(false),
     [seasonID, setSeasonID] = useState(""),
-    [gameID, setGameID] = useState(""),
+    [gameID, setGameID] = useState(initialGame ?? ""),
     [player, setPlayer] = useState(""),
     [side, setSide] = useState<"ours" | "opponent">("ours"),
     [choices, setChoices] = useState<Record<string, string>>({}),
@@ -48,6 +53,8 @@ export function Results({
     [assignGame, setAssignGame] = useState(""),
     [assignSeason, setAssignSeason] = useState(""),
     [uncertain, setUncertain] = useState(false);
+  const scope = !games.length && seasons.length ? "Season" : preferredScope;
+  const gamesByDate = [...games].sort((a, b) => b.date.localeCompare(a.date));
   const generation = useRef(0),
     active = useRef(true),
     setupAttempt = useRef<SetupAttempt | null>(null);
@@ -69,7 +76,7 @@ export function Results({
     const epoch = server.epoch;
     try {
       await server.access(team);
-      const [s, a, links] = await Promise.all([
+      const [s, a, links, charts] = await Promise.all([
         server.rows<Season>("web_seasons", "id,name", { team_id: team }),
         server.rows<Assignment>(
           "web_season_games",
@@ -85,8 +92,29 @@ export function Results({
           { team_id: team, user_id: access.user_id },
           "user_id",
         ),
+        games.length
+          ? server.rows<{
+              game_id: string;
+              accepted_snapshot_id: string | null;
+            }>("web_sessions", "game_id,accepted_snapshot_id", {
+              team_id: team,
+              kind: "game",
+            })
+          : [],
       ]);
       if (!active.current || epoch !== server.epoch) return false;
+      const publishedCharts = new Set(
+        charts
+          .filter((chart) => chart.accepted_snapshot_id)
+          .map((chart) => chart.game_id),
+      );
+      const latest = gamesByDate.find(
+        (game) =>
+          game.publication_generation > 0 || publishedCharts.has(game.id),
+      );
+      setGameID((current) => current || latest?.id || gamesByDate[0]?.id || "");
+      setSeasonID((current) => current || (s.length === 1 ? s[0].id : ""));
+      setSetupLoaded(true);
       setSeasons(s);
       setAssignments(a);
       setOwnPlayer(links[0]?.player_id ?? "");
@@ -322,30 +350,29 @@ export function Results({
           Refresh results
         </button>
       </div>
-      <p>
-        Choose a game or a season. Only currently published stat sheets and shot
-        charts are included; practice results stay separate.
-      </p>
-      <Tabs
-        items={["Game", "Season"]}
-        value={scope}
-        onChange={setScope}
-        label="Results scope"
-      />
+      {games.length > 0 && seasons.length > 0 && (
+        <Tabs
+          items={["Game", "Season"]}
+          value={scope}
+          onChange={setScope}
+          label="Results scope"
+        />
+      )}
       <div className="field-grid">
-        {scope === "Game" ? (
+        {scope === "Game" && games.length > 0 && (
           <label className="field">
             Results game
             <select value={gameID} onChange={(e) => setGameID(e.target.value)}>
               <option value="">Choose a game</option>
-              {games.map((g) => (
+              {gamesByDate.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.opponent} · {g.date}
                 </option>
               ))}
             </select>
           </label>
-        ) : (
+        )}
+        {scope === "Season" && seasons.length > 0 && (
           <label className="field">
             Results season
             <select
@@ -361,25 +388,49 @@ export function Results({
             </select>
           </label>
         )}
-        <label className="field">
-          Results player
-          <select value={player} onChange={(e) => setPlayer(e.target.value)}>
-            <option value="">Our team — all players</option>
-            {ownPlayer && roster.some((p) => p.id === ownPlayer) && (
-              <option value={ownPlayer}>
-                My stats — {roster.find((p) => p.id === ownPlayer)?.name}
-              </option>
-            )}
-            {roster
-              .filter((p) => p.id !== ownPlayer)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  #{p.number} {p.name}
-                </option>
-              ))}
-          </select>
-        </label>
+        {data &&
+          (data.versions.length > 0 || data.charts.length > 0) &&
+          roster.length > 0 && (
+            <>
+              {ownPlayer && roster.some((p) => p.id === ownPlayer) && (
+                <button
+                  type="button"
+                  aria-pressed={player === ownPlayer}
+                  onClick={() =>
+                    setPlayer(player === ownPlayer ? "" : ownPlayer)
+                  }
+                >
+                  My stats
+                </button>
+              )}
+              <label className="field">
+                Results player
+                <select
+                  value={player}
+                  onChange={(e) => setPlayer(e.target.value)}
+                >
+                  <option value="">Our team — all players</option>
+                  {roster.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      #{p.number} {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
       </div>
+      {scope === "Game" && data?.charts.length && onOpenGameCharts ? (
+        <button
+          type="button"
+          onClick={() => {
+            const selected = games.find((g) => g.id === gameID);
+            if (selected) onOpenGameCharts(selected);
+          }}
+        >
+          Open game charts
+        </button>
+      ) : null}
       {error && (
         <Notice error>
           {error}
@@ -395,15 +446,13 @@ export function Results({
           </button>
         </Notice>
       )}
-      {busy && <p role="status">Loading published results…</p>}
       {calculationError && <Notice error>{calculationError}</Notice>}
-      {!busy && !error && !data && !(scope === "Game" ? gameID : seasonID) && (
-        <Empty title={scope === "Game" ? "Choose a game" : "Choose a season"}>
-          {scope === "Game" && !games.length
-            ? "There are no team games yet."
-            : scope === "Season" && !seasons.length
-              ? "There are no team seasons yet."
-              : "Select one above to see its published results."}
+      {(busy || (!error && !setupLoaded)) && (
+        <p role="status">Loading published results…</p>
+      )}
+      {!busy && !error && setupLoaded && !games.length && !seasons.length && (
+        <Empty title="No published results yet">
+          Game and season stats will appear here when shared with the team.
         </Empty>
       )}
       {data && !data.games.length ? (

@@ -64,25 +64,24 @@ async function signed(page: Page, role = "owner", pending?: unknown) {
   await expect(
     page.locator("summary").filter({ hasText: "Account and team · verified" }),
   ).toBeVisible();
-  if (
-    !(await page
-      .getByRole("combobox", { name: "Team", exact: true })
-      .isVisible())
-  )
-    await page
-      .locator("summary")
-      .filter({ hasText: "Account and team" })
-      .click();
-  await expect(
-    page.getByText("Account verified", { exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("combobox", { name: "Team", exact: true })
-    .selectOption(fixture.team);
-  await page
-    .getByRole("button", { name: "Practices & shots", exact: true })
-    .click();
+  await chooseTeam(page);
+  await page.getByRole("button", { name: "Practices", exact: true }).click();
   await expect(page.locator(".web-sessions")).toBeVisible();
+}
+async function chooseTeam(page: Page) {
+  const teams = page.getByRole("combobox", {
+    name: "Team",
+    exact: true,
+    includeHidden: true,
+  });
+  await expect(page.locator(".account-details > summary")).toContainText(
+    "verified",
+  );
+  if (await teams.count()) {
+    if (!(await teams.isVisible()))
+      await page.locator(".account-details > summary").click();
+    await teams.selectOption(fixture.team);
+  }
 }
 async function rpc(role: string, name: string, args: Record<string, unknown>) {
   safeFixture();
@@ -151,7 +150,6 @@ test("lost administration reply reconciles the actual target before enabling ano
   page,
 }) => {
   await signed(page);
-  await page.getByText("Team access", { exact: true }).click();
   await page.getByRole("button", { name: "Manage team", exact: true }).click();
   await page
     .getByText("Member access · account codes", { exact: true })
@@ -243,7 +241,34 @@ async function recovery(page: Page) {
   if (await summary.evaluate((e) => !e.parentElement?.hasAttribute("open")))
     await summary.click();
 }
-async function openShared(page: Page, title: string) {
+async function openGameCharts(page: Page) {
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  const gameRow = page
+    .getByRole("button")
+    .filter({ has: page.getByText(fixture.gameRow.opponent, { exact: true }) });
+  const publishedGame = page.getByRole("combobox", {
+    name: "Results game",
+    exact: true,
+  });
+  await expect(gameRow.or(publishedGame)).toBeVisible();
+  if (await publishedGame.isVisible()) {
+    await publishedGame.selectOption(fixture.game);
+    await page
+      .getByRole("button", { name: "Open game charts", exact: true })
+      .click();
+    return;
+  }
+  await gameRow.click();
+  await page
+    .getByRole("button", { name: "Game shot recording", exact: true })
+    .click();
+}
+async function openShared(
+  page: Page,
+  title: string,
+  kind: "practice" | "game" = "practice",
+) {
+  if (kind === "game") await openGameCharts(page);
   await page
     .getByRole("button", { name: new RegExp("^" + title + " ") })
     .click();
@@ -256,14 +281,24 @@ async function createShared(
   kind: "practice" | "game",
   title: string,
 ) {
-  await page
-    .getByRole("combobox", { name: "What to add", exact: true })
-    .selectOption(kind);
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill(title);
-  if (kind === "game")
+  if (kind === "game") {
+    await openGameCharts(page);
+    const settings = page.locator("details").filter({
+      has: page.locator("summary").filter({
+        hasText: /^(Set up shot recording|Add another shot chart)$/,
+      }),
+    });
+    if (!(await settings.evaluate((element) => element.hasAttribute("open"))))
+      await settings.locator("summary").click();
     await page
-      .getByRole("combobox", { name: "Team game", exact: true })
-      .selectOption(fixture.game);
+      .getByRole("textbox", { name: "Chart name", exact: true })
+      .fill(title);
+  } else {
+    await page.getByText("Add practice", { exact: true }).click();
+    await page
+      .getByRole("textbox", { name: "Practice name", exact: true })
+      .fill(title);
+  }
   const response = page.waitForResponse(
     (r) =>
       r.url().endsWith("/rpc/web_session_command") &&
@@ -285,7 +320,7 @@ async function createShared(
   return result.session.id as string;
 }
 async function assign(page: Page) {
-  const settings = page.getByText("Recorder, clock operator & tracking rules", {
+  const settings = page.getByText("Assign recording staff", {
     exact: true,
   });
   if (await settings.evaluate((e) => !e.parentElement?.hasAttribute("open")))
@@ -497,7 +532,7 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   await assign(page);
   const clock = await browser.newPage();
   await signed(clock, "clock");
-  await openShared(clock, title);
+  await openShared(clock, title, "game");
   await clock.getByText("Set shared clock", { exact: true }).click();
   await clock.getByLabel("Shared clock seconds", { exact: true }).fill("480");
   await clock
@@ -510,7 +545,7 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   await expect(clock.getByText(/Team clock updated/)).toBeVisible();
   const recorder = await browser.newPage();
   await signed(recorder, "recorder");
-  await openShared(recorder, title);
+  await openShared(recorder, title, "game");
   await expect(
     recorder.getByRole("button", { name: "Stop clock", exact: true }),
   ).toBeDisabled();
@@ -559,7 +594,7 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   ).toBeVisible();
   const reviewer = await browser.newPage();
   await signed(reviewer, "reviewer");
-  await openShared(reviewer, title);
+  await openShared(reviewer, title, "game");
   reviewer.on("dialog", (d) => d.accept());
   await reviewer
     .getByRole("button", { name: "Approve & publish", exact: true })
@@ -569,7 +604,7 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   ).toBeVisible();
   const viewer = await browser.newPage();
   await signed(viewer, "viewer");
-  await openShared(viewer, title);
+  await openShared(viewer, title, "game");
   await expect(
     viewer.getByRole("heading", { name: "Shot-chart results", exact: true }),
   ).toBeVisible();
@@ -731,12 +766,8 @@ test("committed save with a lost reply reconciles after remount without duplicat
   ).toBeVisible();
   await page.getByRole("button", { name: "My drafts", exact: true }).click();
   await page.getByRole("button", { name: "Team", exact: true }).click();
-  await page
-    .getByRole("combobox", { name: "Team", exact: true })
-    .selectOption(fixture.team);
-  await page
-    .getByRole("button", { name: "Practices & shots", exact: true })
-    .click();
+  await chooseTeam(page);
+  await page.getByRole("button", { name: "Practices", exact: true }).click();
   await page
     .getByRole("button", {
       name: "Check change status",
@@ -764,10 +795,9 @@ test("actual shared manual box, paired possessions and paint keep independent co
 }) => {
   test.setTimeout(90000);
   await signed(page, "recorder");
-  await page
-    .getByRole("button", { name: "Game stats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Games", exact: true }).click();
   const title = "TEST ONLY manual browser " + randomUUID().slice(0, 8);
+  await page.getByText("Add game", { exact: true }).click();
   await page
     .getByRole("textbox", { name: "Opponent", exact: true })
     .fill(title);
@@ -955,9 +985,7 @@ test("actual shared manual box, paired possessions and paint keep independent co
   }
   const reviewer = await browser.newPage();
   await signed(reviewer, "reviewer");
-  await reviewer
-    .getByRole("button", { name: "Game stats", exact: true })
-    .click();
+  await reviewer.getByRole("button", { name: "Games", exact: true }).click();
   await reviewer
     .getByRole("button", { name: new RegExp("^" + title + " ") })
     .click();
@@ -982,18 +1010,14 @@ test("actual shared manual box, paired possessions and paint keep independent co
   const viewer = await browser.newPage();
   await signed(viewer, "viewer");
   await viewer
-    .getByRole("button", { name: "Game stats", exact: true })
+    .getByRole("navigation", { name: "Team section" })
+    .getByRole("button", { name: "Games", exact: true })
     .click();
-  await viewer
-    .getByRole("button", { name: new RegExp("^" + title + " ") })
-    .click();
-  await expect(viewer.getByText(/4 published stat sheets/)).toBeVisible();
+  await viewer.getByLabel("Results game").selectOption(game.id);
+  await expect(viewer.locator(".published-results")).toContainText(
+    "Player box score",
+  );
   await shot(viewer, "desktop-shared-manual-accepted");
-  await expect(
-    viewer.getByText("Published to team · missing sheets not included", {
-      exact: false,
-    }),
-  ).toBeVisible();
   await expect(
     viewer.getByRole("button", {
       name: "Open my draft",
@@ -1007,10 +1031,9 @@ test("manual lost save stays blocked across remount and reconciles the saved rev
   page,
 }) => {
   await signed(page, "recorder");
-  await page
-    .getByRole("button", { name: "Game stats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Games", exact: true }).click();
   const title = "TEST ONLY manual lost reply " + randomUUID().slice(0, 8);
+  await page.getByText("Add game", { exact: true }).click();
   await page
     .getByRole("textbox", { name: "Opponent", exact: true })
     .fill(title);
@@ -1051,12 +1074,7 @@ test("manual lost save stays blocked across remount and reconciles the saved rev
   await expect(page.locator(".account-details > summary")).toContainText(
     "verified",
   );
-  const teamChoice = page.getByRole("combobox", { name: "Team", exact: true });
-  if (!(await teamChoice.isVisible()))
-    await page.locator(".account-details > summary").click();
-  await page
-    .getByRole("combobox", { name: "Team", exact: true })
-    .selectOption(fixture.team);
+  await chooseTeam(page);
   await page
     .getByRole("button", { name: new RegExp("^" + title + " ") })
     .click();
@@ -1125,9 +1143,7 @@ test("dirty shared navigation keeps editing when recovery storage is unavailable
       exact: true,
     }),
   ).toHaveValue("TEST ONLY only-in-memory input");
-  await page
-    .getByRole("button", { name: "Game stats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Games", exact: true }).click();
   await expect(
     page.getByRole("textbox", {
       name: "Sets, rotations, baskets and collector responsibility",
@@ -1167,21 +1183,11 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
   await expect(page.locator(".shared-team")).not.toContainText(
     "Team owner · access verified",
   );
-  if (
-    !(await page
-      .getByRole("combobox", { name: "Team", exact: true })
-      .isVisible())
-  )
-    await page.locator(".account-details > summary").click();
-  await expect(
-    page.getByRole("combobox", { name: "Team", exact: true }),
-  ).toHaveValue(fixture.team);
+  await chooseTeam(page);
   await expect(
     page.getByRole("heading", { name: title, exact: true }),
   ).toHaveCount(0);
-  await page
-    .getByRole("combobox", { name: "Team", exact: true })
-    .selectOption(fixture.team);
+  await chooseTeam(page);
   await expect(
     page.getByRole("button", {
       name: "Manage team",
@@ -1189,9 +1195,7 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
       includeHidden: true,
     }),
   ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Practices & shots", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Practices", exact: true }).click();
   await openShared(page, title);
   await expect(
     page.getByRole("heading", {
@@ -1237,7 +1241,9 @@ for (const kind of ["practice", "game"] as const)
         "TEST ONLY " + kind + " templates " + randomUUID().slice(0, 8);
       const session = await createShared(page, kind, title);
       const settings = page.getByText(
-        "Recorder, clock operator & tracking rules",
+        kind === "practice"
+          ? "Add a tracked drill"
+          : "Add a game tracking rule",
         {
           exact: true,
         },
@@ -1269,7 +1275,7 @@ for (const kind of ["practice", "game"] as const)
       await assign(page);
       const recorder = await browser.newPage();
       await signed(recorder, "recorder");
-      await openShared(recorder, title);
+      await openShared(recorder, title, kind);
       if (kind === "practice")
         await recorder
           .getByRole("button", { name: "Other drills", exact: true })
@@ -1435,9 +1441,7 @@ test("authorized manual correction review shows saved base versus proposal witho
     p_reason: "",
   });
   await signed(page, "recorder");
-  await page
-    .getByRole("button", { name: "Game stats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Games", exact: true }).click();
   await page
     .getByRole("button", { name: new RegExp("^" + title + " ") })
     .click();
@@ -1459,9 +1463,7 @@ test("authorized manual correction review shows saved base versus proposal witho
   ).toBeVisible();
   const reviewer = await browser.newPage();
   await signed(reviewer, "reviewer");
-  await reviewer
-    .getByRole("button", { name: "Game stats", exact: true })
-    .click();
+  await reviewer.getByRole("button", { name: "Games", exact: true }).click();
   await reviewer
     .getByRole("button", { name: new RegExp("^" + title + " ") })
     .click();
@@ -1608,7 +1610,7 @@ test("shared Save stays in flow without covering the banner and works in a short
   );
   expect(state.session.revision).toBe(2);
   await page
-    .getByRole("button", { name: "Back to practices & shots", exact: true })
+    .getByRole("button", { name: "Back to practices", exact: true })
     .click();
   await openShared(page, title);
   await expect(
@@ -1620,36 +1622,39 @@ test("shared Save stays in flow without covering the banner and works in a short
   await shot(page, "phone-shared-short-viewport-save");
 });
 
-test("shared mixed lists expose distinct practice and game groups and opening actions", async ({
+test("practice list opens a practice and game charts open from their game", async ({
   page,
 }) => {
   await signed(page);
-  for (const [kind, group] of [
-    ["practice", "Team practices"],
-    ["game", "Team games"],
-  ]) {
-    const section = page.getByRole("region", { name: group, exact: true });
-    const action = section
-      .getByRole("button", { name: new RegExp("Open " + kind) })
-      .first();
-    const title = await action.locator("strong").innerText();
-    await page.setViewportSize({
-      width: kind === "practice" ? 390 : 1024,
-      height: 900,
-    });
-    await section.getByRole("heading").scrollIntoViewIfNeeded();
-    if (evidence)
-      await page.screenshot({
-        path: evidence + "/shared-list-" + kind + ".png",
-      });
-    await action.click();
-    await expect(
-      page.getByRole("heading", { name: title, exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Back to practices & shots", exact: true })
-      .click();
-  }
+  const section = page.getByRole("region", {
+    name: "Team practices",
+    exact: true,
+  });
+  const practice = section
+    .getByRole("button", { name: /Open practice/ })
+    .first();
+  const title = await practice.locator("strong").innerText();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await shot(page, "shared-list-practice");
+  await expect(
+    page.getByRole("region", { name: "Game shot charts" }),
+  ).toHaveCount(0);
+  await practice.click();
+  await expect(
+    page.getByRole("heading", { name: title, exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Back to practices", exact: true })
+    .click();
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await openGameCharts(page);
+  await expect(
+    page.getByRole("region", { name: "Game shot charts" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Team practices" }),
+  ).toHaveCount(0);
+  await shot(page, "shared-list-game");
 });
 
 test("existing outsider and already signed-out synthetic session cannot read protected team data", async ({
@@ -1854,9 +1859,8 @@ test("manual completion confirmation waits for the pending draft save", async ({
   page,
 }) => {
   await signed(page, "recorder");
-  await page
-    .getByRole("button", { name: "Game stats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.getByText("Add game", { exact: true }).click();
   await page
     .getByRole("textbox", { name: "Opponent", exact: true })
     .fill("TEST ONLY pending confirmation " + randomUUID().slice(0, 8));

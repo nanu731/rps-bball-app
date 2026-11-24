@@ -22,6 +22,7 @@ export function Practice({
   canRecord = true,
   onAddActivity,
   onOpenHoop,
+  hoopNeedsSave = false,
   provenance = "Draft on this device · not reviewed",
 }: {
   session: Session;
@@ -33,6 +34,7 @@ export function Practice({
   startWithSpotShooting?: boolean;
   onAddActivity?: (name: string) => Promise<boolean>;
   onOpenHoop?: () => void;
+  hoopNeedsSave?: boolean;
   provenance?: string;
 }) {
   const planNamesID = useId();
@@ -271,7 +273,7 @@ export function Practice({
                 ))}
               </datalist>
               <button disabled={!activityName || addingActivity}>
-                {addingActivity ? "Adding…" : "Add activity"}
+                {addingActivity ? "Logging…" : "Log activity"}
               </button>
               {activityIssue && <Notice error>{activityIssue}</Notice>}
             </form>
@@ -391,7 +393,7 @@ export function Practice({
                     (shared ? (
                       onOpenHoop && (
                         <button type="button" onClick={onOpenHoop}>
-                          Open hoop recorder
+                          Record spot shooting
                         </button>
                       )
                     ) : (
@@ -515,12 +517,16 @@ export function Practice({
         spotMode &&
         (shared && onOpenHoop ? (
           <button className="primary" type="button" onClick={onOpenHoop}>
-            Open hoop recorder
+            Record spot shooting
           </button>
         ) : !shared && canRecord ? (
           <SpotShooting key={s.id} session={s} onChange={onChange} />
         ) : (
-          <p>Ask a coach or manager to open the hoop recorder.</p>
+          <p>
+            {hoopNeedsSave
+              ? "Save the practice draft to record spot shooting."
+              : "A coach or manager can record spot shooting."}
+          </p>
         ))}
       {((tab === "Shooting" && !spotMode) ||
         tab === "FT conditioning" ||

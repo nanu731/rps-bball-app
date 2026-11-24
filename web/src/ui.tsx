@@ -253,7 +253,7 @@ export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean) {
     const check = () =>
       !dirty ||
       window.confirm(
-        "Leave without saving these team entries? Cancel to keep editing or download a backup first.",
+        "Leave without saving your changes?",
       );
     guard.current = check;
     return () => {

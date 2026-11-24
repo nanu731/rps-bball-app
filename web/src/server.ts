@@ -600,6 +600,7 @@ export class CoreServer {
   ): Promise<T> {
     const readOnly = [
       "web_results",
+      "web_announcements",
       "web_roster",
       "web_plan_list",
       "team_administrator_identities",

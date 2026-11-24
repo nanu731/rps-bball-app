@@ -161,7 +161,7 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
     .getByRole("button", { name: "Check approval status", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "Published results", exact: true }),
+    page.getByRole("button", { name: "Games", exact: true }),
   ).toBeVisible();
   expect((await status()).request.id).toBe(request.id);
   expect((await status()).request.confirmed_role).toBe("player");

@@ -117,7 +117,7 @@ export function PreviewHome({
                     />
                   </label>
                   <div className="actions">
-                    <button className="primary">Post to team</button>
+                    <button className="primary">Post in preview</button>
                     <button type="button" onClick={() => setComposing(false)}>
                       Cancel
                     </button>

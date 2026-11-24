@@ -33,7 +33,7 @@ test("practice timeline entry, save/reopen and plan PDF", async ({ page }) => {
     printBackground: true,
   });
   await page.getByLabel("Activity name", { exact: true }).fill("Stretches");
-  await page.getByRole("button", { name: "Add activity", exact: true }).click();
+  await page.getByRole("button", { name: "Log activity", exact: true }).click();
   await page
     .getByRole("button", { name: "Save in this browser", exact: true })
     .click();
@@ -575,6 +575,7 @@ test("login-first landing keeps legacy browser tools separate and never asks nor
 
 test("simulated public pilot origin cannot display legacy browser drafts or accept user-supplied connection overrides", async ({
   page,
+  baseURL,
 }) => {
   // Simulated host rendering only; this does not establish public hosting or delivery.
   await page.route("http://teamstats-pilot.example/**", async (route) => {
@@ -582,7 +583,7 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
       url: route
         .request()
         .url()
-        .replace("http://teamstats-pilot.example", "http://127.0.0.1:4173"),
+        .replace("http://teamstats-pilot.example", baseURL!),
     });
     await route.fulfill({ response });
   });
@@ -602,10 +603,8 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
   await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto("http://teamstats-pilot.example/");
   const form = page.locator(".sign-in-form");
-  const intro = page.locator(".sign-in-intro");
   const formBox = (await form.boundingBox())!;
-  const introBox = (await intro.boundingBox())!;
-  expect(formBox.x).toBeGreaterThanOrEqual(introBox.x + introBox.width - 1);
+  expect(Math.abs(formBox.x + formBox.width / 2 - 512)).toBeLessThan(3);
   expect(formBox.width).toBeGreaterThanOrEqual(280);
   await expect(
     page.getByRole("navigation", { name: "Workspace navigation", exact: true }),
@@ -1125,7 +1124,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     page.getByText("No results published yet", { exact: true }),
   ).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Game stats", exact: true }).click();
+  await page.getByRole("button", { name: "Games", exact: true }).click();
   resultFails = false;
   officialShooting = false;
   await page.getByRole("button", { name: /^TEST ONLY A / }).click();
@@ -1168,6 +1167,9 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(
     page.getByRole("button", { name: "Create team shot chart", exact: true }),
   ).toHaveCount(0);
+  await expect(
+    page.getByText("Add another shot chart", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: /TEST ONLY A chart.*Record shots/ })
     .click();
@@ -1255,7 +1257,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     .toBe(192);
 
   canEditRoster = false;
-  await page.getByRole("button", { name: "Game stats", exact: true }).click();
+  await page.getByRole("button", { name: "Games", exact: true }).click();
   await page.getByRole("button", { name: "Roster", exact: true }).click();
   await expect(page.locator(".roster-row")).toContainText("Test Player");
   await expect(
@@ -1273,9 +1275,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     fullPage: true,
   });
   await page.setViewportSize({ width: 820, height: 1180 });
-  await page
-    .getByRole("button", { name: "Practices & shots", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Practices", exact: true }).click();
   await page.getByRole("button", { name: /^TEST ONLY plan / }).click();
   const share = page.getByRole("button", {
     name: "Share saved builder plan",
@@ -1360,13 +1360,13 @@ test("team results, recording, roster and saved plan sharing", async ({
   });
   await timeline.getByLabel("Activity name").fill("Scrimmage");
   await timeline
-    .getByRole("button", { name: "Add activity", exact: true })
+    .getByRole("button", { name: "Log activity", exact: true })
     .click();
   await expect(timeline.getByText("Scrimmage", { exact: true })).toBeVisible();
   expect(activityRequests).toBe(1);
   recordedByThisUser = false; // A different manager claimed the station before it reopened.
   await page
-    .getByRole("button", { name: "Back to practices & shots", exact: true })
+    .getByRole("button", { name: "Back to practices", exact: true })
     .click();
   await page.getByRole("button", { name: /^TEST ONLY plan / }).click();
   await expect(timeline.getByText("Scrimmage", { exact: true })).toBeVisible();
@@ -1438,7 +1438,7 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
     await page
       .getByLabel("Message", { exact: true })
       .fill("Start at hoop two.");
-    await button("Post to team").click();
+    await button("Post in preview").click();
     await expect(
       page.getByRole("heading", { name: "Gym change" }),
     ).toBeVisible();

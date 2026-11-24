@@ -16,12 +16,12 @@ test("a staff post survives retry and appears in the player bulletin", async ({
     .fill("Use hoop two.");
   await page.getByText("Preview options").click();
   await page.getByLabel("Simulate one failed post").check();
-  await page.getByRole("button", { name: "Post to team" }).click();
+  await page.getByRole("button", { name: "Post in preview" }).click();
   await expect(page.getByRole("status")).toContainText("Try again");
   await expect(
     page.getByRole("textbox", { name: "Message", exact: true }),
   ).toHaveValue("Use hoop two.");
-  await page.getByRole("button", { name: "Post to team" }).click();
+  await page.getByRole("button", { name: "Post in preview" }).click();
   await expect(page.getByRole("status")).toContainText("Posted");
   await page.getByLabel("View as").selectOption("Player");
   await page.getByRole("button", { name: "All announcements" }).click();

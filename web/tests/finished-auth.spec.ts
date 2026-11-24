@@ -182,12 +182,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     await expect(
       preview.getByText("Preview — no team data", { exact: true }),
     ).toBeVisible();
-    await preview
-      .getByRole("button", { name: "Practice preview", exact: true })
-      .click();
-    await expect(
-      preview.getByText("Practice-plan template", { exact: true }),
-    ).toBeVisible();
+    await expect(preview).toContainText("practice plans and stats");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
@@ -255,15 +250,14 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     .filter({ hasText: "Account and team" });
   await expect(account).toContainText("verified");
   if (
-    !(await owner
-      .getByRole("combobox", { name: "Team", exact: true })
-      .isVisible())
-  )
-    await account.click();
-  await owner
-    .getByRole("combobox", { name: "Team", exact: true })
-    .selectOption(f.team);
-  await owner.locator("summary").filter({ hasText: "Team access" }).click();
+    await owner
+      .getByRole("combobox", { name: "Team", exact: true, includeHidden: true })
+      .count()
+  ) {
+    if (!(await owner.getByLabel("Team", { exact: true }).isVisible()))
+      await account.click();
+    await owner.getByLabel("Team", { exact: true }).selectOption(f.team);
+  }
   await owner.getByRole("button", { name: "Manage team", exact: true }).click();
   const applicant = owner
     .locator("#access-requests article")
@@ -290,7 +284,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     .getByRole("button", { name: "Check approval status", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "Published results", exact: true }),
+    page.getByRole("button", { name: "Games", exact: true }),
   ).toBeVisible();
   const approved = await ownRequest();
   expect(approved.request.id).toBe(firstRequest.request.id);
@@ -387,7 +381,9 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     .getByRole("button", { name: "Save new password", exact: true })
     .click();
   await verifiedAccount();
-  await expect(page.locator(".account-details").getByRole("status")).toContainText("Password updated");
+  await expect(
+    page.locator(".account-details").getByRole("status"),
+  ).toContainText("Password updated");
   expect(writes).toBe(1);
   await page
     .getByRole("button", { name: "Sign out of this browser", exact: true })
