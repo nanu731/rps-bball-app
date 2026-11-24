@@ -339,6 +339,9 @@ export function Results({
     <section className="published-results">
       <div className="section-heading">
         <h2>Published results</h2>
+        {!busy && !error && !!box?.rows.length && (
+          <a className="team-action" href="#published-box-score">View box score</a>
+        )}
         <button
           type="button"
           disabled={busy}
@@ -499,10 +502,10 @@ export function Results({
                     <>Other games have no included box-score data.</>
                   )}
                 </p>
-                <GameBoxScore
+                <div id="published-box-score"><GameBoxScore
                   rows={box.rows}
                   teamLabel={player ? "Player total" : "Team"}
-                />
+                /></div>
               </>
             )}
             {!box?.rows.length && <p>No box-score data for this selection.</p>}

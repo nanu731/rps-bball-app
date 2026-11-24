@@ -1125,6 +1125,9 @@ test("team results, recording, roster and saved plan sharing", async ({
   ).toHaveCount(0);
 
   await page.getByRole("button", { name: "Games", exact: true }).click();
+  const nav = page.getByRole("navigation", {name: "Team section"});
+  await expect(nav.getByRole("button")).toHaveText(["Games","Practices","Announcements","Roster"]);
+  await page.getByRole("button",{name:"Record & review",exact:true}).click();
   resultFails = false;
   officialShooting = false;
   await page.getByRole("button", { name: /^TEST ONLY A / }).click();

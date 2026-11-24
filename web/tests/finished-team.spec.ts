@@ -506,7 +506,7 @@ test("unconfirmed season creation retains its identity across navigation until a
     }),
   );
   await page.getByRole("button", { name: "Practices", exact: true }).click();
-  await page.getByRole("button", { name: "Stats", exact: true }).click();
+  await page.getByRole("button", { name: "Games", exact: true }).click();
   await page.locator("summary").filter({ hasText: "Season setup" }).click();
   await page.getByLabel("Season name", { exact: true }).fill(name);
   await expect(

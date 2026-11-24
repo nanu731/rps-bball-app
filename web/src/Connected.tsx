@@ -463,21 +463,17 @@ export function Connected({
             <>
               {!recovering && emailEnabled && !authMode.startsWith("reset") && (
                 <Tabs
-                  items={["Sign in", "Email link", "Create account"]}
+                  items={["Sign in", "Create account"]}
                   value={
                     authMode === "signup"
                       ? "Create account"
-                      : authMode === "email"
-                        ? "Email link"
-                        : "Sign in"
+                      : "Sign in"
                   }
                   onChange={(v) => {
                     setAuthMode(
                       v === "Create account"
                         ? "signup"
-                        : v === "Email link"
-                          ? "email"
-                          : "signin",
+                        : "signin",
                     );
                     setSent(false);
                     setOTP("");
@@ -693,6 +689,11 @@ export function Connected({
                       Back to sign in
                     </button>
                   )}
+                  {authMode === "signin" && <details open={!emailEnabled || undefined}>
+                    <summary>Other sign-in options</summary>
+                    {emailEnabled && <button type="button" disabled={pending} onClick={() => {
+                      setAuthMode("email"); setSent(false); setOTP(""); setMessage(""); setError(""); setPassword("");
+                    }}>Email link</button>}
                   {googleEnabled && (
                     <button
                       type="button"
@@ -703,7 +704,7 @@ export function Connected({
                         ? authProgress.google
                         : "Continue with Google"}
                     </button>
-                  )}
+                  )}</details>}
                 </div>
               )}
             </>
@@ -1518,12 +1519,12 @@ function SharedTeam({
         <Tabs
           items={[
             "Published results",
-            ...(gameTools ? ["Game stats"] : []),
+
             "Practices & shots",
             "Announcements",
             "Roster",
           ]}
-          value={section}
+          value={section === "Game stats" ? "Published results" : section}
           onChange={(next) => {
             if (next !== section && navigationGuard.current()) {
               setChartGame(null);
@@ -1531,12 +1532,17 @@ function SharedTeam({
             }
           }}
           labels={{
-            "Published results": gameTools ? "Stats" : "Games",
+            "Published results": "Games",
             "Game stats": "Games",
             "Practices & shots": "Practices",
           }}
           label="Team section"
         />
+      )}
+      {gameTools && !chartGame && (section === "Published results" || section === "Game stats") && (
+        <Tabs items={["Published results", "Game stats"]} value={section}
+          labels={{"Published results":"Results", "Game stats":"Record & review"}}
+          label="Game workspace" onChange={(next) => { if (next !== section && navigationGuard.current()) setSection(next); }} />
       )}
       {section === "Announcements" && access ? (
         <Announcements

@@ -2251,3 +2251,15 @@ section[aria-label="Quick box-score entry"] > .actions {
 section[aria-label="Quick box-score entry"] button {
   min-height: 44px;
 }
+
+a.team-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 1rem;
+  border-radius: .35rem;
+  background: var(--fill);
+  color: white;
+  font-weight: 650;
+  text-decoration: none;
+}

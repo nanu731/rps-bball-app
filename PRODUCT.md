@@ -8,7 +8,7 @@ questions; it is the current planning source of truth.
 
 ## Team hub
 
-Players open Games for box scores and shot charts, Practices for the plan and drill results, Announcements for team messages, or Roster. Staff also have Stats for published results and use Games for entry and review. Game shot recording opens from the selected game. Coaches and managers can post team announcements; approved players can read them. Account approval and access recovery stay available to the owner. Practice drills, recording and results belong inside their practice.
+Players open Games for box scores and shot charts, Practices for the plan and drill results, Announcements for team messages, or Roster. Staff open Games for Results or Record & review. Game shot recording opens from the selected game. Coaches and managers can post team announcements; approved players can read them. Account approval and access recovery stay available to the owner. Practice drills, recording and results belong inside their practice.
 
 ## Operating context
 

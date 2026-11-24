@@ -11,7 +11,7 @@ For signup or approval, open the [team member guide](team-member-guide.md). For 
 
 ## Read a game or season as a player, coach or manager
 
-1. **Players** tap **Games**. **Coaches and managers** tap **Stats** for the same published-results view. Their **Games** button opens the staff game workspace instead.
+1. Everyone taps **Games** to view results. Coaches and managers can switch to **Record & review** to enter stats.
 2. For a single game, choose **Game** if the choice is displayed. Open **Results game** and select the opponent and date. For season totals, choose **Season**, open **Results season** and select the season. Those choices appear when games and seasons exist. The owner assigns games to seasons.
 3. Leave **Results player** on **Our team — all players** for the team. For one person, open it and select their name and jersey number. If the owner linked your login to your roster entry, **My stats** selects you. Tap it again to return to the team. If **My stats** is missing, select yourself under **Results player**. If your name is missing too, ask the owner to check your roster entry and account link.
 4. Read the **Box score** team totals and player rows. Choose **Player stats** for points, rebounds, assists and other counts. Choose **Shooting** for makes/attempts and percentages. Swipe sideways over the stats, or use the scrolling arrows, for columns beyond the screen. A dash means the required data is unavailable. Zero is an entered or calculated zero.
@@ -24,7 +24,7 @@ For signup or approval, open the [team member guide](team-member-guide.md). For 
 
 ## Create or find a game as a coach or manager
 
-1. Tap **Games**. Look for the opponent and date first to avoid creating a second copy. Tap its row to open an existing game.
+1. Tap **Games → Record & review**. Look for the opponent and date first to avoid creating a second copy. Tap its row to open an existing game.
 2. To create one, expand **Add game**. Enter **Opponent**, choose the **Date**, set **Our team** to **Home** or **Away**, then choose **Regular season** or **Playoff**.
 3. Tap **Create team game** once. If the app cannot confirm creation, tap **Check for saved game** before trying again. Open the game and verify the opponent and date in its header.
 4. Choose **Accepted summary** to read already published team stats, **Draft entry** to enter a sheet, **Review & history** to work with versions, or **Game shot recording** to open that game's charts. **Back to team games** returns to the list.

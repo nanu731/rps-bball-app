@@ -956,10 +956,13 @@ export function WebSessions({
                     : statusLabel(current!.status)}{" "}
                 </span>
               </div>
+              {current!.kind === "practice" && (
+                <a className={!canUseHoop || !unfinishedHoops.length ? "team-action" : undefined} href="#shared-practice-plan">View plan</a>
+              )}
               {canUseHoop && (
                 <button
                   type="button"
-                  className="primary"
+                  className={unfinishedHoops.length ? "primary" : undefined}
                   disabled={busy || dirty || !!pending}
                   onClick={() => setStation(selected)}
                 >
@@ -974,9 +977,7 @@ export function WebSessions({
                     Only the assigned manager can record shots for this game.
                   </p>
                 )}
-              {current!.kind === "practice" && (
-                <a href="#shared-practice-plan">Shared practice plan</a>
-              )}
+
               <details className="recovery-controls">
                 <summary>Saved and unsaved entries</summary>
                 <p>

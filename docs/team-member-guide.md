@@ -15,7 +15,7 @@ Open the [Rutgers Prep team hub](https://teamstats-nonproduction.pages.dev/) in 
 
 ## Coach, manager and owner screens
 
-- **Stats** opens published game and season results for coaches and managers. **Games** opens their game workspace. [Game entry and review](team-games-guide.md)
+- **Games → Results** shows published stats. **Games → Record & review** opens the staff workspace. [Game entry and review](team-games-guide.md)
 - **Practices** opens practice plans, activities, shooting and results. Coaches and managers can build plans, record, correct and review with the required permissions. Check who is assigned to each hoop before recording. [Practice entry and review](team-practice-guide.md)
 - Coaches and managers can [post announcements](#read-and-post-announcements). Coaches and the owner can [edit the roster](#view-or-update-the-roster). The owner [approves access and links accounts](#owner-actions-that-role-signup-does-not-grant).
 
@@ -31,13 +31,13 @@ The owner can change individual permissions. Use the controls shown for your acc
 6. Return to TeamStats. If you see the sign-in form, select **Sign in**, enter your email and TeamStats password, and press **Sign in**.
 7. Look for **Awaiting owner approval**. If **Request team access** appears, enter your name and role, then press **Send access request**. Pending users see a short preview explaining the hub. Real team data becomes available after approval.
 8. Once the owner has reviewed your request, tap **Check approval status**. An owner notification issue leaves the request saved. Use **Retry owner notification** if offered. If the request was declined or your team access needs attention, contact the team owner privately.
-9. If you belong to more than one team, expand **Account and team**, open **Team**, and select the correct name. Choose **Games**, **Practices**, **Announcements** or **Roster**. Staff also have **Stats**.
+9. If you belong to more than one team, expand **Account and team**, open **Team**, and select the correct name. Choose **Games**, **Practices**, **Announcements** or **Roster**.
 
 ## Return, change devices and sign out
 
 1. Open the same hub link. On your own device, bookmark it. If your session is current, the team workspace opens. Otherwise use **Sign in** with the email and password you registered.
-2. For passwordless sign-in, select **Email link**, type the same email, and tap **Email me a sign-in link**. Open the email link in this browser. If your message includes a code, expand **Use a code instead**, enter it and press **Verify code**. To correct the address, select **Change email or try again** when offered.
-3. **Continue with Google**, when available, opens Google's account picker. Choose the intended verified team email and complete Google's prompts. A school-managed account may restrict this method. Use the email/password method for a consistent first signup.
+2. For passwordless sign-in, open **Other sign-in options → Email link**, type the same email, and tap **Email me a sign-in link**. Open the email link in this browser. If your message includes a code, expand **Use a code instead**, enter it and press **Verify code**. To correct the address, select **Change email or try again** when offered.
+3. **Other sign-in options → Continue with Google**, when available, opens Google's account picker. Choose the intended verified team email and complete Google's prompts. A school-managed account may restrict this method. Use the email/password method for a consistent first signup.
 4. Open **Account and team** to check the signed-in email. Use **Check sign-in** to recheck your session, or **Retry connection** after connectivity returns. If you're on a borrowed iPad, save your entries before leaving.
 5. To leave, expand **Account and team** and press **Sign out of this browser**. Signing in on another device uses the same account and role. Device drafts and unconfirmed tab entries need to be saved separately to become visible to teammates.
 6. To change the display, tap the appearance button near the top of the hub. Repeated presses cycle **System**, **Dark**, and **Light**. System follows the device's appearance.
