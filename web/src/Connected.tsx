@@ -95,6 +95,7 @@ export function Connected({
     [client, setClient] = useState<SupabaseClient | null>(null),
     [error, setError] = useState(""),
     [user, setUser] = useState<User | null>(null),
+    [checkingSession, setCheckingSession] = useState(true),
     [email, setEmail] = useState(""),
     [otp, setOTP] = useState(""),
     [pending, setPending] = useState(false),
@@ -135,7 +136,9 @@ export function Connected({
       setUrl(u);
       setPublicKey(k);
       if (u && k) setClient(clientFor(u, k));
+      else setCheckingSession(false);
     } catch {
+      setCheckingSession(false);
       setError(
         "The team connection could not be opened. Ask the team owner to check connection settings.",
       );
@@ -155,6 +158,7 @@ export function Connected({
     setPending(true);
     try {
       const local = await client.auth.getSession();
+      if (g !== generation.current) return;
       if (local.error) throw new ServerError("session");
       if (!local.data.session) {
         actorRef.current = null;
@@ -219,7 +223,10 @@ export function Connected({
         setError(entryError(e));
       }
     } finally {
-      if (g === generation.current) setPending(false);
+      if (g === generation.current) {
+        setPending(false);
+        setCheckingSession(false);
+      }
     }
   };
   useEffect(() => {
@@ -249,6 +256,7 @@ export function Connected({
       const same =
         actorRef.current !== null && actorRef.current === session?.user.id;
       if (!same) {
+        setCheckingSession(Boolean(session));
         if (_event === "SIGNED_OUT" || actorRef.current !== null)
           setApplicant({ first_name: "", last_name: "", requested_role: "" });
         generation.current++;
@@ -410,6 +418,8 @@ export function Connected({
       setPending(false);
     }
   };
+  if (checkingSession && !recovering)
+    return <p role="status">Checking sign-in…</p>;
   if (!client || !user || recovering)
     return (
       <section className="sign-in-page" aria-label="TeamStats account access">
