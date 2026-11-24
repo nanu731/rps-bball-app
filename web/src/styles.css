@@ -2124,50 +2124,98 @@ button {
 }
 
 .game-box {
+  container-type: inline-size;
   margin-block: 1rem 1.5rem;
   min-width: 0;
 }
-.box-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.75rem;
-  padding: 0.85rem 0;
-  border-block: 2px solid currentColor;
+.box-summary-title {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 700;
 }
-.box-strip dt,
-.game-box th small {
-  font-size: 0.82em;
+.box-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(5.3rem, 100%), 1fr));
+  gap: 1rem .5rem;
+  margin: .5rem 0 1rem;
+  padding-block: .85rem;
+  border-top: 3px solid var(--accent);
+  border-bottom: 1px solid var(--border);
+}
+@container (min-width: 35rem) {
+  .box-strip { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
+.box-strip dt, .game-box tbody td small {
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .04em;
 }
 .box-strip dd {
-  margin: 0;
+  margin: .15rem 0 0;
+  font-size: clamp(1.25rem, 3vw, 1.85rem);
   font-weight: 750;
-  font-size: 1.55rem;
+  line-height: 1.15;
 }
-.game-box table,
-.box-strip {
-  font-variant-numeric: tabular-nums;
+.box-strip dd small {
+  display: block;
+  font-size: .85rem;
+  color: var(--muted);
+  font-weight: 500;
+  margin-top: .25rem;
 }
+.game-box table, .box-strip { font-variant-numeric: tabular-nums; }
 .game-box :is(th, td):not(:first-child) {
   text-align: right;
   white-space: nowrap;
 }
+.game-box tbody td {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.game-box tbody td small { display: block; }
 .game-box tr > th:first-child {
   position: sticky;
   left: 0;
   z-index: 1;
-  background: var(--surface, Canvas);
+  background: var(--surface);
   text-align: left;
 }
-.game-box tfoot {
-  font-weight: bold;
+.box-identity {
+  display: flex;
+  align-items: center;
+  width: clamp(6.75rem, 18vw, 14rem);
+  gap: .5rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
+.box-jersey {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.25rem;
+  min-height: 2.25rem;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: .88rem;
+}
+.game-box tfoot { font-weight: bold; }
 .box-switch {
   display: flex;
-  gap: 0.4rem;
-  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: .5rem;
+}
+.box-switch button {
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
 }
 .box-switch [aria-pressed="true"] {
-  border-bottom: 3px solid currentColor;
+  color: var(--accent);
+  border-bottom-color: currentColor;
   font-weight: bold;
 }
 

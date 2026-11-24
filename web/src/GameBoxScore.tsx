@@ -14,18 +14,25 @@ export function GameBoxScore({
   const keys: (keyof typeof totals)[] = shooting
     ? ["FG", "FG%", "2PT", "2P%", "3PT", "3P%", "FT", "FT%", "eFG%", "TS%"]
     : ["PTS", "REB", "AST", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"];
+  const percentages = { FG: totals["FG%"], "3PT": totals["3P%"], FT: totals["FT%"] };
   return (
     <section className="game-box" aria-label="Basketball box score">
       <h3>Box score</h3>
+      <p className="box-summary-title">{teamLabel === "Team" ? "Team totals" : teamLabel}</p>
       <dl className="box-strip" aria-label={teamLabel + " totals"}>
-        {(["PTS", "FG", "3PT", "FT", "REB", "AST"] as const).map((k) => (
+        {(["PTS", "FG", "3PT", "FT", "TOV", "REB", "AST"] as const).map((k) => (
           <div key={k}>
             <dt>{k}</dt>
-            <dd>{totals[k] ?? "–"}</dd>
+            <dd>
+              {totals[k] ?? "–"}
+              {(k === "FG" || k === "3PT" || k === "FT") && (
+                <small>{percentages[k] ?? "–"}</small>
+              )}
+            </dd>
           </div>
         ))}
       </dl>
-      <div className="box-switch" aria-label="Box score columns">
+      <div className="box-switch" role="group" aria-label="Box score columns">
         <button
           type="button"
           aria-pressed={!shooting}
@@ -59,11 +66,13 @@ export function GameBoxScore({
               return (
                 <tr key={p.id}>
                   <th scope="row">
-                    {p.number && <small>#{p.number} </small>}
-                    {p.name}
+                    <span className="box-identity">
+                      <span className="box-jersey">{p.number ? "#" + p.number : p.name.trim().slice(0, 1)}</span>
+                      <span>{p.name}</span>
+                    </span>
                   </th>
                   {keys.map((k) => (
-                    <td key={k}>{s[k] ?? "–"}</td>
+                    <td key={k}>{s[k] ?? "–"}<small aria-hidden="true">{k}</small></td>
                   ))}
                 </tr>
               );
