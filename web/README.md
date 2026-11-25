@@ -556,10 +556,10 @@ This deployment requested no email, changed no backend settings and did not
 enable owner notifications.
 
 
-## Recording Spot shooting at practice
+## Recording a shooting drill at practice
 
-Each manager opens the same team practice, chooses **Record at a hoop**, selects their hoop, and selects players in shooting order. **Start rotation 1** reserves the group. During each turn, tap **Make** or **Miss** and use **Next shooter** on the coach’s call. After everyone at the hoop shoots, wait for the coach, then advance the rotation. **Save hoop to practice** shares buffered entries. Save before handing the hoop to another manager. Staff can open **Correct attempts or totals** to fix a total or move a shot to its shooter.
+In the dated practice plan, select **12 minute shooting** or **25 minute shooting** from the reusable templates. Each manager opens the same drill, selects their own hoop and checks the players in shooting order. Tap **Start rotation 1**, then **Make** or **Miss** for each attempt. Use **Next shooter** on the coach's call. Save the hoop before handing it to another manager.
 
-In **Plan**, enter an activity name and tap **Add activity** to record what happened. In **Practice timeline**, open the Spot shooting results to see totals and individual charts. Each repeat run has its own results. Estimated locations from total corrections are labeled on the charts.
+After staff publish the practice, approved team members can open the drill in **Practice timeline** for team totals and individual shot charts. Each planned occurrence keeps its own results. The [practice guide](../docs/team-practice-guide.md) lists every rotation and explains how to correct a shot.
 
-Shared recording uses migrations `202611230002_web_spot_hoops.sql` and `202611230003_web_practice_activity.sql`. The local PostgreSQL integration exercises two concurrent staff saves, stale writes, duplicate-player prevention, recorder handoff and practice submission. The LAN tablet preview uses sample data in one tab. Hosted acceptance requires the migrations, the matching web build and a two-account test in the approved nonproduction team.
+Shared recording uses the existing hoop and activity migrations and the per-drill rules in `202611250001_web_practice_shooting_templates.sql`. Earlier Spot shooting records use the original four-rotation rules. The local PostgreSQL integration exercises two concurrent staff saves, stale writes, duplicate-player prevention, recorder handoff and practice submission. The LAN tablet preview uses sample data in one tab. Hosted acceptance requires the migrations, the matching web build and a two-account test in the approved nonproduction team.
