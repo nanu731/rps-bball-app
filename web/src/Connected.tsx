@@ -1106,13 +1106,14 @@ function SharedTeam({
           ? `This permission was granted${current.expires_at ? " with an end date and may have expired" : ""}. Check the member’s current access.`
           : "This permission is not currently assigned.";
       } else if (
-        ["web_review_join_request", "web_retry_join_notice"].includes(
+        ["web_review_join_request", "web_approve_linked_player", "web_retry_join_notice"].includes(
           adminAttempt.name,
         )
       ) {
         const requests = await server.command<
           {
             id: string;
+            user_id: string;
             status: string;
             confirmed_role: string | null;
             notification: string;
@@ -1127,6 +1128,11 @@ function SharedTeam({
             : row
               ? `Current applicant decision: ${row.status}${row.confirmed_role ? " · " + row.confirmed_role : ""}. Check this recorded decision before another change.`
               : "The applicant request could not be found. Keep the pending details and ask for help.";
+        if (adminAttempt.name === "web_approve_linked_player" && row?.status === "approved") {
+          const links = await server.rows<{player_id:string}>("team_player_accounts","player_id",
+            {team_id:team.id,player_id:String(adminAttempt.args.p_player_id),user_id: row.user_id}, "user_id");
+          description += links.length ? " Selected roster link confirmed." : " Selected roster link was not found.";
+        }
       } else if (adminAttempt.name === "team_apply_staff_preset") {
         const grants = await server.rows<{
           capability: string;
@@ -1251,8 +1257,9 @@ function SharedTeam({
               team={team.id}
               revision={access.access_revision}
               locked={busy || adminLocked}
+              roster={roster}
               onReview={(args) =>
-                adminCommand("web_review_join_request", args).then(() => {})
+                adminCommand(args.p_player_id ? "web_approve_linked_player" : "web_review_join_request", args).then(() => {})
               }
               onRetry={(args) => adminCommand("web_retry_join_notice", args)}
               onDenied={conceal}

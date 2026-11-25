@@ -70,7 +70,17 @@ def run(sql):
         assert visible.splitlines()[-1]=='0','Banned owner must not see applicant rows through RLS'
         print('PASS direct applicant RLS also conceals requests from banned owner',flush=True)
     finally:sql(f"update auth.users set banned_until=null where id='{owner}';")
-    approved=rpc(owner,'web_review_join_request',**args,p_confirm_identity=True)
+    player_id=uid()
+    linked=dict(args,p_confirm_identity=True,p_approve=True,p_player_id=player_id)
+    refuse('missing roster entry rolls back player approval',lambda:rpc(owner,'web_approve_linked_player',**linked))
+    assert rpc(applicant,'web_signup_status')['request']['status']=='pending'
+    assert not rpc(applicant,'web_signup_status')['has_access']
+    rpc(owner,'web_save_roster_player',p_team_id=team,p_roster_id=player_id,p_expected_version=None,p_first_name='Test',p_last_name='Player',p_jersey_number='12',p_photo=None,p_expected_access_revision=access())
+    linked['p_expected_access_revision']=access()
+    refuse('applicant cannot link themselves',lambda:rpc(applicant,'web_approve_linked_player',**linked))
+    approved=rpc(owner,'web_approve_linked_player',**linked)
+    assert sql(f"select player_id from public.team_player_accounts where team_id='{team}' and user_id='{applicant}';").splitlines()[-1]==player_id
+    print('PASS approval links the verified player to the existing roster identity',flush=True)
     assert approved['status']=='approved' and approved['confirmed_role']=='player'
     assert rpc(applicant,'web_signup_status')['has_access']
     assert rpc(applicant,'team_access',p_team_id=team)['can_propose_stats'] is False

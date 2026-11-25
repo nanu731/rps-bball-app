@@ -97,7 +97,8 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
         roster_entry_revisions: [],
         web_seasons: [],
         web_season_games: [],
-        team_player_accounts: [],
+        team_player_accounts: role === "player" || role === "coach" ? [{player_id:"sample-player"}] : [],
+        team_memberships: [{web_role:role}],
         web_sessions: [],
       };
       expect(replies, name).toHaveProperty(name);
@@ -106,7 +107,6 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Team section" });
     await expect(nav.getByRole("button")).toHaveText([
-      ...(staff || role === "reviewer" ? ["Stats"] : []),
       "Games",
       "Practices",
       "Announcements",
@@ -118,6 +118,14 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     ).toBeVisible();
     await expect(results.getByRole("combobox")).toHaveCount(0);
     await expect(results.getByRole("navigation")).toHaveCount(0);
+    const mine = results.getByRole("button", {name:"My stats",exact:true});
+    if (role === "player") {
+      await mine.click();
+      await expect(results.getByRole("heading",{name:"My stats",exact:true})).toBeVisible();
+      await results.getByRole("button",{name:"Back to team results"}).click();
+    } else {
+      await expect(mine).toHaveCount(0);
+    }
     await page.locator(".account-details summary").click();
     await expect(
       page.getByRole("combobox", { name: "Team", exact: true }),
@@ -125,6 +133,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await page.locator(".account-details summary").click();
 
     await nav.getByRole("button", { name: "Games", exact: true }).click();
+    if (staff) await page.getByRole("button",{name:"Record & review",exact:true}).click();
     await expect(page.getByText("Add game", { exact: true })).toHaveCount(
       staff ? 1 : 0,
     );

@@ -280,6 +280,7 @@ export function OwnerApplications({
   server,
   team,
   revision,
+  roster,
   locked,
   onReview,
   onRetry,
@@ -289,6 +290,7 @@ export function OwnerApplications({
   server: CoreServer;
   team: string;
   revision: number;
+  roster: {id: string; name: string; number: string}[];
   locked: boolean;
   onReview: (args: Record<string, unknown>) => Promise<void>;
   onRetry: (args: Record<string, unknown>) => Promise<boolean>;
@@ -298,6 +300,7 @@ export function OwnerApplications({
   const [rows, setRows] = useState<ApplicantReview[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    [links, setLinks] = useState<Record<string, string>>({}),
     [roles, setRoles] = useState<Record<string, string>>({}),
     [confirmed, setConfirmed] = useState<Record<string, boolean>>({}),
     [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({}),
@@ -370,6 +373,7 @@ export function OwnerApplications({
         p_confirm_identity: !!confirmed[row.id],
         p_role: roles[row.id] ?? row.requested_role,
         p_approve: approve,
+        ...(approve && (roles[row.id] ?? row.requested_role) === "player" && links[row.id] ? { p_player_id: links[row.id] } : {}),
       });
       if (active.current) await load();
     } catch (e) {
@@ -516,6 +520,15 @@ export function OwnerApplications({
                   <option value="manager">Manager</option>
                 </select>
               </label>
+              {(roles[row.id] ?? row.requested_role) === "player" && roster.length > 0 && (
+                <label className="field">
+                  Link to roster player (optional)
+                  <select value={links[row.id] ?? ""} onChange={e => setLinks({...links, [row.id]: e.target.value})}>
+                    <option value="">Leave unlinked</option>
+                    {roster.map(p => <option key={p.id} value={p.id}>#{p.number} {p.name}</option>)}
+                  </select>
+                </label>
+              )}
               <p>
                 Coaches and managers receive the same plan/statistics
                 permissions. Player access is read-only. Owner authority is

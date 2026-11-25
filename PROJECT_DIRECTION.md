@@ -150,7 +150,10 @@ they are requirements, not claims that the current app implements them.
 - Every approved team member can view the Roster. Only coaches and the owner
   can add or edit entries. First name, last name and jersey number are required
   when saving a player. A profile photo is optional and team-only. Keep existing
-  roster identities and recorded stat history.
+  roster identities and recorded stat history. Signup never creates a roster entry.
+  During Player approval the owner may link an existing player, or leave the account
+  unlinked and link it later. Linked players open My stats within Games for published
+  game and season results. Other approved members retain shared team results.
 - Practice plans support BOTH PDF upload and the editable plan builder. Make
   shared upcoming plans readable before practice, independently of publication
   of collected practice results. Do not promise PDF-to-editable-plan conversion.
@@ -192,7 +195,7 @@ they are requirements, not claims that the current app implements them.
    team pilot; existing source tests alone are not release acceptance.
 
 Still resolve before dependent work: explicit season boundaries,
-real roster/account associations, and the existing
+the existing
 coach drill/clock definitions. Privacy, backup and real-user rollout decisions
 remain separate gates. No hosted migration, grant, provider activation or release
 is authorized solely by recording these requirements.

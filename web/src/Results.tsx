@@ -42,7 +42,8 @@ export function Results({
     [setupLoaded, setSetupLoaded] = useState(false),
     [seasonID, setSeasonID] = useState(""),
     [gameID, setGameID] = useState(initialGame ?? ""),
-    [player, setPlayer] = useState(""),
+    [selectedPlayer, setPlayer] = useState(""),
+    [personal, setPersonal] = useState(false),
     [side, setSide] = useState<"ours" | "opponent">("ours"),
     [choices, setChoices] = useState<Record<string, string>>({}),
     [data, setData] = useState<ResultData | null>(null),
@@ -53,6 +54,8 @@ export function Results({
     [assignGame, setAssignGame] = useState(""),
     [assignSeason, setAssignSeason] = useState(""),
     [uncertain, setUncertain] = useState(false);
+  const myStats = personal && !!ownPlayer;
+  const player = myStats ? ownPlayer : selectedPlayer;
   const scope = !games.length && seasons.length ? "Season" : preferredScope;
   const gamesByDate = [...games].sort((a, b) => b.date.localeCompare(a.date));
   const generation = useRef(0),
@@ -117,7 +120,11 @@ export function Results({
       setSetupLoaded(true);
       setSeasons(s);
       setAssignments(a);
-      setOwnPlayer(links[0]?.player_id ?? "");
+      const membership = links.length ? await server.rows<{web_role: string}>(
+        "team_memberships", "web_role", {team_id:team, user_id:access.user_id, status:"active"}, "user_id"
+      ) : [];
+      if (!active.current || epoch !== server.epoch) return false;
+      setOwnPlayer(membership[0]?.web_role === "player" ? links[0]?.player_id ?? "" : "");
       const attempt = setupAttempt.current;
       if (attempt) {
         const confirmed =
@@ -137,7 +144,11 @@ export function Results({
       }
       return true;
     } catch (e) {
-      if (active.current && epoch === server.epoch) fail(e);
+      if (active.current && epoch === server.epoch) {
+        setOwnPlayer("");
+        setPersonal(false);
+        fail(e);
+      }
       return false;
     }
   };
@@ -211,7 +222,7 @@ export function Results({
   }, [team]);
   useEffect(() => {
     void load();
-    const focus = () => void load();
+    const focus = () => { void loadSetup(); void load(); };
     window.addEventListener("focus", focus);
     return () => {
       generation.current++;
@@ -295,7 +306,7 @@ export function Results({
   const hasPaintTouches = data?.versions.some(
     (v) => v.dataset_type === "player_paint_touches",
   );
-  const hasPossessions = data?.versions.some(
+  const hasPossessions = !myStats && data?.versions.some(
     (v) =>
       v.dataset_type === "our_possessions" ||
       v.dataset_type === "opponent_possessions",
@@ -307,7 +318,7 @@ export function Results({
         .filter(
           (e) =>
             e.team === side &&
-            (side === "opponent" || !player || e.playerID === player),
+            (side === "opponent" || !player || e.playerID?.toLowerCase() === player.toLowerCase()),
         )
         .map((event) => ({ ...event, id: chart.game_id + ":" + event.id })),
     ) ?? [];
@@ -338,7 +349,10 @@ export function Results({
   return (
     <section className="published-results">
       <div className="section-heading">
-        <h2>Published results</h2>
+        <h2>{myStats ? "My stats" : "Published results"}</h2>
+        {ownPlayer && <button type="button" onClick={() => {setPersonal(!myStats); setSide("ours"); setPlayer("");}}>
+          {myStats ? "Back to team results" : "My stats"}
+        </button>}
         {!busy && !error && !!box?.rows.length && (
           <a className="team-action" href="#published-box-score">View box score</a>
         )}
@@ -391,21 +405,10 @@ export function Results({
             </select>
           </label>
         )}
-        {data &&
+        {!myStats && data &&
           (data.versions.length > 0 || data.charts.length > 0) &&
           roster.length > 0 && (
             <>
-              {ownPlayer && roster.some((p) => p.id === ownPlayer) && (
-                <button
-                  type="button"
-                  aria-pressed={player === ownPlayer}
-                  onClick={() =>
-                    setPlayer(player === ownPlayer ? "" : ownPlayer)
-                  }
-                >
-                  My stats
-                </button>
-              )}
               <label className="field">
                 Results player
                 <select
@@ -423,7 +426,7 @@ export function Results({
             </>
           )}
       </div>
-      {scope === "Game" && data?.charts.length && onOpenGameCharts ? (
+      {!myStats && scope === "Game" && data?.charts.length && onOpenGameCharts ? (
         <button
           type="button"
           onClick={() => {
@@ -697,7 +700,7 @@ export function Results({
                   ))}
                 {charts?.charts.length ? (
                   <>
-                    <div className="segmented">
+                    {!myStats && <div className="segmented">
                       <button
                         type="button"
                         aria-pressed={side === "ours"}
@@ -712,7 +715,7 @@ export function Results({
                       >
                         Opponent
                       </button>
-                    </div>
+                    </div>}
                     {attempts.some((event) => event.kind === "shot") ? (
                       <CourtDiagram events={events as Capture[]} team={side} />
                     ) : (
