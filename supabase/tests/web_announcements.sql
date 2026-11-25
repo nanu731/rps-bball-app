@@ -45,5 +45,25 @@ begin
     has_function_privilege('anon','public.web_post_announcement(uuid,uuid,text,text)','execute') or
     has_table_privilege('authenticated','team_private.web_announcements','INSERT, SELECT') then
     raise exception 'Unexpected announcement privileges'; end if;
+  -- Coaches cannot edit a manager’s post. The owner can pin and withdraw it.
+  perform set_config('request.jwt.claims','{"sub":"aa000000-0000-4000-8000-000000000003","session_id":"bb000000-0000-4000-8000-000000000003","exp":4102444800}',true);
+  select (item->>'id')::uuid into k from jsonb_array_elements(public.web_announcements(t)->'posts') item
+    where item->>'title'='Title 2';
+  begin perform public.web_change_announcement(t,k,gen_random_uuid(),1,'pin');
+    raise exception 'Staff pinned someone else’s post'; exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claims','{"sub":"aa000000-0000-4000-8000-000000000001","session_id":"bb000000-0000-4000-8000-000000000001","exp":4102444800}',true);
+  if public.web_change_announcement(t,k,k,1,'pin') <> 2 or public.web_announcement_change_receipt(t,k) <> 2
+    or public.web_change_announcement(t,k,k,1,'pin') <> 2 then raise exception 'Pin receipt was not stable';end if;
+  if public.web_announcements(t)->'posts'->0->>'id' <> k::text then raise exception 'Pinned post not first'; end if;
+  begin perform public.web_change_announcement(t,k,gen_random_uuid(),1,'withdraw');
+    raise exception 'Stale withdrawal accepted'; exception when sqlstate 'PT409' then null; end;
+  perform public.web_change_announcement(t,k,gen_random_uuid(),2,'edit','Edited','New message',current_date);
+  feed := public.web_announcements(t);
+  if feed->'posts'->0->>'title' <> 'Edited' or feed->'posts'->0->>'remind_on' <> current_date::text
+    or feed->'posts'->0 ? 'author_id' then raise exception 'Incorrect edit or private author exposure'; end if;
+  perform set_config('request.jwt.claims','{"sub":"aa000000-0000-4000-8000-000000000002","session_id":"bb000000-0000-4000-8000-000000000002","exp":4102444800}',true);
+  if public.web_post_announcement(t,k,'Title 2','Message') <> k then raise exception 'Changed title broke initial post receipt';end if;
+  perform public.web_change_announcement(t,k,gen_random_uuid(),3,'withdraw');
+  if jsonb_array_length(public.web_announcements(t)->'posts')<>2 then raise exception 'Withdrawn post still visible';end if;
 end $$;
 rollback;

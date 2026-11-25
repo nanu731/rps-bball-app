@@ -39,11 +39,16 @@ def run(sql):
     def access(actor): return rpc(actor,'team_access',p_team_id=team)
     def preset(actor, role):
         return rpc(owner,'team_apply_staff_preset',p_team_id=team,p_user_id=actor,p_role=role,p_expected_access_revision=access(owner)['access_revision'])
-    preset(coach,'coach');preset(manager,'manager')
+    preset(coach,'coach');preset(manager,'manager');preset(player,'player')
     assert access(coach)['capabilities']==access(manager)['capabilities']
     assert access(coach)['can_propose_stats'] and not access(player)['can_propose_stats']
     print('PASS coach and manager presets have identical plan/stat capabilities, player is read-only',flush=True)
     denied('player cannot grant a staff preset',lambda:rpc(player,'team_apply_staff_preset',p_team_id=team,p_user_id=player,p_role='coach',p_expected_access_revision=access(owner)['access_revision']))
+    staff=rpc(owner,'web_session_staff',p_team_id=team)
+    assert owner in {entry['id'] for entry in staff} and player not in {entry['id'] for entry in staff}
+    assert all(set(entry)=={'id','label','record','clock'} for entry in staff)
+    denied('player cannot list assigning staff',lambda:rpc(player,'web_session_staff',p_team_id=team))
+    denied('outsider cannot read team work',lambda:rpc(outsider,'web_team_work',p_team_id=team))
     game=rpc(coach,'stats_create_game',**game_args)
     denied('outsider cannot open a team draft',lambda:rpc(outsider,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores'))
     denied('player cannot open a draft',lambda:rpc(player,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores'))
@@ -57,6 +62,8 @@ def run(sql):
         denied('player denied '+name,lambda name=name,args=args:rpc(player,name,p_team_id=team,p_version_id=version['id'],p_expected_revision=version['revision'],**args))
     version=rpc(coach,'stats_complete',p_team_id=team,p_version_id=version['id'],p_expected_revision=version['revision'],p_confirm_roster=True)
     version=rpc(coach,'stats_submit',p_team_id=team,p_version_id=version['id'],p_expected_revision=version['revision'])
+    assert any(item['target']==game['id'] and item['reason']=='review' for item in rpc(manager,'web_team_work',p_team_id=team))
+    assert rpc(player,'web_team_work',p_team_id=team)==[]
     denied('player cannot verify stats',lambda:rpc(player,'stats_review',p_team_id=team,p_version_id=version['id'],p_expected_revision=version['revision'],p_approve=True))
     accepted=rpc(coach,'stats_review',p_team_id=team,p_version_id=version['id'],p_expected_revision=version['revision'],p_approve=True)
     assert accepted['review_actor_user_id']==coach==accepted['author_user_id'] and accepted['records'][0]['values']['points']==0 and accepted['records'][0]['values']['assists'] is None
@@ -491,6 +498,8 @@ if __name__ == '__main__':
             codes=re.findall(r'ERROR:  ([0-9A-Z]{5}):',diagnostic)
             raise RuntimeError('SQLSTATE '+(codes[-1] if codes else 'unknown')) from None
     pg.sql(target, Path(__file__).with_name('web_practice_activity.sql').read_text())
+    pg.sql(target, Path(__file__).with_name('web_practice_players.sql').read_text())
+    pg.sql(target, Path(__file__).with_name('web_announcements.sql').read_text())
     run(sql)
     assert pg.snapshot(source)==before
     print('Synthetic web permission contracts passed; original recovery fixture preserved.')
