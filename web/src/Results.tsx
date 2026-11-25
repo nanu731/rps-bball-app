@@ -120,11 +120,7 @@ export function Results({
       setSetupLoaded(true);
       setSeasons(s);
       setAssignments(a);
-      const membership = links.length ? await server.rows<{web_role: string}>(
-        "team_memberships", "web_role", {team_id:team, user_id:access.user_id, status:"active"}, "user_id"
-      ) : [];
-      if (!active.current || epoch !== server.epoch) return false;
-      setOwnPlayer(membership[0]?.web_role === "player" ? links[0]?.player_id ?? "" : "");
+      setOwnPlayer(links[0]?.player_id ?? "");
       const attempt = setupAttempt.current;
       if (attempt) {
         const confirmed =

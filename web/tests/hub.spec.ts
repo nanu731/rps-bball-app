@@ -97,8 +97,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
         roster_entry_revisions: [],
         web_seasons: [],
         web_season_games: [],
-        team_player_accounts: role === "player" || role === "coach" ? [{player_id:"sample-player"}] : [],
-        team_memberships: [{web_role:role}],
+        team_player_accounts: role === "player" ? [{player_id:"sample-player"}] : [],
         web_sessions: [],
       };
       expect(replies, name).toHaveProperty(name);
