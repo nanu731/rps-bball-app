@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Capture, Session, Template, Values } from "./domain.ts";
 import {
   entryError,
@@ -33,6 +33,7 @@ export function CaptureEntry({
   scratchKey,
   saveStatus,
   saveAttention,
+  confirmedChanges,
 }: {
   session: Session;
   save: (s: Session) => Promise<boolean | "held">;
@@ -45,6 +46,7 @@ export function CaptureEntry({
   scratchKey?: string;
   saveStatus?: React.ReactNode;
   saveAttention?: boolean;
+  confirmedChanges?: Session["changes"];
 }) {
   const [quickJersey, setQuickJersey] = useState("");
   const [scratch, setScratch] = useState("");
@@ -87,6 +89,16 @@ export function CaptureEntry({
     [captureStatus, setCaptureStatus] = useState(""),
     [clockOpen, setClockOpen] = useState(false),
     [eventValues, setEventValues] = useState<Values>({});
+  const correctionAttempt = useRef<{ event: string; change: string } | null>(null);
+  useEffect(() => {
+    const attempt = correctionAttempt.current;
+    if (blocked || !attempt || attempt.event !== correct ||
+        !confirmedChanges?.some((change) => change.id === attempt.change)) return;
+    correctionAttempt.current = null;
+    setCorrect(null);
+    setPoint(null);
+    setIssue("");
+  }, [blocked, confirmedChanges, correct]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(timer);
@@ -172,8 +184,11 @@ export function CaptureEntry({
         : kind === "event"
           ? "Event saved."
           : `${kind === "freeThrow" ? "Free throw" : `${value}-point shot`} ${made ? "made" : "missed"} · saved.`;
+      const changes = recordChange(s.changes, e);
+      if (shared && prior) correctionAttempt.current = { event: prior.id, change: changes.at(-1)!.id };
       if (shared && kind === "shot") setPoint(null);
-      if (await saveChange(recordChange(s.changes, e), confirmation)) {
+      if (await saveChange(changes, confirmation)) {
+        correctionAttempt.current = null;
         setPoint(null);
         setCorrect(null);
         setIssue("");
@@ -236,6 +251,7 @@ export function CaptureEntry({
     }
   };
   const chooseCorrection = (e: Capture) => {
+    correctionAttempt.current = null;
     setCorrect(e.id);
     setTeam(e.team);
     setPlayer(e.playerID ?? "");

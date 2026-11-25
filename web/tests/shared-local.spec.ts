@@ -2050,9 +2050,16 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
 test("a signed recorder reopens their assigned practice hoop and sees one held change", async ({ page, browser }) => {
   await signed(page);
   const title = "TEST ONLY hoop shortcut " + randomUUID().slice(0, 8);
-  await createShared(page, "practice", title);
+  const practice = await createShared(page, "practice", title);
   await assign(page);
   const recorder = await browser.newPage({ viewport: { width: 1024, height: 650 }, hasTouch: true });
+  // Isolate this new practice in the list; keep claims, authority and state on the signed service.
+  await recorder.route((url) => url.pathname === "/rest/v1/web_sessions" && url.searchParams.get("select") === "*", async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const rows = (await response.json()) as { id: string }[];
+    await route.fulfill({ response, json: rows.filter((row) => row.id === practice) });
+  });
   await signed(recorder, "recorder");
   await openShared(recorder, title);
   await recorder.getByRole("button", { name: "Record at a hoop" }).tap();
@@ -2068,5 +2075,62 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   await expect(recorder.getByText("Hoop 1 · 1 change held on this tab.")).toBeVisible();
   await recorder.getByRole("button", { name: "Save hoop to practice" }).tap();
   await expect(recorder.getByText(/^Hoop 1 saved to practice/)).toBeVisible();
+  await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
+  await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
+  const next = recorder.getByRole("region", { name: "Next practice" });
+  await expect(next).toContainText(title);
+  await next.getByRole("button", { name: "Open next practice" }).tap();
+  await expect(recorder.getByRole("button", { name: "Record at a hoop" })).toBeVisible();
+  await expect(recorder.getByText("Recording station · Hoop 1", { exact: true })).toHaveCount(0);
+  await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
+  await recorder.getByRole("button", { name: new RegExp("Open assigned hoop 1.*" + title) }).tap();
+  await expect(recorder.getByText("Recording station · Hoop 1", { exact: true })).toBeVisible();
   await recorder.close();
+});
+
+test("recovering a confirmed free-throw correction leaves the next attempt a new shot", async ({ page }) => {
+  await signed(page);
+  const session = await createShared(page, "game", "TEST ONLY recovered correction " + randomUUID().slice(0, 8));
+  const capture = page.getByRole("heading", { name: "Record a field goal" });
+  const status = page.locator(".capture-save");
+  const missed = page.getByRole("button", { name: "Free throw missed", exact: true });
+  const made = page.getByRole("button", { name: "Free throw made", exact: true });
+  const shooter = page.getByRole("group", { name: "Quick player selection" })
+    .getByRole("button", { name: /Player B/ });
+  await shooter.click();
+  await missed.click();
+  await expect(status.getByRole("status")).toContainText("Saved to team");
+  const original = await rpc("owner", "web_session_state", { p_team_id: fixture.team, p_session_id: session });
+  const first = original.document.session.changes[0].after;
+  await page.locator(".observation").filter({ hasText: "FT miss" }).getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Correct recorded event" })).toBeVisible();
+
+  let writes = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/rpc/web_session_command") && request.postDataJSON()?.p_action === "save") writes++;
+  });
+  await page.route("**/rpc/web_session_command", async (route) => {
+    expect(route.request().postDataJSON().p_action).toBe("save");
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort("failed");
+  }, { times: 1 });
+  await made.click();
+  await expect(status.getByRole("status")).toContainText("Save unconfirmed");
+  await expect(page.getByRole("heading", { name: "Correct recorded event" })).toBeVisible();
+  await status.getByRole("button", { name: "Check change status" }).click();
+  await expect(status.getByRole("status")).toContainText("Saved to team");
+  expect(writes).toBe(1);
+  await expect(capture).toBeVisible();
+  await expect(shooter).toHaveAttribute("aria-pressed", "true");
+
+  await missed.click();
+  await expect(status.getByRole("status")).toContainText("Saved to team");
+  const saved = await rpc("owner", "web_session_state", { p_team_id: fixture.team, p_session_id: session });
+  const changes = saved.document.session.changes;
+  expect(changes).toHaveLength(3);
+  expect(writes).toBe(2);
+  expect(changes[1].after).toMatchObject({ id: first.id, playerID: first.playerID, clock: first.clock, made: true });
+  expect(changes[2].after).toMatchObject({ playerID: first.playerID, made: false });
+  expect(changes[2].after.id).not.toBe(first.id);
+  expect(saved.session.clock_revision).toBe(original.session.clock_revision);
 });

@@ -166,7 +166,7 @@ export function WebSessions({
   initialChartSession?: string;
   initialHoop?: { practice: string; name: string; recover?: boolean };
   practiceWork?: React.ReactNode;
-  onPracticeList: () => void;
+  onPracticeList: (returning: boolean) => void;
   onBackToGame: () => void;
 }) {
   const filterKey=`teamstats-practices:${server.namespace}:${team}:${actor}`;
@@ -971,7 +971,7 @@ export function WebSessions({
           </h2>
           <button type="button" disabled={busy} onClick={() => {
             void loadList();
-            if (!chartGame) onPracticeList();
+            if (!chartGame) onPracticeList(false);
           }}>
             Refresh
           </button>
@@ -1153,7 +1153,7 @@ export function WebSessions({
               if (!chartGame) {
                 followedSession.current = "";
                 openedHoop.current = "";
-                onPracticeList();
+                onPracticeList(true);
               }
             }}
           >
@@ -1522,6 +1522,7 @@ export function WebSessions({
                                 </div>
                               )}
                               session={withClock}
+                              confirmedChanges={reply.document?.session.changes}
                               save={captureSave}
                               templates={templates}
                               blocked={busy || (!!pending && (!pending.held || online)) || !canRecord}

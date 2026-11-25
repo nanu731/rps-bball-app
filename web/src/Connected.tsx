@@ -1857,7 +1857,13 @@ function SharedTeam({
           initialPractice={practiceLink}
           initialChartSession={chartShortcut}
           initialHoop={hoopLink}
-          onPracticeList={() => refreshWork((revision) => revision + 1)}
+          onPracticeList={(returning) => {
+            if (returning) {
+              setPracticeLink("");
+              setHoopLink(undefined);
+            }
+            refreshWork((revision) => revision + 1);
+          }}
           practiceWork={work?.some((item) => item.kind === "practice" && isAssignment(item)) ? (
             <div className="actions">
               {work.filter((item) => item.kind === "practice" && isAssignment(item)).map((item) => (
