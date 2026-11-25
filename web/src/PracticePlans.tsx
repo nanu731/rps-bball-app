@@ -1,3 +1,4 @@
+import { shootingPlanName } from "./practice-shooting.ts";
 import { useEffect, useRef, useState } from "react";
 import { CoreServer, ServerError, readFileResponse } from "./server.ts";
 import { entryError, id } from "./domain.ts";
@@ -480,7 +481,7 @@ export function PracticePlans({
           <ol>
             {plan.builder?.plan.map((row) => (
               <li key={row.id}>
-                <strong>{row.name || "Drill name not entered"}</strong>
+                <strong>{shootingPlanName(row) || "Drill name not entered"}</strong>
                 <p>
                   {row.minutes
                     ? row.minutes + " minutes"
@@ -514,7 +515,7 @@ export function PracticePlans({
         <summary>Preview builder plan before sharing</summary>
         <p>Draft preview. Players see it after you save and share it.</p>
         {builderPreview.length ? <ol>{builderPreview.map(row=><li key={row.id}>
-          <strong>{row.name||"Drill name not entered"}</strong>
+          <strong>{shootingPlanName(row)||"Drill name not entered"}</strong>
           <p>{row.minutes ? row.minutes+" minutes":"Duration not entered"}</p>
           <p>{row.instructions||"Instructions not entered"}</p>
         </li>)}</ol>: <p>No drills entered yet.</p>}

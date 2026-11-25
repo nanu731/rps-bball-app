@@ -1,19 +1,22 @@
 import { useState } from "react";
 import { Scroller } from "./ui.tsx";
 
-export const rotationSpots = [
-  ["Right elbow", "Right short corner"],
-  ["Left elbow", "Right elbow"],
-  ["Left short corner", "Left elbow"],
-  ["Top of the key"],
-];
 const zones = [
   { spot: "Left short corner", x: 85, y: 78 },
   { spot: "Left elbow", x: 227, y: 202 },
   { spot: "Top of the key", x: 320, y: 362 },
   { spot: "Right elbow", x: 413, y: 202 },
   { spot: "Right short corner", x: 555, y: 78 },
+  { spot: "Left corner three", x: 46, y: 154 },
+  { spot: "Left elbow three", x: 102, y: 293 },
+  { spot: "Top of key three", x: 320, y: 372 },
+  { spot: "Right elbow three", x: 538, y: 293 },
+  { spot: "Right corner three", x: 594, y: 154 },
 ];
+export function orderedShootingLocations(spots: readonly string[]) {
+  return zones.filter((zone) => spots.includes(zone.spot)).sort((a, b) => a.x - b.x).map((zone) => zone.spot);
+}
+
 // Nineteen equal-size slots fit within each ring. Additional attempts get another sheet.
 const slots = [{ x: 0, y: 0 }];
 for (const radius of [18, 36]) {
@@ -69,12 +72,15 @@ export function SpotLocationCourt({
 export function SpotChart({
   name,
   shots,
+  locations,
 }: {
   name: string;
+  locations: string[];
   shots: { spot: string; make: boolean; estimated?: boolean }[];
 }) {
   const [sheet, setSheet] = useState(0);
-  const results = zones.map((zone) => ({
+  const compact = locations.length > 5;
+  const results = zones.filter((zone) => locations.includes(zone.spot)).map((zone) => ({
     ...zone,
     attempts: shots.filter((s) => s.spot === zone.spot),
   }));
@@ -114,7 +120,7 @@ export function SpotChart({
           {results.map(({ spot, x, y, attempts }) => (
             <g key={spot} transform={`translate(${x} ${y})`}>
               <circle
-                r="48"
+                r={compact ? 34 : 48}
                 fill="var(--surface)"
                 stroke="var(--muted)"
                 strokeWidth="1.8"
@@ -124,7 +130,7 @@ export function SpotChart({
                 .map((s, i) => (
                   <g
                     key={i}
-                    transform={`translate(${slots[i].x} ${slots[i].y})`}
+                    transform={`scale(${compact ? 0.7 : 1}) translate(${slots[i].x} ${slots[i].y})`}
                     stroke={s.make ? "var(--accent)" : "var(--text)"}
                     strokeWidth="2.8"
                     fill="none"
@@ -137,10 +143,10 @@ export function SpotChart({
                   </g>
                 ))}
               <text
-                y={spot === "Top of the key" ? -56 : 69}
-                textAnchor="middle"
+                y={spot === "Top of the key" || spot === "Top of key three" ? (compact ? -42 : -56) : (compact ? 51 : 69)}
+                textAnchor={x < 75 ? "start" : x > 565 ? "end" : "middle"}
                 fill="var(--text)"
-                fontSize="16"
+                fontSize={compact ? 14 : 16}
                 fontWeight="650"
               >
                 {spot}

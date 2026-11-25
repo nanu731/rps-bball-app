@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { Observation, Session, Template } from "./domain.ts";
 import { currentObservations, id } from "./domain.ts";
 import "./spot-shooting.css";
-import { SpotChart, SpotLocationCourt, rotationSpots } from "./SpotChart.tsx";
+import { orderedShootingLocations, SpotChart, SpotLocationCourt } from "./SpotChart.tsx";
+import { parseShootingHoop, shootingFormats, shootingHoop, shootingHoopLabel, type ShootingOccurrence } from "./practice-shooting.ts";
 
 // Fixed template identities keep the built-in drill distinct from coach-named drills in existing practice snapshots.
 const member: Template = {
@@ -32,11 +33,6 @@ const turn: Template = {
   name: "Spot shooting turn",
   definition: "Position in the hoop's shooting order.",
 };
-const hoopPattern = /^Hoop ([1-9]\d?)(?: \/ Run ([1-9]\d*))?$/;
-const starts = ["Right elbow", "Right elbow", "Left elbow", "Top of the key"];
-function runOf(note: string) {
-  return Number(note.split(" · ")[0].split(" / Run ")[1] ?? 1);
-}
 export function isSpotObservation(o: Observation) {
   return [member.id, phase.id, attempt.id, turn.id].includes(o.template.id);
 }
@@ -72,9 +68,8 @@ function readShots(records: Observation[], history: Observation[]) {
       )
         return [];
       const [hoop, rotation, spot, estimate] = o.note.split(" · ");
-      const spots: readonly string[] =
-        rotationSpots[Number(rotation) - 1] ?? [];
-      if (!hoopPattern.test(hoop) || !spots.includes(spot)) return [];
+      const scope = parseShootingHoop(hoop);
+      if (!scope || !shootingFormats[scope.drill?.format ?? 12].rotations[Number(rotation) - 1]?.includes(spot)) return [];
       return [
         {
           id: o.id,
@@ -103,23 +98,35 @@ export function SpotShooting({
   playerFilter = "all",
   hoopKey,
   startRun = 1,
+  occurrence,
 }: {
   session: Session;
   onChange?: (s: Session) => void;
   playerFilter?: string;
   hoopKey?: string;
   startRun?: number;
+  occurrence?: ShootingOccurrence;
 }) {
   const [localHoop, setHoop] = useState("Hoop 1");
   const [selectedRun, setRun] = useState(startRun);
-  const run = hoopKey ? runOf(hoopKey) : selectedRun;
-  const hoop = hoopKey ?? (run === 1 ? localHoop : localHoop + " / Run " + run);
+  const explicitHoop = hoopKey ? parseShootingHoop(hoopKey) : undefined;
+  const drill = explicitHoop?.drill ?? occurrence;
+  const run = explicitHoop?.run ?? selectedRun;
+  const format = drill?.format ?? 12;
+  const { title, rotations, starts } = shootingFormats[format];
+  const lastRotation = rotations.length;
+  const phaseTemplate = format === 25 ? { ...phase, version: 2, definition: "Rotations 1 to 7; 8 means the group finished." } : phase;
+  const hoop = hoopKey ?? shootingHoop(localHoop, run, drill);
   const records = currentObservations(s.observations).filter(isSpotObservation);
+  const inRun = (note: string) => {
+    const parsed = parseShootingHoop(note);
+    return !!parsed && (drill ? parsed.drill?.id === drill.id && parsed.drill.format === format : !parsed.drill && parsed.run === run);
+  };
   const occupied = records
-    .filter((o) => o.template.id === phase.id && runOf(o.note) === run)
+    .filter((o) => o.template.id === phase.id && inRun(o.note))
     .flatMap((o) => {
-      const match = hoopPattern.exec(o.note);
-      return match ? [Number(match[1])] : [];
+      const parsed = parseShootingHoop(o.note);
+      return parsed ? [Number(parsed.hoop.slice(5))] : [];
     });
   const lastStation = Math.max(3, ...occupied, Number(localHoop.slice(5)));
   const nextStation = occupied.includes(lastStation)
@@ -130,7 +137,10 @@ export function SpotShooting({
     (_, i) => "Hoop " + (i + 1),
   );
   const knownRuns = Array.from(
-    new Set([1, run, ...records.map((o) => runOf(o.note))]),
+    new Set([1, run, ...records.flatMap((o) => {
+      const parsed = parseShootingHoop(o.note);
+      return parsed && !parsed.drill ? [parsed.run] : [];
+    })]),
   ).sort((a, b) => a - b);
   const [picked, setPicked] = useState<string[]>([]);
   const [editingGroup, setEditingGroup] = useState(false);
@@ -145,7 +155,7 @@ export function SpotShooting({
           o.template.id === member.id &&
           o.playerID &&
           o.note !== hoop &&
-          runOf(o.note) === run,
+          inRun(o.note),
       )
       .map((o) => [o.playerID, o.note.split(" / ")[0]]),
   );
@@ -161,7 +171,7 @@ export function SpotShooting({
   const shooter = group[index];
   const shots = readShots(records, s.observations);
   const hoopShots = shots.filter((shot) => shot.hoop === hoop);
-  const spots = rotationSpots[round - 1] ?? [];
+  const spots = rotations[round - 1] ?? [];
   const last = hoopShots.at(-1);
   const turnShots = hoopShots.filter(
     (a) => a.rotation === round && a.playerID === shooter?.id,
@@ -213,7 +223,7 @@ export function SpotShooting({
     }
     append([
       ...picked.map((p) => observed(member, p, hoop, {})),
-      observed(phase, null, hoop, { count: "1" }),
+      observed(phaseTemplate, null, hoop, { count: "1" }),
       observed(turn, null, hoop, { count: "0" }),
     ]);
     reset();
@@ -243,7 +253,7 @@ export function SpotShooting({
     } else {
       append([
         observed(
-          phase,
+          phaseTemplate,
           null,
           hoop,
           { count: String(round + 1) },
@@ -255,16 +265,17 @@ export function SpotShooting({
     setSpot("");
     setMessage("");
   }
-  const results = !onChange || round === 5;
+  const finished = round === lastRotation + 1;
+  const results = !onChange || finished;
   const scopeShots = onChange
     ? hoopShots
-    : shots.filter((a) => runOf(a.hoop) === run);
+    : shots.filter((a) => inRun(a.hoop));
   const participants = new Set(
     records
       .filter(
         (o) =>
           o.template.id === member.id &&
-          (onChange ? o.note === hoop : runOf(o.note) === run),
+          (onChange ? o.note === hoop : inRun(o.note)),
       )
       .map((o) => o.playerID),
   );
@@ -275,15 +286,15 @@ export function SpotShooting({
       (playerFilter === "all" || playerFilter === p.id),
   );
   const chartPlayer = resultPlayers.find((p) => p.id === chart);
-  if (!onChange && !records.length) return null;
+  if (!onChange && !records.some((o) => inRun(o.note))) return null;
   if (onChange && !s.players.length)
     return (
-      <p>Include players in this practice before starting spot shooting.</p>
+      <p>Include players in this practice before starting the shooting drill.</p>
     );
   return (
-    <section className="spot-drill" aria-label="Spot shooting drill">
+    <section className="spot-drill" aria-label={title + " drill"}>
       <div className="section-heading">
-        <h2>Spot shooting</h2>
+        <h2>{title}</h2>
         {!hoopKey && onChange && (
           <label className="field">
             Hoop
@@ -300,7 +311,7 @@ export function SpotShooting({
             </select>
           </label>
         )}
-        {!hoopKey && (knownRuns.length > 1 || (onChange && round === 5)) && (
+        {!hoopKey && !drill && (knownRuns.length > 1 || (onChange && finished)) && (
           <label className="field">
             Drill run
             <select
@@ -315,7 +326,7 @@ export function SpotShooting({
                   Run {n}
                 </option>
               ))}
-              {onChange && round === 5 && (
+              {onChange && finished && (
                 <option value={Math.max(...knownRuns) + 1}>
                   Start another run
                 </option>
@@ -333,14 +344,19 @@ export function SpotShooting({
             <SpotChart
               key={chartPlayer.id}
               name={chartPlayer.name}
+              locations={[...new Set(rotations.flat())]}
               shots={scopeShots.filter((a) => a.playerID === chartPlayer.id)}
             />
           </>
         ) : (
           <>
-            <h3>{onChange ? hoop + " results" : "Practice totals"}</h3>
+            <h3>{onChange ? shootingHoopLabel(hoop) + " results" : "Practice totals"}</h3>
+            {!onChange && playerFilter === "all" && scopeShots.length > 0 && (
+              <p>Team total: {scopeShots.filter((shot) => shot.make).length} made ·{" "}
+                {scopeShots.filter((shot) => !shot.make).length} missed · {scopeShots.length} attempts</p>
+            )}
             {!resultPlayers.length ? (
-              <p>No spot shooting recorded for this selection.</p>
+              <p>No shots recorded for this selection.</p>
             ) : (
               <div className="ledger-rows">
                 {resultPlayers.map((p) => {
@@ -419,9 +435,9 @@ export function SpotShooting({
             </button>
           </div>
           <aside>
-            <h3>Four rotations</h3>
+            <h3>Shooting rotations</h3>
             <ol>
-              {rotationSpots.map((places, i) => (
+              {rotations.map((places, i) => (
                 <li key={i}>{places.join(" & ")}</li>
               ))}
             </ol>
@@ -431,7 +447,7 @@ export function SpotShooting({
         <>
           <div className="section-heading">
             <strong>
-              {hoop} · Rotation {round} of 4
+              {shootingHoopLabel(hoop)} · Rotation {round} of {lastRotation}
             </strong>
             {!hoopKey && (
               <button
@@ -448,16 +464,7 @@ export function SpotShooting({
           {shooter ? (
             <div className="drill-station">
               <div className="drill-court">
-                <h3>
-                  {
-                    [
-                      "Right side",
-                      "Elbow to elbow",
-                      "Left side",
-                      "Top of the key",
-                    ][round - 1]
-                  }
-                </h3>
+                <h3>{spots.join(" to ")}</h3>
                 <SpotLocationCourt spot={spot} spots={spots} />
                 <div
                   className="spot-locations"
@@ -467,7 +474,7 @@ export function SpotShooting({
                   {spots.length === 1 ? (
                     <strong>{spot} · 3PT</strong>
                   ) : (
-                    spots.map((place) => (
+                    orderedShootingLocations(spots).map((place) => (
                       <button
                         key={place}
                         type="button"
@@ -523,7 +530,7 @@ export function SpotShooting({
                 call.
               </p>
               <button type="button" className="primary" onClick={advance}>
-                {round === 4 ? "Finish drill" : "Next rotation"}
+                {round === lastRotation ? "Finish drill" : "Next rotation"}
               </button>
             </div>
           )}
@@ -559,6 +566,7 @@ export function SpotShooting({
           shots={hoopShots}
           hoop={hoop}
           round={round}
+          format={format}
           append={append}
         />
       )}
@@ -571,6 +579,7 @@ function Corrections({
   shots,
   hoop,
   round,
+  format,
   append,
 }: {
   players: Session["players"];
@@ -578,10 +587,12 @@ function Corrections({
   shots: Shot[];
   hoop: string;
   round: number;
+  format: ShootingOccurrence["format"];
   append: (items: Observation[]) => void;
 }) {
+  const { rotations, starts } = shootingFormats[format];
   const [player, setPlayer] = useState(players[0]?.id ?? "");
-  const [rotation, setRotation] = useState(Math.min(round, 4));
+  const [rotation, setRotation] = useState(Math.min(round, rotations.length));
   const [shotID, setShotID] = useState("");
   const [target, setTarget] = useState("");
   const [makes, setMakes] = useState<string | null>(null);
@@ -616,7 +627,7 @@ function Corrections({
     }
     const revised: Observation[] = [];
     const counts = new Map(
-      rotationSpots[rotation - 1].map((place) => [
+      rotations[rotation - 1].map((place) => [
         place,
         shots.filter((s) => s.playerID === player && s.spot === place).length,
       ]),
@@ -680,7 +691,7 @@ function Corrections({
               resetForm();
             }}
           >
-            {rotationSpots.slice(0, Math.min(round, 4)).map((_, i) => (
+            {rotations.slice(0, round).map((_, i) => (
               <option value={i + 1} key={i}>
                 Rotation {i + 1}
               </option>

@@ -298,9 +298,9 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
         'spots': ['Spot '+str(i) for i in range(1, 10)], 'plan': [], 'shooting': {}, 'ft': {},
         'observations': [], 'changes': [], 'savedAt': at}}
 
-    def command(actor, action, revision, document=None, arg=None, session=practice):
+    def command(actor, action, revision, document=None, arg=None, session=None):
         return rpc(actor, 'web_session_command', p_team_id=team, p_operation_id=uid(),
-                   p_action=action, p_session_id=session, p_expected_revision=revision,
+                   p_action=action, p_session_id=session or practice, p_expected_revision=revision,
                    p_expected_access_revision=access(actor)['access_revision'],
                    p_document=document, p_argument=arg or {})
 
@@ -310,16 +310,19 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
                  3: ('attempt', 'makes', 'One observed shot, identified by hoop, rotation and named spot.'),
                  4: ('turn', 'count', "Position in the hoop's shooting order.")}
         name, field, definition = names[kind]
+        long_rotation = kind == 2 and hoop.endswith(' / 25')
+        if long_rotation:
+            definition = 'Rotations 1 to 7; 8 means the group finished.'
         return dict(id=uid(), playerID=player_id, at=at, note=hoop+suffix, values=values or {},
                     template=dict(id='92b0e320-f0e6-44c9-bd56-f9b5e27daa0'+str(kind),
-                                  name='Spot shooting '+name, kind=field, definition=definition, version=1),
+                                  name='Spot shooting '+name, kind=field, definition=definition, version=2 if long_rotation else 1),
                     **extra)
 
     def attempt(hoop, shooter, made='0', suffix=' · 1 · Right elbow', **extra):
         return observation(3, hoop, shooter, {'made': made, 'attempts': '1'}, suffix, **extra)
 
-    def save(actor, hoop, expected, observations, operation=None, session=practice):
-        return rpc(actor, 'web_save_spot_hoop', p_team_id=team, p_session_id=session, p_hoop=hoop,
+    def save(actor, hoop, expected, observations, operation=None, session=None):
+        return rpc(actor, 'web_save_spot_hoop', p_team_id=team, p_session_id=session or practice, p_hoop=hoop,
                    p_expected_count=expected, p_observations=observations, p_command_id=operation or uid())
 
     def state(actor):
@@ -484,6 +487,102 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     assert sql("""select not has_function_privilege('anon',
         'public.web_save_spot_hoop(uuid,uuid,text,integer,jsonb,uuid)','EXECUTE')""") == 't'
     print('PASS current grants gate saves and receipts; recorder table and anonymous RPC access are closed', flush=True)
+    legacy_practice = practice
+    legacy_snapshot = state(owner)
+    practice = uid()
+    short_id, long_id, repeat_id = uid(), uid(), uid()
+
+    def plan_row(row, minutes):
+        name = str(minutes) + ' minute shooting'
+        return dict(id=row, name=name, minutes=str(minutes), instructions='TEST ONLY protocol',
+                    template=dict(id='92b0e320-f0e6-44c9-bd56-f9b5e27daa0'+('7' if minutes==25 else '6'),
+                                  name=name, kind='note', definition='TEST ONLY protocol',
+                                  version=1 if minutes==25 else 2))
+
+    plan = deepcopy(doc)
+    plan['session'].update(id=practice, title='TEST ONLY planned shooting',
+                           plan=[plan_row(short_id, 12), plan_row(long_id, 25), plan_row(repeat_id, 25)])
+    command(coach, 'create', 0, plan)
+
+    def start_group(hoop, player_id):
+        return [observation(1, hoop, player_id), observation(2, hoop, values={'count':'1'}),
+                observation(4, hoop, values={'count':'0'})]
+
+    midrange = [('Right elbow', 'Right short corner'), ('Right elbow','Left elbow'), ('Left elbow','Left short corner')]
+    long_rotations = midrange + [('Right corner three','Right elbow three'), ('Right elbow three','Top of key three'),
+                                 ('Top of key three','Left elbow three'), ('Left elbow three','Left corner three')]
+    short_rotations = midrange + [('Top of the key',)]
+    long_hoop = f'Hoop 1 / Drill {long_id} / 25'
+    partner = f'Hoop 2 / Drill {long_id} / 25'
+    short_hoop = f'Hoop 1 / Drill {short_id} / 12'
+    repeat_hoop = f'Hoop 1 / Drill {repeat_id} / 25'
+    wrong_hoop = f'Hoop 1 / Drill {short_id} / 25'
+    denied('wrong format for saved drill row', '22023', lambda: save(coach, wrong_hoop, 0, start_group(wrong_hoop, roster)))
+    missing = f'Hoop 3 / Drill {uid()} / 25'
+    denied('unknown occurrence', '22023', lambda: save(coach, missing, 0, start_group(missing, roster)))
+    op = uid()
+    first = start_group(long_hoop, roster)
+    paired = start_group(partner, second)
+    with ThreadPoolExecutor(max_workers=2) as writers:
+        a = writers.submit(save, coach, long_hoop, 0, first, op)
+        b = writers.submit(save, manager, partner, 0, paired)
+        original, _ = a.result(), b.result()
+    assert save(coach, long_hoop, 0, first, op) == original
+    assert state(coach)['spot_hoops'] == {long_hoop: True, partner: False}
+    denied('different recorder cannot open same planned hoop again', '42501',
+           lambda: save(manager, long_hoop, 0, start_group(long_hoop, second)))
+    duplicate = f'Hoop 3 / Drill {long_id} / 25'
+    denied('player limited to one hoop per occurrence', 'PT409',
+           lambda: save(manager, duplicate, 0, start_group(duplicate, roster)))
+    denied('long rotation does not accept a short-only location', '22023',
+           lambda: save(coach, long_hoop, len(first), [attempt(long_hoop, roster, suffix=' · 4 · Top of the key')]))
+    assert state(viewer)['document'] is None
+
+    short = start_group(short_hoop, roster)
+    repeated = start_group(repeat_hoop, roster)
+    assert save(coach, short_hoop, 0, short)['count'] == 3
+    assert save(manager, repeat_hoop, 0, repeated)['count'] == 3
+
+    def capture_rounds(actor, hoop, shooter, history, rotations, start=1, end=None):
+        phase_id, turn_id = history[-2]['id'], history[-1]['id']
+        added = []
+        for number in range(start, (end or len(rotations)) + 1):
+            for index, spot in enumerate(rotations[number-1]):
+                added.append(attempt(hoop, shooter, str(index % 2), suffix=f' · {number} · {spot}'))
+            turn = observation(4, hoop, values={'count':'1'}, supersedes=turn_id)
+            advanced = observation(2, hoop, values={'count':str(number+1)}, supersedes=phase_id)
+            reset = observation(4, hoop, values={'count':'0'}, supersedes=turn['id'])
+            added.extend([turn, advanced, reset])
+            phase_id, turn_id = advanced['id'], reset['id']
+        save(actor, hoop, len(history), added)
+        return history + added
+
+    capture_rounds(manager, partner, second, paired, long_rotations)
+    capture_rounds(coach, short_hoop, roster, short, short_rotations)
+    capture_rounds(manager, repeat_hoop, roster, repeated, long_rotations)
+    first = capture_rounds(coach, long_hoop, roster, first, long_rotations, end=4)
+    assert first[-2]['values']['count'] == '5'
+    denied('long round five is active and blocks publication', 'PT409',
+           lambda: command(coach, 'submit', state(owner)['session']['revision']))
+    capture_rounds(coach, long_hoop, roster, first, long_rotations, start=5)
+    result = command(coach, 'submit', state(owner)['session']['revision'])
+    assert state(viewer)['document'] is None
+    published = command(manager, 'review', result['session']['revision'], arg={'approve':True})
+    assert state(viewer)['document_snapshot_id'] == published['session']['accepted_snapshot_id']
+    accepted_rows = records(state(viewer))
+    for hoop, rotation_set in [(long_hoop, long_rotations), (partner, long_rotations), (short_hoop, short_rotations), (repeat_hoop, long_rotations)]:
+        assert [row['note'] for row in accepted_rows if row['note'].startswith(hoop+' · ')] == [
+            f'{hoop} · {number} · {spot}' for number, spots in enumerate(rotation_set, 1) for spot in spots
+        ]
+
+    copy_id = uid()
+    copied = deepcopy(plan)
+    copied['session'].update(id=copy_id, title='TEST ONLY copied shooting practice')
+    command(coach, 'create', 0, copied, session=copy_id)
+    assert save(coach, long_hoop, 0, start_group(long_hoop, roster), session=copy_id)['count'] == 3
+    assert len(records(state(viewer))) == len(accepted_rows)
+    assert records(rpc(owner,'web_session_state',p_team_id=team,p_session_id=legacy_practice)) == records(legacy_snapshot)
+    print('PASS planned 12/25 minute occurrences, seven rotations, isolated copy and accepted player readback', flush=True)
 
 
 if __name__ == '__main__':

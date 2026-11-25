@@ -10,6 +10,7 @@ import {
 import { CoreServer, ServerError } from "./server.ts";
 import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
 import { download } from "./ui.tsx";
+import { isShootingFinished, parseShootingHoop, shootingFormats, shootingHoop, shootingHoopLabel, type ShootingOccurrence } from "./practice-shooting.ts";
 
 type Batch = {
   hoop: string;
@@ -28,6 +29,7 @@ export function SharedSpotRecorder({
   actor,
   revision,
   initialHoop,
+  occurrence,
   storageKey,
   back,
   refresh,
@@ -40,6 +42,7 @@ export function SharedSpotRecorder({
   actor: string;
   revision: number;
   initialHoop?: string;
+  occurrence?: ShootingOccurrence;
   storageKey: string;
   back: () => void;
   refresh: () => Promise<void>;
@@ -52,7 +55,7 @@ export function SharedSpotRecorder({
       if (
         !value ||
         typeof value.hoop !== "string" ||
-        !/^Hoop [1-9]\d?(?: \/ Run [1-9]\d{0,7})?$/.test(value.hoop) ||
+        parseShootingHoop(value.hoop)?.key !== value.hoop ||
         typeof value.operation !== "string" ||
         !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
           value.operation,
@@ -93,12 +96,15 @@ export function SharedSpotRecorder({
       return { hoop: "", expected: 0, rows: [], operation: "", sent: true };
     }
   });
-  const [hoop, setHoop] = useState((batch?.hoop || initialHoop || "Hoop 1").split(" / ")[0]);
-  const [run, setRun] = useState(Number((batch?.hoop || initialHoop)?.split(" / Run ")[1] ?? 1));
+  const [opened] = useState(() => parseShootingHoop(batch?.hoop || initialHoop || ""));
+  const drill = opened ? opened.drill : occurrence;
+  const [hoop, setHoop] = useState(opened?.hoop ?? "Hoop 1");
+  const [run, setRun] = useState(opened?.run ?? 1);
   const [busy, setBusy] = useState(false),
     gate = useRef(false);
   const [notice, setNotice] = useState("");
-  const key = run === 1 ? hoop : hoop + " / Run " + run;
+  const key = shootingHoop(hoop, run, drill);
+  const stationLabel = shootingHoopLabel(key);
   const anotherRecorder = claims?.[key] === false;
   const confirmed = session.observations.filter(
     (o) => isSpotObservation(o) && o.note.split(" · ")[0] === key,
@@ -177,8 +183,8 @@ export function SharedSpotRecorder({
       const when = Number.isFinite(savedAt) ? " · " + new Date(savedAt).toLocaleTimeString() : "";
       setNotice(
         pending.expected === 0
-          ? key + " is ready. Record shots on the coach’s call."
-          : key + " saved to practice" + when + ".",
+          ? stationLabel + " is ready. Record shots on the coach’s call."
+          : stationLabel + " saved to practice" + when + ".",
       );
     } catch (e) {
       if (e instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(e.code)) {
@@ -237,7 +243,7 @@ export function SharedSpotRecorder({
           "Handoff could not be confirmed. Reload the practice before continuing.",
         );
       await refresh();
-      setNotice("You’re recording at " + key + ".");
+      setNotice("You’re recording at " + stationLabel + ".");
     } catch (e) {
       if (e instanceof ServerError && ["PT409", "409"].includes(e.code)) {
         try {
@@ -272,29 +278,17 @@ export function SharedSpotRecorder({
         <button onClick={back}>Back to practice</button>
       </section>
     );
-  const runs = [
-    ...new Set([
-      1,
-      run,
-      ...session.observations
-        .filter(isSpotObservation)
-        .map((o) => Number(o.note.match(/ \/ Run (\d+)/)?.[1] ?? 1))
-        .filter(Number.isSafeInteger),
-    ]),
-  ].sort((a, b) => a - b);
-  const usedHoops = session.observations
-    .filter(isSpotObservation)
-    .map((o) => Number(o.note.match(/^Hoop ([1-9]\d?)(?: |$)/)?.[1] ?? 0));
-  const highest = Math.min(
-    99,
-    Math.max(3, Number(hoop.slice(5)), ...usedHoops),
-  );
+  const stations = session.observations.filter(isSpotObservation)
+    .flatMap((o) => {
+      const parsed = parseShootingHoop(o.note);
+      return parsed && (drill ? parsed.drill?.id === drill.id : !parsed.drill) ? [parsed] : [];
+    });
+  const runs = [...new Set([1, run, ...stations.map((station) => station.run)])].sort((a, b) => a - b);
+  const highest = Math.min(99, Math.max(3, Number(hoop.slice(5)), ...stations.map((station) => Number(station.hoop.slice(5)))));
   const latest = runs.at(-1)!;
   const completed = session.observations.some(
-    (o) =>
-      o.template.id.endsWith("daa02") &&
-      o.values.count === "5" &&
-      o.note === (latest === 1 ? hoop : hoop + " / Run " + latest),
+    (o) => o.template.id.endsWith("daa02") &&
+      o.note === shootingHoop(hoop, latest, drill) && isShootingFinished(o.note, o.values.count),
   );
   return (
     <section>
@@ -302,8 +296,9 @@ export function SharedSpotRecorder({
         Back to practice
       </button>
       <h2>{session.title}</h2>
+      {drill && <p>{shootingFormats[drill.format].title} · Drill {session.plan.findIndex((row) => row.id === drill.id) + 1}</p>}
       <details open={!confirmed.length}>
-        <summary>Recording station · {key}</summary>
+        <summary>Recording station · {stationLabel}</summary>
       <fieldset className="entry-fields" disabled={!!batch || busy}>
         <label>
           Hoop{" "}
@@ -322,7 +317,7 @@ export function SharedSpotRecorder({
             ))}
           </select>
         </label>
-        {(runs.length > 1 || completed) && (
+        {!drill && (runs.length > 1 || completed) && (
           <label>
             Drill run{" "}
             <select
@@ -368,7 +363,7 @@ export function SharedSpotRecorder({
         {busy ? "Checking the hoop with the team…" : notice || (batch?.sent ? "Confirm the last save before recording more shots." :
           confirmed.length ? `Last confirmed hoop activity ${new Date(confirmed.at(-1)!.at).toLocaleString()}. Saved to the team draft.` : "")}
       </p>
-        {batch && <p>{batch.hoop} · {batch.rows.length} {batch.rows.length === 1 ? "change" : "changes"} held on this tab.</p>}
+        {batch && <p>{shootingHoopLabel(batch.hoop)} · {batch.rows.length} {batch.rows.length === 1 ? "change" : "changes"} held on this tab.</p>}
       <button
         type="button"
         className="primary"

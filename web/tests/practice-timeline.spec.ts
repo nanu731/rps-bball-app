@@ -15,11 +15,11 @@ test("planned drills and recorded activities remain separate when the practice i
   await expect(timeline.getByRole("listitem")).toHaveCount(0);
   await expect(page.getByText("Name the nine shooting spots")).toHaveCount(0);
   await expect(page.getByLabel("Drill name", { exact: true })).toHaveValue(
-    "Spot shooting",
+    "12 minute shooting",
   );
   await page
     .getByLabel("Add from a reusable template")
-    .selectOption({ label: "Spot shooting" });
+    .selectOption({ label: "12 minute shooting" });
   await expect(page.getByLabel("Drill name", { exact: true })).toHaveCount(2);
   await expect(timeline.getByRole("listitem")).toHaveCount(0);
   await page.clock.setFixedTime(new Date("2030-11-20T14:00:00Z"));
@@ -39,6 +39,7 @@ test("planned drills and recorded activities remain separate when the practice i
   // The group's earlier shots arrive after the manager has logged scrimmage.
   await page.clock.setFixedTime(new Date("2030-11-20T14:10:00Z"));
   await page.getByRole("button", { name: "Shooting", exact: true }).click();
+  await page.getByRole("button", { name: "Record 12 minute shooting", exact: true }).first().click();
   await page.getByRole("checkbox", { name: /TEST ONLY Player A/ }).check();
   await page.getByRole("button", { name: "Start rotation 1" }).click();
   await page.getByRole("button", { name: "Plan", exact: true }).click();
@@ -56,7 +57,7 @@ test("planned drills and recorded activities remain separate when the practice i
   await openPractice();
   await expect(timeline.getByRole("listitem")).toContainText([
     "Stretches",
-    "Spot shooting",
+    "12 minute shooting · Drill 1",
     "Scrimmage",
   ]);
 });

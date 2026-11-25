@@ -5,7 +5,7 @@ type Post = { title: string; message: string; date: string };
 const key = "teamstats.tablet.announcements.v1";
 const example: Post = {
   title: "Meet in the upper gym",
-  message: "Head to your hoop for spot shooting before team practice.",
+  message: "Head to your hoop for 12 minute shooting before team practice.",
   date: "Sample coach",
 };
 
@@ -153,7 +153,7 @@ export function PreviewHome({
               <p>{practice.date}</p>
               <div className="actions">
                 <button onClick={() => openPractice(true)}>
-                  Record spot shooting
+                  Record 12 minute shooting
                 </button>
                 <button onClick={() => openPractice(false)}>
                   Open practice

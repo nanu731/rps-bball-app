@@ -2,9 +2,10 @@ import { practiceCalendar, readPreference, rememberPreference, teamLink } from "
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
 import { SharedSpotRecorder } from "./SharedSpotRecorder.tsx";
+import { isShootingFinished, parseShootingHoop, shootingHoopLabel, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
 import { PracticePlans } from "./PracticePlans.tsx";
 import { useEffect, useRef, useState } from "react";
-import type { Player, Session, Template, Ledger } from "./domain.ts";
+import type { Player, Session, Template, Ledger, PlanItem } from "./domain.ts";
 import {
   currentEvents,
   currentObservations,
@@ -175,7 +176,7 @@ export function WebSessions({
   const [planCopy, setPlanCopy] = useState<(Pick<Session, "plan" | "spots" | "protocol"> & { seedTitle: string }) | null>(null);
   const followedSession=useRef("");
   const [useBoxShooting, setUseBoxShooting] = useState(true);
-  const [station, setStation] = useState<string | null>(null);
+  const [station, setStation] = useState<{ practice: string; occurrence?: ShootingOccurrence; assignedHoop?: string } | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -744,10 +745,10 @@ export function WebSessions({
     setNextPlan("");
     if(!nextPractice || selected) return;
     let current=true;
-    server.command<{kind:string;is_current:boolean;builder?:{plan?:{name:string}[]}}[]>(team,"web_plan_list",{p_practice_id:nextPractice.id})
+    server.command<{kind:string;is_current:boolean;builder?:{plan?:PlanItem[]}}[]>(team,"web_plan_list",{p_practice_id:nextPractice.id})
       .then(plans=>{if(current){
         const plan=plans.find(p=>p.is_current);
-        setNextPlan(plan?.kind==="pdf"?"Shared PDF plan":plan?.builder?.plan?.slice(0,3).map(item=>item.name).filter(Boolean).join(" · ") || (plan?"Shared practice plan":"No shared plan yet"));
+        setNextPlan(plan?.kind==="pdf"?"Shared PDF plan":plan?.builder?.plan?.slice(0,3).map(shootingPlanName).filter(Boolean).join(" · ") || (plan?"Shared practice plan":"No shared plan yet"));
       }}).catch((reason)=>{if(current){
         if(reason instanceof ServerError && ["401","403","42501"].includes(reason.code)) fail(reason);
         else setNextPlan("Shared plan could not be checked.");
@@ -781,7 +782,7 @@ export function WebSessions({
           .filter(
             (o) =>
               o.template.id === "92b0e320-f0e6-44c9-bd56-f9b5e27daa02" &&
-              o.values.count !== "5" &&
+              !isShootingFinished(o.note, o.values.count) &&
               Object.hasOwn(reply?.spot_hoops ?? {}, o.note),
           )
           .map((o) => o.note)
@@ -891,7 +892,8 @@ export function WebSessions({
     if (!initialHoop || initialHoop.practice !== selected || openedHoop.current === selected ||
         !canUseHoop || busy || pending || dirty || !reply?.spot_hoops) return;
     openedHoop.current = selected;
-    if (initialHoop.recover || reply.spot_hoops[initialHoop.name] === true) setStation(selected);
+    if (initialHoop.recover || reply.spot_hoops[initialHoop.name] === true)
+      setStation({ practice: selected, assignedHoop: initialHoop.name });
     else setError("This hoop is no longer assigned to you. Confirm your assignment before recording.");
   }, [initialHoop, selected, canUseHoop, reply, busy, pending, dirty]);
 
@@ -947,7 +949,12 @@ export function WebSessions({
       </div>
     </div>
   );
-  if (selected && station === selected && canUseHoop && withClock)
+  const openHoop = (occurrence?: ShootingOccurrence) => {
+    if (selected) setStation({ practice: selected, occurrence });
+  };
+  const plannedShooting = withClock?.plan.some(shootingOccurrence);
+  const unfinishedLegacyHoop = unfinishedHoops.some((key) => !parseShootingHoop(key)?.drill);
+  if (selected && station?.practice === selected && canUseHoop && withClock)
     return (
       <SharedSpotRecorder
         key={scope}
@@ -959,7 +966,8 @@ export function WebSessions({
         server={server}
         team={team}
         storageKey={scope + ":hoop"}
-        initialHoop={initialHoop?.practice === selected ? initialHoop.name : undefined}
+        initialHoop={station.assignedHoop}
+        occurrence={station.occurrence}
         refresh={() => state(selected, false, true)}
         back={() => setStation(null)}
       />
@@ -1240,14 +1248,14 @@ export function WebSessions({
               {current!.kind === "practice" && (
                 <a className={!canUseHoop || !unfinishedHoops.length ? "team-action" : undefined} href="#shared-practice-plan">View plan</a>
               )}
-              {canUseHoop && (
+              {canUseHoop && (!plannedShooting || unfinishedLegacyHoop) && (
                 <button
                   type="button"
                   className={unfinishedHoops.length ? "primary" : undefined}
                   disabled={busy || dirty || !!pending}
-                  onClick={() => setStation(selected)}
+                  onClick={() => openHoop()}
                 >
-                  Record at a hoop
+                  {plannedShooting ? "Resume earlier hoop run" : "Record at a hoop"}
                 </button>
               )}
               {current!.kind === "game" &&
@@ -1511,7 +1519,7 @@ export function WebSessions({
                             shared
                             onOpenHoop={
                               canUseHoop && !dirty
-                                ? () => setStation(selected)
+                                ? openHoop
                                 : undefined
                             }
                             hoopNeedsSave={!!canUseHoop && dirty}
@@ -1609,7 +1617,7 @@ export function WebSessions({
                         </button>
                         {!!unfinishedHoops.length && (
                           <p>
-                            Finish and save {unfinishedHoops.join(", ")} before
+                            Finish and save {unfinishedHoops.map(shootingHoopLabel).join(", ")} before
                             sending this practice for review.
                           </p>
                         )}

@@ -79,10 +79,18 @@ export type Template = {
 };
 export const spotShootingDrill: Template = {
   id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa06",
-  name: "Spot shooting",
+  name: "12 minute shooting",
   kind: "note",
   definition:
     "Right elbow and short corner, both elbows, left elbow and short corner, then top-of-key threes. Each player shoots for one minute per rotation.",
+  version: 2,
+};
+export const longShootingDrill: Template = {
+  id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa07",
+  name: "25 minute shooting",
+  kind: "note",
+  definition:
+    "Use the first three midrange rotations, then alternate between adjacent three-point spots from right corner to left corner while facing the hoop. Each player shoots for one minute per rotation.",
   version: 1,
 };
 export const completedActivity: Template = {

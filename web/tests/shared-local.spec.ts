@@ -2181,7 +2181,7 @@ for (const exit of ["cancel", "recover"] as const) {
       await page.getByRole("button", { name: "Back to practices", exact: true }).click();
     }
 
-    if (!(await name.isVisible())) await addPractice.click();
+    if (!(await name.isVisible())) await addPractice.press("Enter");
     await expect(name).toHaveValue("");
     await expect(page.getByText(/Copied builder drills and instructions/)).toHaveCount(0);
     if (exit === "cancel") {
@@ -2189,7 +2189,7 @@ for (const exit of ["cancel", "recover"] as const) {
       await page.getByRole("button", { name: "Copy plan to a new practice", exact: true }).click();
       await name.fill("TEST ONLY manually edited title");
       await cancelCopy.click();
-      if (!(await name.isVisible())) await addPractice.click();
+      if (!(await name.isVisible())) await addPractice.press("Enter");
       await expect(name).toHaveValue("TEST ONLY manually edited title");
       expect(requests).toHaveLength(0);
     }
@@ -2201,3 +2201,147 @@ for (const exit of ["cancel", "recover"] as const) {
     expect(requests.at(-1)?.p_document.session).toMatchObject({ title: plainTitle, plan: [], protocol: "" });
   });
 }
+
+test("signed planned shooting keeps held work on its occurrence and publishes 12 and 25 minute charts", async ({ page, browser }) => {
+  test.setTimeout(120000);
+  await signed(page);
+  const title = "TEST ONLY timed shooting " + randomUUID().slice(0, 8);
+  const practiceID = await createShared(page, "practice", title);
+  const template = page.getByLabel("Add from a reusable template");
+  await template.selectOption({ label: "12 minute shooting" });
+  await template.selectOption({ label: "25 minute shooting" });
+  await page.getByRole("button", { name: "Save team draft", exact: true }).click();
+  await expect(page.getByText(/Saved to team/)).toBeVisible();
+
+  const args = { p_team_id: fixture.team, p_session_id: practiceID };
+  const planned = await rpc("owner", "web_session_state", args);
+  const [short, long] = planned.document.session.plan;
+  expect([short, long]).toMatchObject([
+    { name: "12 minute shooting", minutes: "12" },
+    { name: "25 minute shooting", minutes: "25" },
+  ]);
+  const player = planned.document.session.players[0];
+  const start = async (name: string) => {
+    await page.getByRole("button", { name: "Record " + name, exact: true }).click();
+    await page.getByRole("checkbox", { name: new RegExp(player.name) }).check();
+    await page.getByRole("button", { name: "Start rotation 1", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Make for " + player.name, exact: true })).toBeEnabled();
+  };
+  const make = page.getByRole("button", { name: "Make for " + player.name, exact: true });
+  const miss = page.getByRole("button", { name: "Miss for " + player.name, exact: true });
+  const save = page.getByRole("button", { name: "Save hoop to practice", exact: true });
+  const back = page.getByRole("button", { name: "Back to practice", exact: true });
+  const spots = page.getByRole("group", { name: "Shooting location" });
+  const finishTurn = async (last: boolean) => {
+    await page.getByRole("button", { name: "Next shooter", exact: true }).click();
+    await page.getByRole("button", { name: last ? "Finish drill" : "Next rotation", exact: true }).click();
+  };
+  const perimeterRounds = [
+    ["Right corner three", "Right elbow three"],
+    ["Right elbow three", "Top of key three"],
+    ["Top of key three", "Left elbow three"],
+    ["Left elbow three", "Left corner three"],
+  ];
+  // The perimeter sequence starts at the right spot even though the left button comes first.
+  await start("25 minute shooting");
+  await make.click();
+  await miss.click();
+  await back.click();
+  await page.getByRole("button", { name: "Record 12 minute shooting", exact: true }).click();
+  await expect(page.getByText("25 minute shooting · Drill 2", { exact: true })).toBeVisible();
+  await expect(page.getByText(/2 changes held on this tab/)).toBeVisible();
+  await save.click();
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  const held = await rpc("owner", "web_session_state", args);
+  const attempted = (row: { values: { attempts?: string } }) => row.values.attempts === "1";
+  expect(held.document.session.observations.filter(attempted).map((row: { note: string }) => row.note)).toEqual([
+    `Hoop 1 / Drill ${long.id} / 25 · 1 · Right elbow`,
+    `Hoop 1 / Drill ${long.id} / 25 · 1 · Right short corner`,
+  ]);
+  await finishTurn(false);
+  for (let index = 1; index < 7; index++) {
+    const pair = perimeterRounds[index - 3];
+    if (pair) {
+      const [right, left] = pair;
+      await expect(spots.getByRole("button")).toHaveText([left, right]);
+      const buttons = await spots.getByRole("button").all();
+      const [leftBounds, rightBounds] = await Promise.all(buttons.map((button) => button.boundingBox()));
+      expect(leftBounds!.x + leftBounds!.width).toBeLessThanOrEqual(rightBounds!.x);
+      await expect(spots.getByRole("button", { name: right, exact: true })).toHaveAttribute("aria-pressed", "true");
+    }
+    await make.click();
+    if (pair) await expect(spots.getByRole("button", { name: pair[1], exact: true })).toHaveAttribute("aria-pressed", "true");
+    await miss.click();
+    await finishTurn(index === 6);
+  }
+  await save.click();
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await back.click();
+
+  await page.getByRole("button", { name: "Record 25 minute shooting", exact: true }).click();
+  await page.getByText("Recording station · Hoop 1 · 25 minute shooting", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Hoop", exact: true }).selectOption("Hoop 2");
+  const secondPlayer = planned.document.session.players[1];
+  await page.getByRole("checkbox", { name: new RegExp(secondPlayer.name) }).check();
+  await page.getByRole("button", { name: "Start rotation 1", exact: true }).click();
+  await page.getByRole("button", { name: "Make for " + secondPlayer.name, exact: true }).click();
+  for (let index = 0; index < 7; index++) await finishTurn(index === 6);
+  await save.click();
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await back.click();
+
+  await start("12 minute shooting");
+  for (let index = 0; index < 4; index++) {
+    if (index === 3) await expect(spots).toHaveText("Top of the key · 3PT");
+    await make.click();
+    await finishTurn(index === 3);
+  }
+  await save.click();
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await back.click();
+
+  const saved = await rpc("owner", "web_session_state", args);
+  const shots = saved.document.session.observations.filter(attempted);
+  expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 1 / Drill " + long.id + " / 25 · "))).toHaveLength(14);
+  expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 2 / Drill " + long.id + " / 25 · "))).toHaveLength(1);
+  expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 1 / Drill " + short.id + " / 12 · "))).toHaveLength(4);
+
+  await page.getByRole("button", { name: "Share saved builder plan", exact: true }).click();
+  await expect(page.getByText("Plan shared with the team. Practice results are separate.")).toBeVisible();
+  await page.getByRole("button", { name: "Copy plan to a new practice", exact: true }).click();
+  const copiedResponse = page.waitForResponse((response) => response.url().endsWith("/rpc/web_session_command") && response.request().postDataJSON()?.p_action === "create");
+  await page.getByRole("button", { name: "Create team practice", exact: true }).click();
+  const copy = (await (await copiedResponse).json()).document.session;
+  expect(copy.plan.map((row: { name: string }) => row.name)).toEqual([short.name, long.name]);
+  expect(copy.plan.map((row: { id: string }) => row.id)).not.toEqual([short.id, long.id]);
+  expect(copy.observations).toEqual([]);
+  await page.getByRole("button", { name: "Back to practices", exact: true }).click();
+  await openShared(page, title);
+
+  expect((await rpc("viewer", "web_session_state", args)).document).toBeNull();
+  await page.getByRole("button", { name: "Send for review", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: /Waiting for review/ })).toBeVisible();
+  const reviewer = await browser.newPage();
+  await signed(reviewer, "reviewer");
+  await openShared(reviewer, title);
+  reviewer.on("dialog", (dialog) => dialog.accept());
+  await reviewer.getByRole("button", { name: "Approve & publish", exact: true }).click();
+  await expect(reviewer.getByRole("status").filter({ hasText: /Published to team/ })).toBeVisible();
+  expect((await rpc("viewer", "web_session_state", args)).document_scope).toBe("accepted");
+
+  const viewer = await browser.newPage();
+  await signed(viewer, "viewer");
+  await openShared(viewer, title);
+  for (const [name, teamTotal, playerTotal, chartLocation] of [
+    ["25 minute shooting · Drill 2", "8 made · 7 missed · 15 attempts", "7 made · 7 missed · 14 attempts", "Left corner three"],
+    ["12 minute shooting · Drill 1", "4 made · 0 missed · 4 attempts", "4 made · 0 missed · 4 attempts", "Top of the key"],
+  ]) {
+    await viewer.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "View shooting results" }).click();
+    await expect(viewer.getByText("Team total: " + teamTotal, { exact: true })).toBeVisible();
+    await expect(viewer.getByText(playerTotal, { exact: true })).toBeVisible();
+    await viewer.getByRole("button", { name: "View shot chart for " + player.name, exact: true }).click();
+    const chart = viewer.getByRole("table", { name: "All attempts by shooting spot" });
+    await expect(chart.getByRole("rowheader", { name: chartLocation, exact: true })).toBeVisible();
+    await viewer.getByRole("button", { name: "Back to totals", exact: true }).click();
+  }
+});

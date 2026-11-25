@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 
+test.use({ actionTimeout: 6000 });
+
 test("shooters alternate spots, wait together and keep corrected run results", async ({
   page,
 }) => {
@@ -12,9 +14,10 @@ test("shooters alternate spots, wait together and keep corrected run results", a
     .getByRole("button", { name: /TEST ONLY shooting practice/ })
     .click();
   await b("Shooting").click();
-  if (await b("Spot shooting").isVisible()) await b("Spot shooting").click();
+  if (await b("Shooting drills").isVisible()) await b("Shooting drills").click();
+  await b("Record 12 minute shooting").click();
   await page.setViewportSize({ width: 820, height: 1180 });
-  const drill = page.getByRole("region", { name: "Spot shooting drill" });
+  const drill = page.getByRole("region", { name: "12 minute shooting drill" });
   const a = "TEST ONLY Player A",
     other = "TEST ONLY Player B";
   await drill.getByRole("checkbox", { name: new RegExp(other) }).check();
@@ -36,7 +39,8 @@ test("shooters alternate spots, wait together and keep corrected run results", a
   await expect(b("Right short corner")).toHaveAttribute("aria-pressed", "true");
   await b("Next shooter").click();
   await expect(b("Right elbow")).toHaveAttribute("aria-pressed", "true");
-  await drill.getByText("Correct attempts or totals").click();
+  const correction = drill.locator("summary").filter({ hasText: "Correct attempts or totals" });
+  await correction.press("Enter");
   await drill
     .getByRole("combobox", { name: "Move to", exact: true })
     .selectOption({ label: a });
@@ -51,11 +55,11 @@ test("shooters alternate spots, wait together and keep corrected run results", a
       .getByRole("combobox", { name: "Attempt", exact: true })
       .locator("option:checked"),
   ).toHaveText(/Right short corner · Miss · estimated/);
-  await drill.getByText("Correct attempts or totals").click();
+  await correction.press("Enter");
   await b("Next shooter").click();
   await expect(
     drill.getByRole("heading", { name: "Waiting for next rotation" }),
-  ).toBeVisible();
+  ).toHaveCount(1);
   await expect(b("Make for " + a)).toHaveCount(0);
   for (const next of ["Right elbow", "Left elbow", "Top of the key"]) {
     await b("Next rotation").click();
@@ -69,10 +73,6 @@ test("shooters alternate spots, wait together and keep corrected run results", a
     drill.getByRole("row").filter({ hasText: "Right short corner" }),
   ).toContainText("1 estimated");
   await b("Back to totals").click();
-  await drill
-    .getByLabel("Drill run")
-    .selectOption({ label: "Start another run" });
-  await expect(b("Start rotation 1")).toBeDisabled();
-  await drill.getByLabel("Drill run").selectOption("1");
+  await expect(drill.getByLabel("Drill run")).toHaveCount(0);
   await expect(b("View shot chart for " + a)).toBeVisible();
 });

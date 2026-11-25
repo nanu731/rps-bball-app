@@ -1,3 +1,4 @@
+import { shootingHoopLabel } from "./practice-shooting.ts";
 import { readPreference, rememberPreference, readTeamLink, teamLink, uuidPattern } from "./team-tools.ts";
 import { Announcements } from "./Announcements.tsx";
 import {
@@ -62,7 +63,7 @@ type TeamWork = { kind: "chart" | "practice" | "review"; target: string; title: 
 const isAssignment = (work: TeamWork) => work.reason === "assigned" || work.reason === "clock";
 const workAction = (work: TeamWork) => work.reason === "review" ? "Review saved entries" :
   work.reason === "correction" ? "Review correction request" : work.reason === "clock" ? "Open assigned game clock"
-    : work.hoop ? "Open assigned " + work.hoop.toLowerCase() : "Open assigned game chart";
+    : work.hoop ? "Open assigned " + shootingHoopLabel(work.hoop).toLowerCase() : "Open assigned game chart";
 const kinds = Object.keys(KIND_LABEL) as Kind[];
 const capabilityLabel = (cap: string) =>
   ({
@@ -1783,7 +1784,7 @@ function SharedTeam({
                 work.filter(isAssignment).length > 1 ? work.filter(isAssignment).length : 1)
               .map((item) => (
                 <li key={[item.kind,item.target,item.reason,item.hoop,item.session].join(":")}>
-                  <strong>{item.title}</strong> · {item.date}{item.hoop ? ` · ${item.hoop}` : ""}
+                  <strong>{item.title}</strong> · {item.date}{item.hoop ? ` · ${shootingHoopLabel(item.hoop)}` : ""}
                   <p>Last team update <time dateTime={item.saved_at}>{new Date(item.saved_at).toLocaleString()}</time>.
                     Saved drafts are visible only to authorized staff.</p>
                   <button type="button" onClick={() => void openWork(item)}>{workAction(item)}</button>

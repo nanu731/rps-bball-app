@@ -1,9 +1,11 @@
+import { parseShootingHoop, shootingFormats, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
 import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
 import { useId, useState } from "react";
-import type { Pair, Session, Template, Values } from "./domain.ts";
+import type { Pair, PlanItem, Session, Template, Values } from "./domain.ts";
 import {
   completedActivity,
   spotShootingDrill,
+  longShootingDrill,
   entryError,
   count,
   id,
@@ -33,7 +35,7 @@ export function Practice({
   canRecord?: boolean;
   startWithSpotShooting?: boolean;
   onAddActivity?: (name: string) => Promise<boolean>;
-  onOpenHoop?: () => void;
+  onOpenHoop?: (occurrence?: ShootingOccurrence) => void;
   hoopNeedsSave?: boolean;
   provenance?: string;
 }) {
@@ -43,10 +45,11 @@ export function Practice({
   const [addingActivity, setAddingActivity] = useState(false);
   const [activityIssue, setActivityIssue] = useState("");
   const [openedPlanRow, setOpenedPlanRow] = useState<string | null>(null);
-  const [viewRun, setViewRun] = useState<number | null>(null);
+  const [viewRun, setViewRun] = useState<string | null>(null);
   const activityName = activity.trim();
   const rows = currentObservations(s.observations);
-  const runs = new Set<number>();
+  const runs = new Map<string, NonNullable<ReturnType<typeof parseShootingHoop>>>();
+  const plannedDrills = s.plan.filter(shootingOccurrence);
   // Hoop batches can arrive after a later activity was recorded at another station.
   const timeline = [
     ...rows.filter((o) => o.template.id === completedActivity.id),
@@ -55,25 +58,20 @@ export function Practice({
     ),
   ]
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .flatMap((o): { id: string; name: string; run?: number }[] => {
+    .flatMap((o): { id: string; name: string; scope?: string }[] => {
       if (o.template.id === completedActivity.id)
         return [{ id: o.id, name: o.note }];
-      if (!isSpotObservation(o)) return [];
-      const match = /^Hoop [1-9]\d?(?: \/ Run ([1-9]\d*))?(?: · |$)/.exec(
-        o.note,
-      );
-      if (!match) return [];
-      const run = Number(match[1] ?? 1);
-      if (runs.has(run)) return [];
-      runs.add(run);
-      return [
-        {
-          id: "run-" + run,
-          name: run === 1 ? "Spot shooting" : `Spot shooting · Run ${run}`,
-          run,
-        },
-      ];
+      const recorded = parseShootingHoop(o.note);
+      if (!recorded || runs.has(recorded.scope)) return [];
+      runs.set(recorded.scope, recorded);
+      const position = recorded.drill ? s.plan.findIndex((row) => row.id === recorded.drill?.id) + 1 : 0;
+      const title = shootingFormats[recorded.drill?.format ?? 12].title;
+      return [{ id: recorded.scope, scope: recorded.scope,
+        name: position > 0 ? title + " · Drill " + position : recorded.run === 1 ? title : title + " · Run " + recorded.run }];
     });
+  const focusedRun = viewRun === null ? undefined : runs.get(viewRun);
+  const dailyRun = focusedRun ?? runs.values().next().value;
+  const hasLegacyRun = [...runs.values()].some((run) => !run.drill);
   const legacyShooting =
     Object.keys(s.shooting).length > 0 ||
     s.plan.some((p) => p.name.trim().toLowerCase() === "nine-spot shooting");
@@ -90,7 +88,8 @@ export function Practice({
       Object.keys(s.ft).length > 0);
   const planTemplates = [
     spotShootingDrill,
-    ...templates.filter((t) => t.id !== spotShootingDrill.id),
+    longShootingDrill,
+    ...templates.filter((t) => t.id !== spotShootingDrill.id && t.id !== longShootingDrill.id),
   ];
   const addActivity = async () => {
     if (!activityName || addingActivity) return;
@@ -205,6 +204,20 @@ export function Practice({
     (editing
       ? s.observations.find((o) => o.id === editing)?.template
       : undefined) ?? templates.find((t) => t.id === chosen);
+  function recordDrill(row: PlanItem) {
+    const drill = shootingOccurrence(row);
+    if (!drill) return null;
+    const label = "Record " + shootingFormats[drill.format].title;
+    if (shared) return onOpenHoop ? <button type="button" onClick={() => onOpenHoop(drill)}>{label}</button> : null;
+    if (!canRecord) return null;
+    const open = openedPlanRow === row.id;
+    return <>
+      <button type="button" aria-expanded={open} onClick={() => setOpenedPlanRow(open ? null : row.id)}>
+        {open ? "Close recorder" : label}
+      </button>
+      {open && <SpotShooting key={row.id} session={s} onChange={onChange} occurrence={drill} />}
+    </>;
+  }
   return (
     <>
       {(tab === "Plan" || tab === "Results") && (
@@ -215,15 +228,15 @@ export function Practice({
               {timeline.map((item) => (
                 <li key={item.id} className="observation">
                   <strong>{item.name}</strong>
-                  {item.run !== undefined && (
+                  {item.scope !== undefined && (
                     <button
                       type="button"
-                      aria-expanded={viewRun === item.run}
+                      aria-expanded={viewRun === item.scope}
                       onClick={() =>
-                        setViewRun(viewRun === item.run ? null : item.run!)
+                        setViewRun(viewRun === item.scope ? null : item.scope!)
                       }
                     >
-                      {viewRun === item.run
+                      {viewRun === item.scope
                         ? "Close shooting results"
                         : "View shooting results"}
                     </button>
@@ -234,12 +247,8 @@ export function Practice({
           ) : (
             <p className="muted">Activities appear here as practice happens.</p>
           )}
-          {viewRun !== null && runs.has(viewRun) && (
-            <SpotShooting
-              key={s.id + "-" + viewRun}
-              session={s}
-              {...{ startRun: viewRun }}
-            />
+          {tab === "Plan" && focusedRun && (
+            <SpotShooting key={focusedRun.scope} session={s} startRun={focusedRun.run} occurrence={focusedRun.drill} />
           )}
           {tab === "Plan" && (!shared || !!onAddActivity) && (
             <form
@@ -264,7 +273,7 @@ export function Practice({
                 {[
                   ...new Set(
                     s.plan
-                      .filter((p) => p.template?.id !== spotShootingDrill.id)
+                      .filter((p) => !shootingOccurrence(p))
                       .map((p) => p.name.trim())
                       .filter(Boolean),
                   ),
@@ -311,7 +320,7 @@ export function Practice({
                     <label className="field">
                       Drill name
                       <input
-                        value={row.name}
+                        value={shootingPlanName(row)}
                         maxLength={100}
                         onChange={(e) =>
                           onChange({
@@ -389,45 +398,7 @@ export function Practice({
                       />
                     </label>
                   </fieldset>
-                  {row.template?.id === spotShootingDrill.id &&
-                    (shared ? (
-                      onOpenHoop && (
-                        <button type="button" onClick={onOpenHoop}>
-                          Record spot shooting
-                        </button>
-                      )
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          aria-expanded={openedPlanRow === row.id}
-                          onClick={() =>
-                            setOpenedPlanRow(
-                              openedPlanRow === row.id ? null : row.id,
-                            )
-                          }
-                        >
-                          {openedPlanRow === row.id
-                            ? "Close recorder"
-                            : "Record spot shooting"}
-                        </button>
-                        {openedPlanRow === row.id && (
-                          <SpotShooting
-                            key={s.id}
-                            session={s}
-                            onChange={onChange}
-                            {...{
-                              startRun: s.plan
-                                .slice(0, i + 1)
-                                .filter(
-                                  (p) =>
-                                    p.template?.id === spotShootingDrill.id,
-                                ).length,
-                            }}
-                          />
-                        )}
-                      </>
-                    ))}
+                  {recordDrill(row)}
                 </div>
               </section>
             ))}
@@ -465,7 +436,7 @@ export function Practice({
                           {
                             id: id(),
                             name: t.name,
-                            minutes: "",
+                            minutes: t.id === spotShootingDrill.id ? "12" : t.id === longShootingDrill.id ? "25" : "",
                             instructions: t.definition,
                             template: structuredClone(t),
                           },
@@ -509,25 +480,28 @@ export function Practice({
             aria-pressed={spotMode}
             onClick={() => setSpotMode(true)}
           >
-            Spot shooting
+            Shooting drills
           </button>
         </div>
       )}
-      {tab === "Shooting" &&
-        spotMode &&
-        (shared && onOpenHoop ? (
-          <button className="primary" type="button" onClick={onOpenHoop}>
-            Record spot shooting
-          </button>
-        ) : !shared && canRecord ? (
-          <SpotShooting key={s.id} session={s} onChange={onChange} />
-        ) : (
-          <p>
-            {hoopNeedsSave
-              ? "Save the practice draft to record spot shooting."
-              : "A coach or manager can record spot shooting."}
-          </p>
-        ))}
+      {tab === "Shooting" && spotMode && (
+        <>
+          {plannedDrills.map((row) => <div className="actions" key={row.id}>
+            <span>Drill {s.plan.indexOf(row) + 1} · {shootingPlanName(row)}</span>
+            {recordDrill(row)}
+          </div>)}
+          {(!plannedDrills.length || hasLegacyRun) && (
+            shared && onOpenHoop ? (
+              <button className="primary" type="button" onClick={() => onOpenHoop()}>
+                {plannedDrills.length ? "Resume earlier hoop run" : "Record 12 minute shooting"}
+              </button>
+            ) : !shared && canRecord ? <SpotShooting key={s.id} session={s} onChange={onChange} /> : null
+          )}
+          {shared && !onOpenHoop && <p>{hoopNeedsSave
+            ? "Save the practice draft to record shooting."
+            : "A coach or manager can record shooting."}</p>}
+        </>
+      )}
       {((tab === "Shooting" && !spotMode) ||
         tab === "FT conditioning" ||
         tab === "Collection") && (
@@ -846,8 +820,9 @@ export function Practice({
           <Notice>
             {provenance} Percentages use the makes and attempts entered.
           </Notice>
-          {viewRun === null && runs.size > 0 && (
-            <SpotShooting key={s.id} session={s} playerFilter={resultPlayer} />
+          {dailyRun && (
+            <SpotShooting key={dailyRun.scope} session={s} playerFilter={resultPlayer}
+              startRun={dailyRun.run} occurrence={dailyRun.drill} />
           )}
           {(legacyShooting || legacyFT) && (
             <Scroller label="Practice shooting results">
