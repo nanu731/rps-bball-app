@@ -90,7 +90,7 @@ test("a returning signed applicant sees server-confirmed approval without return
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Awaiting owner approval" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry owner notification" })).toHaveCount(0);
-  await page.getByRole("checkbox", { name: /Show my approval notice/ }).check();
+  await expect(page.getByRole("checkbox", { name: /Show my approval notice/ })).toHaveCount(0);
   approved = true;
   await page.evaluate(() => {
     document.body.dataset.signInFlash = "no";

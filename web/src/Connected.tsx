@@ -3135,10 +3135,6 @@ function SharedGame({
                 )}
             </section>
           ))}
-          <p className="muted">
-            Google Sheets delivery is not active. Published stats are available
-            to your team in TeamStats.
-          </p>
         </>
       )}
     </>

@@ -168,7 +168,6 @@ export function Empty({
 }) {
   return (
     <div className="empty">
-      <Icon name="court" size={36} />
       <h2>{title}</h2>
       <p>{children}</p>
       {action}

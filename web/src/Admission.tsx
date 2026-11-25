@@ -3,7 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { applicantDetails, CoreServer, type SignupStatus } from "./server.ts";
 import { entryError } from "./domain.ts";
 import { Empty, Notice } from "./ui.tsx";
-import { readPreference, rememberPreference } from "./team-tools.ts";
+import { rememberPreference } from "./team-tools.ts";
 export type ApplicantDraft = {
   first_name: string;
   last_name: string;
@@ -88,11 +88,13 @@ export function PendingAccess({
   onApproved: () => void;
 }) {
   const preference = `teamstats-approval-notice:${server.namespace}:${user.id}`;
-  const [approvalNotice, setApprovalNotice] = useState(() => readPreference(preference) === "on");
   const [status, setStatus] = useState(initial),
     [details, setDetails] = useState(() => ownDetails(user)),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  useEffect(() => {
+    if (status.request?.status === "pending") rememberPreference(preference, "on");
+  }, [preference, status.request?.status]);
   const active = useRef(true),
     gate = useRef(false);
   const check = async (submit = false) => {
@@ -221,12 +223,6 @@ export function PendingAccess({
                 ? "The owner declined this access request. No team access was granted. Contact the owner about the decision; submitting another role does not change it."
                 : "Your current server-confirmed access does not open the team. Contact the owner; submitting a different role will not restore access."}
           </p>
-          {request.status === "pending" && <label>
-            <input type="checkbox" checked={approvalNotice} onChange={(event) => {
-              setApprovalNotice(event.target.checked);
-              rememberPreference(preference, event.target.checked ? "on" : "off");
-            }} /> Show my approval notice when I return on this browser
-          </label>}
           {request.status === "pending" && <details>
             <summary>About the owner email</summary>
             <p>{request.notification === "sent"
