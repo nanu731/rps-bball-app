@@ -796,6 +796,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   });
   let hoopOperation: string | undefined;
   let hoopRequests = 0;
+  let hoopReceiptChecks = 0;
   let handoffRequests = 0;
   let recordedByThisUser: boolean | undefined;
   let releaseClaim!: () => void;
@@ -857,6 +858,12 @@ test("team results, recording, roster and saved plan sharing", async ({
         },
         headers,
       });
+    }
+    if (name === "web_session_receipt" && hoopOperation && args.p_operation_id === hoopOperation) {
+      hoopReceiptChecks++;
+      return route.fulfill({ headers, json: {
+        operation_id: hoopOperation, session: { id: practice.id }, count: entry.observations.length,
+      } });
     }
     if (name === "web_save_spot_hoop") {
       hoopRequests++;
@@ -1336,7 +1343,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     }),
   ).toBeVisible();
   await make.click();
-  await expect(page.getByText(/Save this hoop before leaving/)).toBeVisible();
+  await expect(page.getByText("Hoop 1 · 1 change held on this tab.")).toBeVisible();
   expect(hoopRequests).toBe(1);
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
@@ -1349,12 +1356,13 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(
     page.getByText("Recover hoop entries", { exact: true }),
   ).toBeVisible();
-  await saveHoop.click();
+  await page.getByRole("button", { name: "Check hoop save", exact: true }).click();
   await expect(
     page.getByText("Hoop 1 saved to practice.", { exact: true }),
   ).toBeVisible();
   await expect(saveHoop).toBeDisabled();
-  expect(hoopRequests).toBe(3);
+  expect(hoopRequests).toBe(2);
+  expect(hoopReceiptChecks).toBe(1);
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
     .click();
@@ -1422,7 +1430,8 @@ test("team results, recording, roster and saved plan sharing", async ({
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download saved copy" }).click();
   expect((await downloaded).suggestedFilename()).toBe("hoop-draft.json");
-  expect(hoopRequests).toBe(3);
+  expect(hoopRequests).toBe(2);
+  expect(hoopReceiptChecks).toBe(1);
 });
 
 test("spot shooting saves player-specific shot charts and physical rotation ordering", async ({
