@@ -2,7 +2,7 @@ import { practiceCalendar, readPreference, rememberPreference, teamLink } from "
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
 import { SharedSpotRecorder } from "./SharedSpotRecorder.tsx";
-import { isShootingFinished, parseShootingHoop, shootingHoopLabel, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
+import { isShootingFinished, parseShootingHoop, shootingFormats, shootingHoopLabel, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
 import { PracticePlans } from "./PracticePlans.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Session, Template, Ledger, PlanItem } from "./domain.ts";
@@ -952,7 +952,11 @@ export function WebSessions({
   const openHoop = (occurrence?: ShootingOccurrence) => {
     if (selected) setStation({ practice: selected, occurrence });
   };
-  const plannedShooting = withClock?.plan.some(shootingOccurrence);
+  const scheduledDrills = (withClock?.plan ?? []).flatMap((row, index) => {
+    const drill = shootingOccurrence(row);
+    return drill ? [{ drill, position: index + 1 }] : [];
+  });
+  const plannedShooting = scheduledDrills.length > 0;
   const unfinishedLegacyHoop = unfinishedHoops.some((key) => !parseShootingHoop(key)?.drill);
   if (selected && station?.practice === selected && canUseHoop && withClock)
     return (
@@ -1201,6 +1205,18 @@ export function WebSessions({
                     : statusLabel(current!.status)}{" "}
                 </span>
               </div>
+              {canUseHoop && tab !== "Shooting" && scheduledDrills.length > 0 && (
+                <div className="actions">
+                  {scheduledDrills.map(({ drill, position }) => (
+                    <button key={drill.id} type="button" className="primary" disabled={busy || dirty || !!pending}
+                      onClick={() => openHoop(drill)}>
+                      Record {shootingFormats[drill.format].title}
+                      {scheduledDrills.filter((item) => item.drill.format === drill.format).length > 1 && ` · Drill ${position}`}
+                    </button>
+                  ))}
+                  {dirty && <span>Save the practice to open a hoop.</span>}
+                </div>
+              )}
               {current!.status === "submitted" && can("sessions.review") && (
                 <div className="actions">
                   <button

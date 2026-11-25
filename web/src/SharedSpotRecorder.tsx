@@ -346,6 +346,17 @@ export function SharedSpotRecorder({
             : " Choose your hoop to record."}
         </p>
       )}
+      <fieldset
+        disabled={busy || batch?.sent || anotherRecorder}
+        className="entry-fields"
+      >
+        <SpotShooting
+          key={key}
+          hoopKey={key}
+          session={displayed}
+          onChange={record}
+        />
+      </fieldset>
       {canManage && claims?.[key] !== true && confirmed.length > 0 && (
         <details>
           <summary>Change hoop recorder</summary>
@@ -400,17 +411,6 @@ export function SharedSpotRecorder({
           </button>
         </details>
       )}
-      <fieldset
-        disabled={busy || batch?.sent || anotherRecorder}
-        className="entry-fields"
-      >
-        <SpotShooting
-          key={key}
-          hoopKey={key}
-          session={displayed}
-          onChange={record}
-        />
-      </fieldset>
     </section>
   );
 }

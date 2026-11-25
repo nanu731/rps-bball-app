@@ -398,7 +398,7 @@ export function Practice({
                       />
                     </label>
                   </fieldset>
-                  {recordDrill(row)}
+                  {!shared && recordDrill(row)}
                 </div>
               </section>
             ))}

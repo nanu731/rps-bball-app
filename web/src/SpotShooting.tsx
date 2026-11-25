@@ -495,6 +495,7 @@ export function SpotShooting({
                 <small>
                   Shooter {index + 1} of {group.length} · 60-second turn
                 </small>
+                <p>Next shot: {spot}</p>
                 <div className="spot-actions">
                   <button
                     type="button"
@@ -512,7 +513,6 @@ export function SpotShooting({
                     Miss
                   </button>
                 </div>
-                <p>Next shot: {spot}</p>
                 <p>
                   {turnShots.filter((a) => a.make).length} made ·{" "}
                   {turnShots.filter((a) => !a.make).length} missed
