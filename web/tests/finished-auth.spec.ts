@@ -380,10 +380,8 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   await page
     .getByRole("button", { name: "Save new password", exact: true })
     .click();
+  await expect(page.getByRole("status").filter({ hasText: "Password updated." })).toBeVisible();
   await verifiedAccount();
-  await expect(
-    page.locator(".account-details").getByRole("status"),
-  ).toContainText("Password updated");
   expect(writes).toBe(1);
   await page
     .getByRole("button", { name: "Sign out of this browser", exact: true })

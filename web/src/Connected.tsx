@@ -133,6 +133,7 @@ export function Connected({
     [admission, setAdmission] = useState<SignupStatus | null>(null),
     [showPassword, setShowPassword] = useState(false),
     [recovering, setRecovering] = useState(false),
+    [passwordReceiptUser, setPasswordReceiptUser] = useState(""),
     [teams, setTeams] = useState<Team[]>([]),
     [team, setTeam] = useState(""),
     [message, setMessage] = useState(""),
@@ -297,6 +298,7 @@ export function Connected({
       const same =
         actorRef.current !== null && actorRef.current === session?.user.id;
       if (!same) {
+        setPasswordReceiptUser("");
         setCheckingSession(Boolean(session));
         if (_event === "SIGNED_OUT" || actorRef.current !== null)
           setApplicant({ first_name: "", last_name: "", requested_role: "" });
@@ -423,9 +425,7 @@ export function Connected({
         setConfirmation("");
         setRecovering(false);
         setAuthMode("signin");
-        setMessage(
-          "Password updated. Your existing account and team access are unchanged.",
-        );
+        setPasswordReceiptUser(binding.userID);
       } else if (action === "google") {
         const { error } = await client.auth.signInWithOAuth({
           provider: "google",
@@ -808,6 +808,9 @@ export function Connected({
             Retry connection
           </button>
         </Notice>
+      )}
+      {user && passwordReceiptUser === user.id && (
+        <p className="receipt" role="status">Password updated.</p>
       )}
       <details className="account-details" open={!team && !awaitingAccess}>
         <summary>Account and team{user ? " · verified" : ""}</summary>

@@ -132,7 +132,7 @@ export function Roster({
   useEffect(() => {
     let current = true;
     void reload();
-    void server.rows<{player_id: string}>("team_player_accounts","player_id",{team_id:team,user_id:actor})
+    void server.rows<{player_id: string}>("team_player_accounts","player_id",{team_id:team,user_id:actor},"user_id")
       .then(rows=>{if(current)setOwnPlayer(rows[0]?.player_id??"");}).catch(()=>{if(current)setOwnPlayer("");});
     return ()=>{current=false;};
   }, [team, server, actor]);

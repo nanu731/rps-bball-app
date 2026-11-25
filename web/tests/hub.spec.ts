@@ -36,6 +36,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       { api, user },
     );
     const players: {id:string; first_name:string; last_name:string; display_name:string; number:string; version:number}[] = [];
+    if (role === "player") players.push({ id: "sample-player", first_name: "Sample", last_name: "Player", display_name: "Sample Player", number: "12", version: 1 });
     const posts = [
       {
         id: "test-post",
@@ -100,6 +101,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
           display_name: row.first + " " + row.last, number: row.number, version: 1 });
         return route.fulfill({ json: null, headers });
       }
+      if (name === "team_player_accounts") expect(new URL(request.url()).searchParams.get("order")).toMatch(/^user_id/);
       const replies: Record<string, unknown> = {
         user,
         teams: [{ id: team, name: "TEST ONLY team" }],
@@ -172,9 +174,13 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       staff ? 1 : 0,
     );
     await nav.getByRole("button", { name: "Roster", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: "No players yet" }),
-    ).toBeVisible();
+    if (role === "player") {
+      await page.getByRole("button", { name: "My stats", exact: true }).click();
+      await expect(results.getByRole("heading", { name: "My stats" })).toBeVisible();
+      await nav.getByRole("button", { name: "Roster", exact: true }).click();
+    } else {
+      await expect(page.getByRole("heading", { name: "No players yet" })).toBeVisible();
+    }
     await expect(page.getByRole("button", { name: "Add player" })).toHaveCount(
       role === "coach" ? 1 : 0,
     );
