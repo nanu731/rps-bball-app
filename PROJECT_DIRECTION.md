@@ -1,6 +1,6 @@
 # TeamStats — current direction and working agreement
 
-Updated: 2026-11-17. Status: team roles and expanded web scope confirmed; implementation and acceptance remain partial.
+Updated: 2026-11-25. Status: team roles and expanded web scope confirmed; implementation and acceptance remain partial.
 
 ## Authority and reading order
 
@@ -33,11 +33,14 @@ The operating budget remains strictly $0.
   usually prepares the plan before practice. A coach, manager or owner can upload
   it. During practice, staff can append an impromptu activity by name in one
   short action, including when the original plan is a PDF.
-- Spot shooting is the only confirmed charted practice template. Groups shoot at different hoops.
-  A manager opens Spot shooting, chooses their hoop and the players shooting
+- Coaches and managers choose **12 minute shooting** or **25 minute shooting**
+  when adding a drill to a dated practice plan. Each selection has its own
+  results for that practice, even when the same drill runs twice. Existing Spot
+  shooting records belong to the four-rotation, 12 minute protocol.
+  A manager opens the planned drill, chooses their hoop and the players shooting
   there, and records each player's makes and misses. Left and right always mean
   the shooter's perspective facing the hoop. The group stays at that hoop for
-  all four rotations, usually with three players. One player shoots for 60
+  all rotations, usually with three players. One player shoots for 60
   seconds while teammates rebound. In paired rotations the shooter alternates
   spots after each attempt, including misses. The coach calls switches for the
   whole gym using the gym clock. Each hoop manager taps Next shooter on the call.
@@ -59,16 +62,21 @@ The operating budget remains strictly $0.
   within this run, use eligible spots for the known rotation if available, and
   break ties deterministically. Do not recalculate old assignments on read.
 
-  | Rotation | Shooting spots |
-  | --- | --- |
-  | 1 | Right elbow and right short corner |
-  | 2 | Right elbow and left elbow (elbow to elbow) |
-  | 3 | Left elbow and left short corner |
-  | 4 | Top of the key, three-pointers only |
+  | Rotation | 12 minute shooting | 25 minute shooting |
+  | --- | --- | --- |
+  | 1 | Right elbow → right short corner | Right elbow → right short corner |
+  | 2 | Elbow to elbow | Elbow to elbow |
+  | 3 | Left elbow → left short corner | Left elbow → left short corner |
+  | 4 | Top of the key three | Right corner three → right elbow three |
+  | 5 | | Right elbow three → top of the key three |
+  | 6 | | Top of the key three → left elbow three |
+  | 7 | | Left elbow three → left corner three |
 
-  Keep paired spot controls in one row in physical court order. From left to
-  right the pairs are right elbow / right short corner, left elbow / right
-  elbow, and left short corner / left elbow. Keep end-of-drill totals and
+  The longer drill’s perimeter sequence is shown starting on the right,
+  facing the hoop. The elbow threes are on the perimeter, distinct from the
+  two-point elbows. In paired rotations the arrow indicates alternation.
+  Arrange controls left to right by physical court position independently of
+  which spot starts. Keep end-of-drill totals and
   offer a separate shot chart for each player. O means make, X means miss.
   Group marks inside labeled shooting zones; space them to count individual
   attempts without implying that exact release coordinates were collected.
@@ -102,7 +110,7 @@ This checkpoint does not mark the finished team experience or release accepted.
 | ID | Decision |
 |---|---|
 | Q1 | Responsive React/TypeScript web app for phone, iPad and desktop, using the existing Supabase backend. Preserve the Swift app as legacy work, not a parallel active product. |
-| Q2 | First web pilot includes practice plans/PDFs, practice shooting (current confirmed template above), game shot recording and selected game events, plus player box scores. Additional game metrics depend on the coach’s selection. |
+| Q2 | First web pilot includes practice plans/PDFs, practice shooting (the two fixed templates above), game shot recording and selected game events, plus player box scores. Additional game metrics depend on the coach’s selection. |
 | Q3 | Our-team game shots require player selection; opponent shots are team-only. Include a running game clock in the app. Practice shooting remains player-attributed. |
 | Q4 | Support simple reusable coach-selected templates using counts, makes/attempts, timed events and notes. Preserve the definition used for earlier sessions. |
 
@@ -224,7 +232,8 @@ team results. Existing server authorization must be checked for compatibility.
 
 Practice: ordered drill plan → printable page/PDF → player/spot makes and
 attempts → corrected, reviewed session results. Use the same session identity
-between plan and results. Spot shooting uses the fixed rotations above.
+between plan and results. Open each shooting drill from its own plan row.
+  Approved team members can open each published drill in the dated practice’s results.
 
 Game: choose tracking modules → selected player/team → provisional court marker
 → geometry-selected 2/3-point value (manually adjustable) and Make/Miss → recorded
@@ -257,7 +266,7 @@ Quarter 1; older saved labels remain intact until the user explicitly sets a per
   so later changes do not reinterpret earlier observations.
 - Store stable identities and source/proposal provenance. Corrections and review
   must preserve accepted history and enforce current server authority.
-- Spot shooting alone cannot establish which plays should run through which
+- Shooting-drill results alone cannot establish which plays should run through which
   players. Such analysis needs coach-defined play opportunities, roles, outcomes
   and context; descriptive comparisons are not causal recommendations.
 

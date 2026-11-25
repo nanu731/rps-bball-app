@@ -16,7 +16,7 @@ Coaches prepare practices and choose collection priorities. Managers record prac
 shooting and selected game observations; players and coaches view authorized,
 reviewed results. The confirmed primary product is a responsive React/TypeScript
 web app for phone, iPad and desktop with existing Supabase; Swift remains legacy.
-The pilot includes practice plans/PDFs, the fixed Spot shooting template,
+The pilot includes practice plans/PDFs, two reusable shooting templates (12 minute shooting and 25 minute shooting),
 game shots, coach-selected events and player box scores. Possessions and paint touches are historical or game-specific.
 In a court-recorded game, one Make or Miss supplies both the shot chart and the player’s shooting line. Undo and corrections update both. Official entered totals take precedence where an independent box score already exists. Our-team shots are player-attributed; opponent shots are team-only. A running game
 clock and simple reusable collection templates are confirmed. Detailed clock
@@ -62,7 +62,7 @@ evidence of completed authentication, uploads, permissions or season views.
 
 Existing source, backend contracts and TESTING.md record native/local/hosted checks
 with scoped limitations. PRD.md and native planning ledgers are historical reference.
-They do not prove browser, handwriting or courtside acceptance. The owner confirmed the four-rotation Spot shooting protocol in PROJECT_DIRECTION.md.
+They do not prove browser, handwriting or courtside acceptance. PROJECT_DIRECTION.md defines the four- and seven-rotation shooting protocols. Each run belongs to its dated practice, including repeats. After publication, all approved members can view its totals and player shot charts.
 
 ## Product principles
 
