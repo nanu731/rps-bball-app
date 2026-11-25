@@ -429,6 +429,17 @@ export function Results({
           Refresh results
         </button>
       </div>
+      {setupLoaded && !error && !ownPlayer && !access.is_owner && !access.can_propose_stats && (
+        <details>
+          <summary>Looking for My stats?</summary>
+          <p>
+            Ask the team owner privately to link your account to your roster
+            entry. Share the email you use to sign in and your jersey number.
+            You can still choose your name under Results player when results
+            are available.
+          </p>
+        </details>
+      )}
       {games.length > 0 && seasons.length > 0 && (
         <Tabs
           items={["Game", "Season"]}
