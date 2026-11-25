@@ -1,3 +1,5 @@
+import { csvReport, readPreference, rememberPreference, teamLink } from "./team-tools.ts";
+import { boxFigures } from "./box-score.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Capture } from "./domain.ts";
@@ -12,7 +14,7 @@ import {
 } from "./results.ts";
 import type { Results as ResultData, Subtotal } from "./results.ts";
 import { CourtDiagram } from "./Capture.tsx";
-import { Empty, Notice, Scroller, Tabs } from "./ui.tsx";
+import { download, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
 type Season = { id: string; name: string };
 type Assignment = { game_id: string; season_id: string };
 type SetupAttempt = { name: string; args: Record<string, unknown> };
@@ -23,6 +25,7 @@ export function Results({
   roster,
   games,
   initialGame,
+  initialPersonal,
   onOpenGameCharts,
   onDenied,
 }: {
@@ -32,18 +35,23 @@ export function Results({
   roster: Player[];
   games: Game[];
   initialGame?: string;
+  initialPersonal?: boolean;
   onOpenGameCharts?: (game: Game) => void;
   onDenied: () => void;
 }) {
+  const prefs = `teamstats-results:${server.namespace}:${team}:${access.user_id}`;
+  const [comparisonID, setComparisonID] = useState("");
+  const [comparison, setComparison] = useState<ResultData | null>(null);
+  const [comparisonNotice, setComparisonNotice] = useState("");
   const [ownPlayer, setOwnPlayer] = useState(""),
     [seasons, setSeasons] = useState<Season[]>([]),
     [assignments, setAssignments] = useState<Assignment[]>([]),
-    [preferredScope, setScope] = useState("Game"),
+    [preferredScope, setScope] = useState(initialGame ? "Game" : readPreference(prefs+":scope") === "Season" ? "Season" : "Game"),
     [setupLoaded, setSetupLoaded] = useState(false),
     [seasonID, setSeasonID] = useState(""),
-    [gameID, setGameID] = useState(initialGame ?? ""),
-    [selectedPlayer, setPlayer] = useState(""),
-    [personal, setPersonal] = useState(false),
+    [gameID, setGameID] = useState(() => games.find(g=>g.id===(initialGame || readPreference(prefs+":game")))?.id ?? ""),
+    [selectedPlayer, setPlayer] = useState(() => roster.find(p=>p.id===readPreference(prefs+":player"))?.id??""),
+    [personal, setPersonal] = useState(!!initialPersonal),
     [side, setSide] = useState<"ours" | "opponent">("ours"),
     [choices, setChoices] = useState<Record<string, string>>({}),
     [data, setData] = useState<ResultData | null>(null),
@@ -119,6 +127,7 @@ export function Results({
       setSeasonID((current) => current || (s.length === 1 ? s[0].id : ""));
       setSetupLoaded(true);
       setSeasons(s);
+      setSeasonID(current=>current || s.find(season=>season.id===readPreference(prefs+":season"))?.id || "");
       setAssignments(a);
       setOwnPlayer(links[0]?.player_id ?? "");
       const attempt = setupAttempt.current;
@@ -225,6 +234,24 @@ export function Results({
       window.removeEventListener("focus", focus);
     };
   }, [team, scope, gameID, seasonID]);
+  useEffect(() => {
+    let current = true;
+    setComparison(null);
+    setComparisonNotice("");
+    const selected = games.find(g=>g.id===gameID);
+    if (myStats && scope==="Game" && selected && games.some(g=>g.id===comparisonID && g.date<selected.date)) {
+      setComparisonNotice("Loading earlier published results…");
+      server.command<ResultData>(team,"web_results",{p_game_id:comparisonID,p_season_id:null})
+        .then(result=>{
+          if(!current) return;
+          if(result.games.length!==1 || result.games[0].id!==comparisonID)
+            throw Error("The earlier game could not be verified.");
+          summarizeResults(result,player);
+          setComparison(result);setComparisonNotice("");
+        }).catch(reason=>{if(current){setComparisonNotice(entryError(reason)); if(reason instanceof ServerError && ["401","403","42501"].includes(reason.code)) onDenied();}});
+    }
+    return ()=>{current=false;};
+  }, [team, player, myStats, scope, gameID, comparisonID]);
   const command = async (
     name: string,
     args: Record<string, unknown>,
@@ -342,6 +369,28 @@ export function Results({
         </td>
       </tr>
     );
+  const selectedGame = games.find(g => g.id === gameID);
+  const earlierGames = selectedGame ? gamesByDate.filter(g=>g.date<selectedGame.date) : [];
+  const compareRows = comparison && myStats ? publishedBoxRows(comparison,roster,player).rows : [];
+  const nowFigures=boxFigures(box?.rows.flatMap(r=>r.lines)??[]);
+  const earlierFigures=boxFigures(compareRows.flatMap(r=>r.lines));
+  const report = async () => {
+    const epoch=server.epoch;
+    const captured=data;
+    if(!captured || !box?.rows.length || busy || error) return;
+    try {
+      await server.access(team);
+      if(epoch!==server.epoch || !active.current) return;
+      const metrics=Object.keys(boxFigures([])) as (keyof ReturnType<typeof boxFigures>)[];
+      download("teamstats-published-box-score.csv",csvReport([
+        ["Published results",scope==="Game"?selectedGame?.opponent:seasons.find(s=>s.id===seasonID)?.name],
+        ["Games",captured.games.map(g=>g.date+" "+g.opponent).join(" | ")],
+        ["Sources",`${box.officialGames.length} official sheets; ${box.chartGames.length} linked charts contributing shooting; blanks unavailable`],
+        ["Player","Jersey",...metrics],
+        ...box.rows.map(p=>[p.name,p.number,...metrics.map(k=>boxFigures(p.lines)[k])])
+      ]),"text/csv;charset=utf-8");
+    } catch(e){ if(active.current && epoch===server.epoch) fail(e); }
+  };
   return (
     <section className="published-results">
       <div className="section-heading">
@@ -367,7 +416,7 @@ export function Results({
         <Tabs
           items={["Game", "Season"]}
           value={scope}
-          onChange={setScope}
+          onChange={(v)=>{setScope(v);rememberPreference(prefs+":scope",v);}}
           label="Results scope"
         />
       )}
@@ -375,7 +424,7 @@ export function Results({
         {scope === "Game" && games.length > 0 && (
           <label className="field">
             Results game
-            <select value={gameID} onChange={(e) => setGameID(e.target.value)}>
+            <select value={gameID} onChange={(e) => {setGameID(e.target.value);setComparisonID("");rememberPreference(prefs+":game",e.target.value);}}>
               <option value="">Choose a game</option>
               {gamesByDate.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -390,7 +439,7 @@ export function Results({
             Results season
             <select
               value={seasonID}
-              onChange={(e) => setSeasonID(e.target.value)}
+              onChange={(e) => {setSeasonID(e.target.value);rememberPreference(prefs+":season",e.target.value);}}
             >
               <option value="">Choose a season</option>
               {seasons.map((s) => (
@@ -409,7 +458,7 @@ export function Results({
                 Results player
                 <select
                   value={player}
-                  onChange={(e) => setPlayer(e.target.value)}
+                  onChange={(e) => {setPlayer(e.target.value);rememberPreference(prefs+":player",e.target.value);}}
                 >
                   <option value="">Our team — all players</option>
                   {roster.map((p) => (
@@ -422,6 +471,28 @@ export function Results({
             </>
           )}
       </div>
+      {myStats && scope==="Game" && selectedGame && earlierGames.length>0 && (
+        <section aria-label="Personal game comparison">
+          <label className="field">Compare with an earlier game
+            <select value={comparisonID} onChange={e=>setComparisonID(e.target.value)}>
+              <option value="">Choose an earlier game</option>
+              {earlierGames.map(g=><option key={g.id} value={g.id}>{g.date} · {g.opponent}</option>)}
+            </select>
+          </label>
+          {comparisonNotice && <p role="status">{comparisonNotice}</p>}
+          {comparison && (!compareRows.length ? <p>No published personal stats for that game.</p> :
+            <table><thead><tr><th>Statistic</th><th>This game</th><th>Earlier game</th></tr></thead>
+              <tbody>{(["PTS","REB","AST","FG","3PT","FT"] as const).map(k=><tr key={k}><th scope="row">{k}</th><td>{nowFigures[k]??"Not entered"}</td><td>{earlierFigures[k]??"Not entered"}</td></tr>)}</tbody>
+            </table>)}
+        </section>
+      )}
+      {selectedGame && scope==="Game" && <a href={teamLink(team,"game",selectedGame.id)}>Link to these game results</a>}
+      {!!box?.rows.length && !busy && !error && (
+        <div className="actions">
+          <button type="button" onClick={()=>void report()}>Download published box score</button>
+          <button type="button" onClick={()=>window.print()}>Print scorebook</button>
+        </div>
+      )}
       {!myStats && scope === "Game" && data?.charts.length && onOpenGameCharts ? (
         <button
           type="button"
@@ -717,6 +788,14 @@ export function Results({
                     ) : (
                       <p>No court shots recorded for this selection.</p>
                     )}
+                    {!!attempts.length && <details>
+                      <summary>Read recorded shots ({attempts.length})</summary>
+                      <ol>{[...attempts].sort((a,b)=>a.at.localeCompare(b.at)).map(e=><li key={e.id}>
+                        {e.kind==="freeThrow" ? "Free throw" : `${e.value}-point shot`} · {e.made ? "Made" : "Missed"} · {
+                          e.team==="opponent" ? "Opponent" : roster.find(p=>p.id===e.playerID)?.name ?? "Recorded player"
+                        } · {e.period}, {e.clock} seconds remaining
+                      </li>)}</ol>
+                    </details>}
                     <h4>Other recorded game stats</h4>
                     <p>
                       Only selected published charts are included. Rules and

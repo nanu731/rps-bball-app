@@ -1,3 +1,4 @@
+import { practiceCalendar, readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
 import { SharedSpotRecorder } from "./SharedSpotRecorder.tsx";
@@ -144,6 +145,7 @@ export function WebSessions({
   roster,
   onDenied,
   chartGame,
+  initialPractice,
   onBackToGame,
 }: {
   server: CoreServer;
@@ -154,8 +156,14 @@ export function WebSessions({
   onDenied: () => void;
   navigationGuard: NavigationGuard;
   chartGame: Game | null;
+  initialPractice?: string;
   onBackToGame: () => void;
 }) {
+  const filterKey=`teamstats-practices:${server.namespace}:${team}:${actor}`;
+  const [upcomingMode,setUpcomingMode]=useState(()=>["Upcoming","Past"].includes(readPreference(filterKey))?readPreference(filterKey):"All");
+  const [nextPlan,setNextPlan]=useState("");
+  const [planCopy,setPlanCopy]=useState<Pick<Session,"plan"|"spots"|"protocol">|null>(null);
+  const followedPractice=useRef("");
   const [useBoxShooting, setUseBoxShooting] = useState(true);
   const [station, setStation] = useState<string | null>(null);
   const [clockNow, setClockNow] = useState(Date.now);
@@ -642,6 +650,34 @@ export function WebSessions({
   const listedRows = chartGame
     ? rows.filter((row) => row.kind === "game" && row.game_id === chartGame.id)
     : rows.filter((row) => row.kind === "practice");
+  const today=new Date().toLocaleDateString("en-CA");
+  const nextPractice=chartGame?undefined:listedRows.filter(r=>r.session_date>=today).sort((a,b)=>a.session_date.localeCompare(b.session_date))[0];
+  const visibleRows=chartGame || upcomingMode==="All"?listedRows:listedRows.filter(r=>upcomingMode==="Upcoming"?r.session_date>=today:r.session_date<today);
+  useEffect(()=>{
+    setNextPlan("");
+    if(!nextPractice || selected) return;
+    let current=true;
+    server.command<{kind:string;is_current:boolean;builder?:{plan?:{name:string}[]}}[]>(team,"web_plan_list",{p_practice_id:nextPractice.id})
+      .then(plans=>{if(current){
+        const plan=plans.find(p=>p.is_current);
+        setNextPlan(plan?.kind==="pdf"?"Shared PDF plan":plan?.builder?.plan?.slice(0,3).map(item=>item.name).filter(Boolean).join(" · ") || (plan?"Shared practice plan":"No shared plan yet"));
+      }}).catch((reason)=>{if(current){
+        if(reason instanceof ServerError && ["401","403","42501"].includes(reason.code)) fail(reason);
+        else setNextPlan("Shared plan could not be checked.");
+      }});
+    return ()=>{current=false;};
+  },[team,nextPractice?.id,selected]);
+  useEffect(()=>{
+    if(!initialPractice || !available || pending || chartGame || followedPractice.current===initialPractice) return;
+    followedPractice.current=initialPractice;
+    const match=rows.find(r=>r.id===initialPractice && r.kind==="practice");
+    if(match){setSelected(match.id);void state(match.id);}
+    else setError("This linked practice is unavailable. Choose a practice from the list.");
+  },[initialPractice,available,rows,pending,chartGame]);
+  const calendar=(row:WebRow)=> {
+    try {download("teamstats-practice.ics",practiceCalendar(row),"text/calendar;charset=utf-8");}
+    catch(e){fail(e);}
+  };
   const existingBoxChart = rows.some(
     (row) => row.game_id === chartGame?.id && row.box_shooting === true,
   );
@@ -791,13 +827,23 @@ export function WebSessions({
       )}
       {!selected ? (
         <>
+          {!chartGame && available && <>
+            {nextPractice && <section aria-label="Next practice">
+              <h3>Next practice</h3>
+              <p><strong>{nextPractice.title}</strong> · {nextPractice.session_date}</p>
+              {nextPlan && <p>{nextPlan}</p>}
+              <div className="actions"><button type="button" onClick={()=>{setSelected(nextPractice.id);void state(nextPractice.id);}}>Open next practice</button>
+                <button type="button" onClick={()=>calendar(nextPractice)}>Add practice date to calendar</button></div>
+            </section>}
+            <Tabs items={["All","Upcoming","Past"]} value={upcomingMode} label="Practice date filter" onChange={next=>{setUpcomingMode(next);rememberPreference(filterKey,next);}}/>
+          </>}
           {available && (
             <section
               aria-label={chartGame ? "Game shot charts" : "Team practices"}
             >
-              {listedRows.length > 0 ? (
+              {visibleRows.length > 0 ? (
                 <div className="ledger-rows">
-                  {listedRows.map((row) => (
+                  {visibleRows.map((row) => (
                     <button
                       type="button"
                       key={row.id}
@@ -831,7 +877,7 @@ export function WebSessions({
                 <p>
                   {chartGame
                     ? "No shot charts for this game yet."
-                    : "No practices yet."}
+                    : (listedRows.length ? "No practices match this date filter." : "No practices yet.")}
                 </p>
               )}
             </section>
@@ -839,7 +885,7 @@ export function WebSessions({
           {available && can("sessions.manage") && (
             <details
               key={chartGame?.id ?? "practice"}
-              open={chartGame && !listedRows.length ? true : undefined}
+              open={planCopy || (chartGame && !listedRows.length) ? true : undefined}
             >
               <summary>
                 {chartGame
@@ -848,6 +894,7 @@ export function WebSessions({
                     : "Set up shot recording"
                   : "Add practice"}
               </summary>
+              {planCopy && <p>Copied builder drills and instructions. Choose the new date and save this draft. No results or PDFs are copied.</p>}
               <form
                 className="create-form"
                 onSubmit={(e) => {
@@ -859,6 +906,11 @@ export function WebSessions({
                       chartGame?.date ?? date,
                       roster,
                     );
+                    if (!chartGame && planCopy) {
+                      s.plan=planCopy.plan.map(row=>({...row,id:id()}));
+                      s.spots=planCopy.spots;
+                      s.protocol=planCopy.protocol;
+                    }
                     if (chartGame && useBoxShooting && !existingBoxChart)
                       s.courtBox = true;
                     void command(
@@ -867,7 +919,7 @@ export function WebSessions({
                       chartGame ? { game_id: chartGame.id } : {},
                       s.id,
                       0,
-                    );
+                    ).then(saved=>{if(saved)setPlanCopy(null);});
                   } catch (e) {
                     fail(e);
                   }
@@ -1307,10 +1359,20 @@ export function WebSessions({
                   but not these entries.
                 </Empty>
               )}
+              {current!.kind === "practice" && <div className="actions">
+                <a href={teamLink(team,"practice",current!.id)}>Link to this practice</a>
+                <button type="button" onClick={()=>calendar(current!)}>Add practice date to calendar</button>
+              </div>}
               {current!.kind === "practice" && (
                 <PracticePlans
                   key={current!.id}
                   server={server}
+                  builderPreview={isWorking && can("plans.manage") ? withClock?.plan : undefined}
+                  onCopy={can("plans.manage") && can("sessions.manage") ? copied=>{
+                    if(busy||pending||!navigationGuard.current())return;
+                    setPlanCopy(copied);setTitle("Copy of "+current!.title);setDate(today);setSelected(null);
+                    setDraft(null);setReply(null);setBase(null);setDirty(false);dirtyRef.current=false;
+                  }:undefined}
                   team={team}
                   actor={actor}
                   practice={current!.id}

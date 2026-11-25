@@ -66,15 +66,20 @@ export function Roster({
   team,
   onDenied,
   onSaved,
+  actor,
+  onPersonal,
   navigationGuard,
 }: {
   server: CoreServer;
   team: string;
   onDenied: () => void;
   onSaved: () => Promise<void>;
+  actor: string;
+  onPersonal: () => void;
   navigationGuard: NavigationGuard;
 }) {
   const [data, setData] = useState<RosterReply | null>(null);
+  const [ownPlayer, setOwnPlayer] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -113,8 +118,12 @@ export function Roster({
     }
   };
   useEffect(() => {
+    let current = true;
     void reload();
-  }, [team, server]);
+    void server.rows<{player_id: string}>("team_player_accounts","player_id",{team_id:team,user_id:actor})
+      .then(rows=>{if(current)setOwnPlayer(rows[0]?.player_id??"");}).catch(()=>{if(current)setOwnPlayer("");});
+    return ()=>{current=false;};
+  }, [team, server, actor]);
 
   const edit = (player?: RosterPlayer) => {
     setError("");
@@ -347,6 +356,7 @@ export function Roster({
                 )}
                 <strong>{player.display_name}</strong>
                 <span className="roster-number">#{player.number}</span>
+                {player.id===ownPlayer && <button type="button" onClick={onPersonal}>My stats</button>}
                 {data.can_edit && (
                   <button
                     type="button"

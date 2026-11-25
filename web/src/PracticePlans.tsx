@@ -46,6 +46,8 @@ export function PracticePlans({
   dirty,
   sessionBlocked,
   builderAvailable,
+  builderPreview,
+  onCopy,
   onDenied,
 }: {
   server: CoreServer;
@@ -57,6 +59,8 @@ export function PracticePlans({
   dirty: boolean;
   sessionBlocked: boolean;
   builderAvailable?: boolean;
+  builderPreview?: PlanItem[];
+  onCopy?: (plan: NonNullable<SharedPlan["builder"]>) => void;
   onDenied: () => void;
 }) {
   const key = `teamstats-plan:${encodeURIComponent(server.namespace)}:${team}:${actor}:${practice}`;
@@ -486,6 +490,7 @@ export function PracticePlans({
           <button type="button" onClick={() => window.print()}>
             Print shared plan / Save PDF
           </button>
+          {onCopy && plan.builder && <button type="button" disabled={busy || sessionBlocked} onClick={()=>onCopy(plan.builder!)}>Copy plan to a new practice</button>}
         </>
       )}
     </section>
@@ -502,6 +507,15 @@ export function PracticePlans({
           Refresh shared plan
         </button>
       </div>
+      {builderPreview && <details>
+        <summary>Preview builder plan before sharing</summary>
+        <p>Draft preview. Players see it after you save and share it.</p>
+        {builderPreview.length ? <ol>{builderPreview.map(row=><li key={row.id}>
+          <strong>{row.name||"Drill name not entered"}</strong>
+          <p>{row.minutes ? row.minutes+" minutes":"Duration not entered"}</p>
+          <p>{row.instructions||"Instructions not entered"}</p>
+        </li>)}</ol>: <p>No drills entered yet.</p>}
+      </details>}
       {editable && (
         <>
           <button

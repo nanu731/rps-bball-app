@@ -168,6 +168,16 @@ export function PendingAccess({
       active.current = false;
     };
   }, [user.id]);
+  useEffect(() => {
+    if (status.request?.status !== "pending") return;
+    const refresh = () => { if (document.visibilityState === "visible") void check(); };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [server, user.id, status.request?.status]);
   const request = status.request;
   return (
     <section className="pending-access">
@@ -190,6 +200,9 @@ export function PendingAccess({
           ? "Your email is verified."
           : "Verify an email address before requesting team access."}{" "}
       </p>
+      <details><summary>Get help with team approval</summary>
+        <p>Contact your coach or the team owner privately. Share only the email address you verified and your requested role. Keep passwords, codes and sign-in links private.</p>
+      </details>
       {error && <Notice error>{error}</Notice>}
       {busy && <p role="status">Checking your access request…</p>}
       {request ? (

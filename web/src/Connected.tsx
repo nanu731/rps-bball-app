@@ -1,3 +1,4 @@
+import { readPreference, rememberPreference, readTeamLink, teamLink } from "./team-tools.ts";
 import { Announcements } from "./Announcements.tsx";
 import {
   ApplicantFields,
@@ -80,6 +81,7 @@ const authProgress = {
   google: "Opening Google…",
   signin: "Signing in…",
   signup: "Creating account…",
+  resend: "Requesting verification email…",
   reset: "Sending reset link…",
   update: "Saving password…",
 };
@@ -106,6 +108,8 @@ export function Connected({
     [sent, setSent] = useState(false),
     [authMode, setAuthMode] = useState("signin"),
     [resetCooldown, setResetCooldown] = useState(false),
+    [verificationSent, setVerificationSent] = useState(false),
+    [resendUntil, setResendUntil] = useState(0),
     [expiredLink, setExpiredLink] = useState(() =>
       [location.search.slice(1), location.hash.slice(1)].some(
         (params) =>
@@ -130,6 +134,12 @@ export function Connected({
     const timer = window.setTimeout(() => setResetCooldown(false), 60000);
     return () => window.clearTimeout(timer);
   }, [resetCooldown]);
+  useEffect(() => {
+    if (!resendUntil) return;
+    const timer = window.setTimeout(() => setResendUntil(0), Math.max(0, resendUntil - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [resendUntil]);
+  const authGate = useRef(false);
   const server = useMemo(
       () => (client ? new CoreServer(client, url, publicKey) : null),
       [client],
@@ -204,20 +214,16 @@ export function Connected({
       actorRef.current = u.id;
       setUser(u);
       setTeams(rows);
-      setTeam((current) =>
-        rows.some((t) => t.id === current)
-          ? current
-          : location.hash === "#access-requests" &&
-              rows.some(
-                (t) =>
-                  t.id ===
-                  new URLSearchParams(location.search).get("reviewTeam"),
-              )
-            ? new URLSearchParams(location.search).get("reviewTeam")!
-            : rows.length === 1
-              ? rows[0].id
-              : "",
-      );
+      const link = readTeamLink(location.hash);
+      const preferred = readPreference(`teamstats-team:${url}:${u.id}`);
+      setTeam((current) => {
+        const requested = link?.team ?? (location.hash === "#access-requests" ? new URLSearchParams(location.search).get("reviewTeam") : null);
+        return [requested, current, preferred].find((candidate) => rows.some((t) => t.id === candidate))
+          ?? (rows.length === 1 ? rows[0].id : "");
+      });
+      if (link && !rows.some(t=>t.id===link.team)) {
+        setError("The linked team is unavailable for this account. Confirm access with your team owner.");
+      }
       setMessage("");
     } catch (e) {
       if (g === generation.current) {
@@ -293,7 +299,9 @@ export function Connected({
     };
   }, [client]);
   const auth = async (action: keyof typeof authProgress) => {
-    if (!client || pending || (action === "reset" && resetCooldown)) return;
+    if (!client || pending || authGate.current || (action === "reset" && resetCooldown) ||
+        (action === "resend" && (!verificationSent || resendUntil > Date.now()))) return;
+    authGate.current = true;
     setAuthAction(action);
     setPending(true);
     setError("");
@@ -347,9 +355,13 @@ export function Connected({
           );
         setPassword("");
         setConfirmation("");
-        setMessage(
-          "Check your email to verify your account. Team access still needs the owner’s approval. If you already have an account, sign in or reset your password.",
-        );
+        setVerificationSent(true);
+        setResendUntil(Date.now() + 60000);
+        setMessage("Check your email and Spam. If verification is needed, follow the link before requesting team access.");
+      } else if (action === "resend") {
+        setResendUntil(Date.now() + 60000);
+        await client.auth.resend({type: "signup", email: email.trim(), options: {emailRedirectTo: location.origin}});
+        setMessage("If this address still needs verification, check your inbox and Spam for a new link.");
       } else if (action === "reset") {
         const { error } = await client.auth.resetPasswordForEmail(
           email.trim(),
@@ -427,8 +439,10 @@ export function Connected({
           );
       }
     } catch (e) {
-      setError(entryError(e));
+      if (action === "resend") setMessage("If this address still needs verification, check your inbox and Spam for a new link.");
+      else setError(entryError(e));
     } finally {
+      authGate.current = false;
       setAuthAction(null);
       setPending(false);
     }
@@ -441,7 +455,7 @@ export function Connected({
         <div className="sign-in-form">
           <h1>
             {authMode === "signup"
-              ? "Create your account"
+              ? verificationSent ? "Verify your email" : "Create your account"
               : authMode === "resetSent"
                 ? "Check your inbox"
                 : authMode === "reset"
@@ -476,6 +490,7 @@ export function Connected({
                         : "signin",
                     );
                     setSent(false);
+                    setVerificationSent(false);
                     setOTP("");
                     setError("");
                     setMessage("");
@@ -503,7 +518,22 @@ export function Connected({
                   password reset, choose Forgot password? to request a new link.
                 </Notice>
               )}
-              {authMode === "resetSent" ? (
+              {authMode === "signup" && verificationSent ? (
+                <>
+                  <p>Address entered: <strong>{email.trim()}</strong></p>
+                  <div className="actions">
+                    <button type="button" className="primary" disabled={pending || !!resendUntil} onClick={() => void auth("resend")}>
+                      {resendUntil ? "Resend available in a minute" : "Resend verification email"}
+                    </button>
+                    <button type="button" disabled={pending} onClick={() => {
+                      setVerificationSent(false); setPassword(""); setConfirmation(""); setMessage(""); setError("");
+                    }}>Correct email address</button>
+                  </div>
+                  <details><summary>Need help with the verification link?</summary>
+                    <p>Check Spam and the typed address. If you entered the wrong address, start again with the correct one. Contact your coach or team owner privately if you still need help. Keep your password and verification link private.</p>
+                  </details>
+                </>
+              ) : authMode === "resetSent" ? (
                 <div className="actions">
                   <button
                     type="button"
@@ -778,7 +808,11 @@ export function Connected({
                 <select
                   value={team}
                   onChange={(e) => {
-                    if (navigationGuard.current()) setTeam(e.target.value);
+                    if (navigationGuard.current()) {
+                      if (readTeamLink(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+                      setTeam(e.target.value);
+                      if (user) rememberPreference(`teamstats-team:${url}:${user.id}`, e.target.value);
+                    }
                   }}
                 >
                   <option value="">Choose a team</option>
@@ -858,12 +892,44 @@ function SharedTeam({
     [uncertain, setUncertain] = useState(false),
     [section, setSection] = useState("Published results"),
     [chartGame, setChartGame] = useState<Game | null>(null),
+    [personalShortcut, setPersonalShortcut] = useState(false),
+    [practiceLink, setPracticeLink] = useState(""),
+    [reviewLink, setReviewLink] = useState(false),
+    [gameSearch, setGameSearch] = useState(""),
     [adminTarget, setAdminTarget] = useState(""),
     [adminCap, setAdminCap] = useState("sessions.record"),
     [adminRole, setAdminRole] = useState("player"),
     [linkedPlayer, setLinkedPlayer] = useState(""),
     [adminLocked, setAdminLocked] = useState(!!adminAttempt),
     [adminReceipt, setAdminReceipt] = useState("");
+  const followedLink = useRef("");
+  const followTeamLink = (list: Game[], a: Access) => {
+    const hash = location.hash;
+    if (hash === followedLink.current) return;
+    const link = readTeamLink(hash);
+    if (!link || link.team !== team.id) return;
+    followedLink.current = hash;
+    if (link.kind === "practice") {
+      setPracticeLink(link.target);
+      setChartGame(null);
+      setSection("Practices & shots");
+      return;
+    }
+    const match = list.find((g) => g.id === link.target);
+    if (!match) {
+      setError("This linked game is unavailable. Choose an authorized game from the list.");
+      return;
+    }
+    const review = link.kind === "review";
+    if (review && !a.is_owner && !["stats.review", "datasets.reopen", "stats.publish"].some((cap) => a.capabilities.includes(cap))) {
+      setError("Review access is unavailable for this account.");
+      return;
+    }
+    setGame(match);
+    setReviewLink(review);
+    setChartGame(link.kind === "chart" ? match : null);
+    setSection(review ? "Game stats" : "Published results");
+  };
   const generation = useRef(0),
     busyRef = useRef(false);
   const conceal = () => {
@@ -921,6 +987,7 @@ function SharedTeam({
       if (g !== generation.current) return;
       setAccess(a);
       setGames(list);
+      followTeamLink(list, a);
       setRoster(
         players
           .filter((p) => !p.archived_at)
@@ -1215,6 +1282,8 @@ function SharedTeam({
           c === "stats.review" ||
           c === "stats.publish",
       ));
+  const duplicateGame = games.some((g) => g.date === date && g.opponent.trim().toLowerCase() === opponent.trim().toLowerCase());
+  const gameMatches = games.filter((g) => (g.opponent + " " + g.date).toLowerCase().includes(gameSearch.trim().toLowerCase()));
   return (
     <section className="shared-team">
       <div className="section-heading">
@@ -1564,6 +1633,8 @@ function SharedTeam({
           team={team.id}
           onDenied={conceal}
           onSaved={load}
+          actor={actor}
+          onPersonal={() => {setPersonalShortcut(true); setGame(null); setSection("Published results");}}
           navigationGuard={navigationGuard}
         />
       ) : section === "Published results" && !chartGame && access ? (
@@ -1576,13 +1647,12 @@ function SharedTeam({
           )}
           games={games}
           initialGame={game?.id}
+          initialPersonal={personalShortcut}
           onOpenGameCharts={
-            !gameTools
-              ? (selectedGame) => {
+            (selectedGame) => {
                   setGame(selectedGame);
                   setChartGame(selectedGame);
                 }
-              : undefined
           }
           onDenied={conceal}
         />
@@ -1597,6 +1667,7 @@ function SharedTeam({
           onDenied={conceal}
           navigationGuard={navigationGuard}
           chartGame={chartGame}
+          initialPractice={practiceLink}
           onBackToGame={() => {
             if (!navigationGuard.current()) return;
             setChartGame(null);
@@ -1618,6 +1689,7 @@ function SharedTeam({
             key={`${actor}:${game.id}`}
             server={server}
             game={game}
+            initialReview={reviewLink}
             actor={actor}
             access={access}
             roster={roster}
@@ -1683,12 +1755,13 @@ function SharedTeam({
                       </select>
                     </label>
                   </div>
+                  {duplicateGame && <Notice>This opponent is already listed for this date. Check the existing game before creating another.</Notice>}
                   <button
                     type="submit"
                     className="primary"
                     disabled={busy || uncertain}
                   >
-                    Create team game
+                    {duplicateGame ? "Create another game anyway" : "Create team game"}
                   </button>
                   {uncertain && (
                     <p>
@@ -1705,13 +1778,16 @@ function SharedTeam({
                 </form>
               </details>
             )}
+            <label className="field">Search games by date or opponent
+              <input type="search" value={gameSearch} onChange={(e) => setGameSearch(e.target.value)} />
+            </label>
             <div className="ledger-rows">
-              {games.map((g) => (
+              {gameMatches.map((g) => (
                 <button
                   type="button"
                   className="session-row"
                   key={g.id}
-                  onClick={() => setGame(g)}
+                  onClick={() => {setReviewLink(false);setGame(g);}}
                 >
                   <span className="session-title">
                     <strong>{g.opponent}</strong>
@@ -1723,7 +1799,7 @@ function SharedTeam({
                 </button>
               ))}
             </div>
-            {games.length === 0 && <p>No games yet.</p>}
+            {gameMatches.length === 0 && <p>{games.length ? "No games match this search." : "No games yet."}</p>}
           </>
         )
       )}
@@ -1734,6 +1810,7 @@ function SharedGame({
   navigationGuard,
   server,
   game,
+  initialReview,
   actor,
   access,
   roster,
@@ -1743,6 +1820,7 @@ function SharedGame({
 }: {
   server: CoreServer;
   game: Game;
+  initialReview?: boolean;
   actor: string;
   access: Access;
   roster: Player[];
@@ -1772,7 +1850,7 @@ function SharedGame({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
-    [view, setView] = useState("Accepted summary"),
+    [view, setView] = useState(initialReview ? "Review & history" : "Accepted summary"),
     [kind, setKind] = useState<Kind>("box_scores"),
     [editing, setEditing] = useState<Version | null>(null),
     [manual, setManual] = useState<Manual>({
@@ -2246,6 +2324,7 @@ function SharedGame({
             {game.date} · {game.home_away === "home" ? "Home" : "Away"}
           </p>
         </div>
+        <a href={teamLink(game.team_id, initialReview ? "review" : "game", game.id)}>Link to this game</a>
         {onOpenCharts && (
           <button type="button" onClick={onOpenCharts}>
             Game shot recording
