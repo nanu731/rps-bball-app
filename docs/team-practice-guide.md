@@ -5,7 +5,7 @@
 | When | Choose your task |
 |---|---|
 | Before practice | [Create a practice](#create-a-practice) · [Read the shared plan](#find-the-plan-and-results) · [Build a plan](#build-a-plan) · [Share a PDF](#share-an-existing-pdf) |
-| On the floor | [Record Spot shooting](#record-spot-shooting-at-your-hoop) · [Log an activity by name](#log-an-activity-by-name) · [Track another drill](#track-another-drill) |
+| On the floor | [Record a shooting drill](#record-a-shooting-drill-at-your-hoop) · [Log an activity by name](#log-an-activity-by-name) · [Track another drill](#track-another-drill) |
 | After practice | [Publish or correct results](#review-publish-and-correct) · [Read results and shot charts](#find-the-plan-and-results) |
 
 ## Find the plan and results
@@ -18,7 +18,7 @@ Players, managers and coaches can use this view.
    - **Built in TeamStats:** read the drills in order. **Print shared plan / Save PDF** opens your device’s print options.
    - **Uploaded PDF:** tap **Open PDF version**. To keep a copy on this device, choose **Download the opened PDF**. **Earlier shared plans** shows previous versions when available.
    - **Nothing there?** If you see **No shared plan yet**, ask staff to share the plan. If the plan is visible but there are no stats, ask whether results have been published.
-4. In the published practice, look at **Practice timeline** to see which activities took place. A plain activity may have no stats. For a charted shooting run, tap **View shooting results**. Tap **View shot chart** beside the player you want. Each **O** is a make and each **X** is a miss. Marks are grouped by shooting spot. An estimated location counts toward the total. Tap **Back to totals** to compare players or **Close shooting results** to collapse the run.
+4. In the published practice, look at **Practice timeline** to see which activities took place. A plain activity may have no stats. Find **12 minute shooting** or **25 minute shooting** and tap **View shooting results** for the run you want. Tap **View shot chart** beside the player you want. Each **O** is a make and each **X** is a miss. Marks are grouped by shooting spot. An estimated location counts toward the total. Tap **Back to totals** to compare players or **Close shooting results** to collapse the run.
 5. Under **Practice observations**, use **Results player** to select one included player or **All included players**. Available rows depend on what staff recorded. Use **Back to practices** to choose another day.
 
 ## Create a practice
@@ -30,7 +30,7 @@ Coaches and managers can create and share plans. Check **Roster** first. Creatin
 
 ### Build a plan
 
-1. In the practice, open **Plan → Add drill**. Enter the **Drill name**, plus **Minutes** and **Coach’s instructions** if needed. Use **Add from a reusable template** for a known drill such as Spot shooting. Enter sets, rotations, baskets and recording responsibilities under **Drill instructions** when available.
+1. Open the practice plan. For a shooting drill, choose **12 minute shooting** or **25 minute shooting** from the reusable templates. The minutes, shooting spots and their order are already set. If the drill is planned twice, add the template twice so each run has its own results. To plan a different activity, use **Add drill** and enter its name. Add minutes and instructions if needed.
 2. Repeat for each activity. Use **Move earlier** and **Move later** to put the drills in order. Tap **Save team draft** and wait for confirmation.
 3. Open **Shared practice plan → Share saved builder plan**. Check the current shared version. Players can now read it before practice.
 
@@ -44,15 +44,15 @@ Coaches and managers can create and share plans. Check **Roster** first. Creatin
 
 To record stretches, a scrimmage or an impromptu drill, save other practice changes first. Open **Plan → Practice timeline**, enter **Activity name** and tap **Log activity**. Check the activity appears in the timeline. Use this path once recording has begun, including when the plan is a PDF.
 
-## Record Spot shooting at your hoop
+## Record a shooting drill at your hoop
 
 **During a turn** · Read the shooter's name and **Next shot** → tap **Make** or **Miss** once → tap **Next shooter** on the coach's call.
 
-1. Each recorder signs in on their own device, opens **Practices**, and selects the **same editable practice**. Save outstanding edits. Tap **Record at a hoop**, or open **Shooting → Record spot shooting**. If the player list is empty, ask the owner to check the team roster and this practice before recording.
-2. In **Recording station**, choose the hoop you're standing at. If practice already contains multiple runs, choose this run. Use **Repeat drill** only for an actual second run after the first is complete.
+1. Each recorder signs in on their own device, opens **Practices**, and selects the **same editable practice**. Save outstanding edits. Open the shooting drill on the plan. If several managers are recording, open the same drill and select your own hoop. If the player list is empty, ask the owner to check the team roster and this practice before recording.
+2. In **Recording station**, choose the hoop you’re standing at. Other managers open that same plan row and choose their own hoops. For a planned repeat, open its separate row.
 3. Under **Who’s shooting at this hoop?**, tap each player's checkbox in shooting order. Verify the numbers shown beside the selections. Tap **Start rotation 1**. Wait until the hoop is ready. Another recorder can hold a different hoop in the same practice. If this hoop is already assigned, check with that recorder before using any **Change hoop recorder** option.
 4. Check the shooter's name and **Next shot**. Left and right are from the shooter's perspective facing the basket. Tap **Make** or **Miss** once per observed attempt. The count updates and the next location alternates where appropriate. If the player shoots from the other listed spot, tap that spot first. For rotation two, choose the actual starting elbow.
-5. Follow the rotation table below. Use the gym clock. On the coach's call after each 60-second turn, tap **Next shooter**. Once all players at your hoop finish, wait for the coach's call and tap **Next rotation**. After the fourth, tap **Finish drill**.
+5. Follow the rotation table below. Use the gym clock. On the coach's call after each 60-second turn, tap **Next shooter**. Once all players at your hoop finish, wait for the coach's call and tap **Next rotation**. Tap **Finish drill** after rotation 4 in 12 minute shooting or rotation 7 in 25 minute shooting.
 6. For the immediately preceding attempt, tap **Undo**. For an older mistake, open **Correct attempts or totals**, select the player and rotation, enter corrected **Makes** or **Misses**, then tap **Apply totals**. Increasing a total assigns the added attempts to the least-used eligible spot and labels their locations as estimated. Decreasing a total removes the latest matching attempts for that player and rotation. To fix the shooter on a particular attempt, choose the **Attempt**, choose the receiving player under **Move to**, and tap **Move shot**.
 7. Tap **Save hoop to practice** and wait for the confirmation before closing the tab, changing recorder or submitting the practice. After an uncertain save, keep the tab open and retry the same save. Use **Recover hoop entries** if offered. Download a copy before clearing anything. A total visible on your device alone is insufficient proof the coaches can see it.
 8. Use **Back to practice**. For a planned handoff, ask the outgoing manager to save first. An authorized manager can then open the station, select the correct hoop/run, open **Change hoop recorder → Take over this hoop** and confirm. A handoff changes who can save at that hoop.
@@ -62,7 +62,13 @@ To record stretches, a scrimmage or an impromptu drill, save other practice chan
 | 1 | Start at the right elbow. Alternate with the right short corner. |
 | 2 | Alternate elbows. Select the actual starting elbow before the first attempt. |
 | 3 | Start at the left elbow. Alternate with the left short corner. |
-| 4 | Top of the key, three-pointers only. |
+| 4 · 12 minute | Shoot threes from the top of the key. This is the last rotation. |
+| 4 · 25 minute | Right corner three ↔ right elbow three. |
+| 5 · 25 minute | Right elbow three ↔ top of the key three. |
+| 6 · 25 minute | Top of the key three ↔ left elbow three. |
+| 7 · 25 minute | Left elbow three ↔ left corner three. |
+
+An **elbow three** is a perimeter shot on the same side as the elbow. The elbow shots in rotations 1–3 are inside the arc.
 
 ## Track another drill
 
