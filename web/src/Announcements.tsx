@@ -53,7 +53,12 @@ export function Announcements({
   const key = `teamstats-announcements:${server.namespace}:${actor}:${team}`;
   const [seen, setSeen] = useState(() => readPreference(key + ":read").split(","));
   const [reminders, setReminders] = useState(() => readPreference(key + ":reminders") === "on");
-  const unread = (feed?.posts ?? []).filter((post) => !seen.includes(stamp(post)));
+  const posts = feed?.posts ?? [];
+  const newest = posts.reduce<Post | undefined>((latest, post) =>
+    !latest || Date.parse(post.posted_at) > Date.parse(latest.posted_at) ? post : latest, undefined);
+  const featured = posts.slice(0, 1);
+  if (newest && newest.id !== featured[0]?.id) featured.push(newest);
+  const unread = posts.filter((post) => !seen.includes(stamp(post)));
   const today = new Date().toLocaleDateString("en-CA");
   const due = reminders ? unread.filter((post) => post.remind_on && post.remind_on <= today) : [];
   useUnsavedGuard(navigationGuard, Boolean(title || message || pendingID || editing));
@@ -233,7 +238,7 @@ export function Announcements({
           {due.length > 0 && <ul aria-label="Due announcement reminders">
             {due.map((post) => <li key={post.id}>{post.title} · reminder due</li>)}
           </ul>}
-          {(expanded ? feed.posts : feed.posts.slice(0, 1)).map((p) => (
+          {(expanded ? posts : featured).map((p) => (
             <article key={p.id}>
               <h3 style={{ overflowWrap: "anywhere" }}>{p.title}</h3>
               {p.pinned && <p>Pinned</p>}
@@ -258,7 +263,7 @@ export function Announcements({
               </div>
             </article>
           ))}
-          {feed.posts.length > 1 && (
+          {posts.length > featured.length && (
             <button
               type="button"
               aria-expanded={expanded}

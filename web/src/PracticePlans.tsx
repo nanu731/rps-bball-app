@@ -71,6 +71,7 @@ export function PracticePlans({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [loaded, setLoaded] = useState(false),
+    [shareReceipt, setShareReceipt] = useState(""),
     [file, setFile] = useState<File | null>(null),
     [title, setTitle] = useState(""),
     [upload, setUpload] = useState<Upload | null>(null),
@@ -299,6 +300,7 @@ export function PracticePlans({
     run(async () => {
       const op = pending ?? { operation: id(), revision, pdf };
       remember("share", op);
+      setShareReceipt("");
       try {
         await server.command(team, "web_plan_share", {
           p_practice_id: practice,
@@ -312,6 +314,7 @@ export function PracticePlans({
       }
       if (!active.current) return;
       remember("share", null);
+      setShareReceipt("Plan shared with the team. Practice results are separate.");
       await load();
     });
   const reserve = async (ticket: Upload) => {
@@ -520,6 +523,7 @@ export function PracticePlans({
         <>
           <button
             type="button"
+            className="primary"
             disabled={
               !loaded ||
               busy ||
@@ -549,6 +553,7 @@ export function PracticePlans({
           )}
         </>
       )}
+      {shareReceipt && <p role="status">{shareReceipt}</p>}
       {error && <Notice error>{error}</Notice>}
       {busy && <p role="status">Working with the practice plan…</p>}
       {loaded && !plans.length && (
@@ -598,6 +603,8 @@ export function PracticePlans({
           )}
           <details>
             <summary>Upload a practice plan PDF</summary>
+            <p>The team’s private PDF service must validate the file before you can share it.
+              If upload is unavailable, use the builder and share the saved plan.</p>
             <label className="field">
               PDF plan title
               <input

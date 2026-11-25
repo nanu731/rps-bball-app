@@ -7,6 +7,7 @@ test("the printed scorebook contains only the selected published game or season"
   const game = { id: "test-game", team_id: team, date: "2037-01-01", opponent: "TEST ONLY opponent",
     home_away: "home", game_type: "regularSeason", publication_generation: 1 };
   const season = { id: "test-season", name: "TEST ONLY season" };
+  const earlier = { ...game, id: "test-earlier-game", date: "2036-12-10", opponent: "TEST ONLY earlier opponent" };
   await page.addInitScript(({ api, account }) => {
     localStorage.setItem("teamstats-web-public-config", JSON.stringify({ url: api, key: "sb_publishable_test_only_print_fixture" }));
     localStorage.setItem("teamstats-web-auth:" + api, JSON.stringify({ access_token: "TEST_ONLY",
@@ -22,11 +23,15 @@ test("the printed scorebook contains only the selected published game or season"
       teams: [{ id: team, name: "TEST ONLY team" }],
       team_access: { team_id: team, user_id: account.id, can_propose_stats: false, capabilities: [],
         is_owner: false, access_revision: 1 },
-      games: [game],
-      roster_entries: [{ id: player, display_name: "TEST ONLY player", jersey_number: "02", version: 1, archived_at: null }],
-      roster_entry_revisions: [], web_sessions: [], team_player_accounts: [], web_team_work: [],
+      games: [game, earlier],
+      roster_entries: [
+        { id: player, display_name: "TEST ONLY player", jersey_number: "02", version: 1, archived_at: null },
+        { id: "test-current-athlete", display_name: "TEST ONLY athlete with no published row", jersey_number: "03", version: 1, archived_at: null },
+      ],
+      roster_entry_revisions: [], web_sessions: [], team_player_accounts: [{ player_id: "test-current-athlete" }], web_team_work: [],
       web_seasons: [season], web_season_games: [{ game_id: game.id, season_id: season.id }],
-      web_results: { games: [game], charts: [], versions: [{ id: "test-published", game_id: game.id,
+      web_results: { games: [game], charts: [{ id: "test-chart", game_id: game.id, title: "TEST ONLY chart",
+        snapshot_id: "test-published-chart", players: [], events: [] }], versions: [{ id: "test-published", game_id: game.id,
         dataset_type: "box_scores", records: [{ playerID: player, values: { points: 0, assists: null } }] }] },
     };
     expect(replies, name).toHaveProperty(name);
@@ -39,6 +44,16 @@ test("the printed scorebook contains only the selected published game or season"
       document.body.dataset.testPrint = scorebook?.textContent ?? "";
     };
   });
+  const jump = page.getByRole("link", { name: "View shot chart", exact: true });
+  await jump.focus();
+  await jump.press("Enter");
+  await expect(page.getByRole("heading", { name: "Shot charts", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "My stats", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No personal stats published for this selection" })).toBeVisible();
+  await page.getByText("More actions · Compare earlier games", { exact: true }).click();
+  await expect(page.getByLabel("Compare with an earlier game")).toBeVisible();
+  await page.getByRole("button", { name: "Back to team results" }).click();
+  await expect(page.getByText("More actions", { exact: true }).locator("..")).toHaveAttribute("open", "");
   const print = page.getByRole("button", { name: "Print scorebook", exact: true });
   await print.click();
   await expect(page.locator("body")).toHaveAttribute("data-test-print", /^Published scorebook · 2037-01-01 · TEST ONLY opponent/);

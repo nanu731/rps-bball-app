@@ -371,6 +371,10 @@ export function Results({
     );
   const selectedGame = games.find(g => g.id === gameID);
   const earlierGames = selectedGame ? gamesByDate.filter(g=>g.date<selectedGame.date) : [];
+  const compareEarlier = myStats && scope === "Game" && earlierGames.length > 0;
+  const noPersonalRows = myStats && data && (data.versions.length > 0 || data.charts.length > 0) &&
+    !data.versions.some((version) => version.records.some((row) => row.playerID === ownPlayer)) &&
+    !data.charts.some((chart) => chart.events.some((event) => event.playerID === ownPlayer));
   const compareRows = comparison && myStats ? publishedBoxRows(comparison,roster,player).rows : [];
   const nowFigures=boxFigures(box?.rows.flatMap(r=>r.lines)??[]);
   const earlierFigures=boxFigures(compareRows.flatMap(r=>r.lines));
@@ -412,7 +416,7 @@ export function Results({
     <section className="published-results">
       <div className="section-heading">
         <h2>{myStats ? "My stats" : "Published results"}</h2>
-        {ownPlayer && <button type="button" onClick={() => {setPersonal(!myStats); setSide("ours"); setPlayer("");}}>
+        {ownPlayer && <button type="button" className={myStats ? undefined : "primary"} onClick={() => {setPersonal(!myStats); setSide("ours"); setPlayer("");}}>
           {myStats ? "Back to team results" : "My stats"}
         </button>}
         {!busy && !error && !!box?.rows.length && (
@@ -499,7 +503,10 @@ export function Results({
             </>
           )}
       </div>
-      {myStats && scope==="Game" && selectedGame && earlierGames.length>0 && (
+      {data?.charts.length ? <a href="#published-shot-charts">View shot chart</a> : null}
+      {(selectedGame || seasonID) && <details>
+        <summary>{compareEarlier ? "More actions · Compare earlier games" : "More actions"}</summary>
+      {compareEarlier && (
         <section aria-label="Personal game comparison">
           <label className="field">Compare with an earlier game
             <select value={comparisonID} onChange={e=>setComparisonID(e.target.value)}>
@@ -521,17 +528,7 @@ export function Results({
           <button type="button" onClick={()=>void printScorebook()}>Print scorebook</button>
         </div>
       )}
-      {!myStats && scope === "Game" && data?.charts.length && onOpenGameCharts ? (
-        <button
-          type="button"
-          onClick={() => {
-            const selected = games.find((g) => g.id === gameID);
-            if (selected) onOpenGameCharts(selected);
-          }}
-        >
-          Open game charts
-        </button>
-      ) : null}
+      </details>}
       {error && (
         <Notice error>
           {error}
@@ -548,11 +545,14 @@ export function Results({
         </Notice>
       )}
       {calculationError && <Notice error>{calculationError}</Notice>}
+      {!busy && !error && noPersonalRows && <Empty title="No personal stats published for this selection">
+        Your roster link is active. Published team results do not contain an entry for your player here.
+      </Empty>}
       {(busy || (!error && !setupLoaded)) && (
         <p role="status">Loading published results…</p>
       )}
       {!busy && !error && setupLoaded && !games.length && !seasons.length && (
-        <Empty title="No published results yet">
+        <Empty title={myStats ? "No personal stats published yet" : "No published results yet"}>
           Game and season stats will appear here when shared with the team.
         </Empty>
       )}
@@ -567,7 +567,7 @@ export function Results({
           </Empty>
         )
       ) : data && !data.versions.length && !data.charts.length ? (
-        <Empty title="No results published yet">
+        <Empty title={myStats ? "No personal stats published yet" : "No results published yet"}>
           Stat sheets and shot charts will appear here once shared with the
           team.
         </Empty>
@@ -606,7 +606,8 @@ export function Results({
                 /></div>
               </>
             )}
-            {!box?.rows.length && <p>No box-score data for this selection.</p>}
+            {!box?.rows.length && !noPersonalRows && <p>{myStats ? "No personal box score has been published for this selection." :
+              "No box-score data for this selection."}</p>}
             {(hasBoxScores || hasPaintTouches) && (
               <details>
                 <summary>Stat coverage</summary>
@@ -751,7 +752,19 @@ export function Results({
                 })}
               </>
             ) : null}
-            <h3>Shot charts</h3>
+            <h3 id="published-shot-charts" tabIndex={-1}>Shot charts</h3>
+      {!myStats && scope === "Game" && data?.charts.length && onOpenGameCharts ? (
+        <button
+          type="button"
+          onClick={() => {
+            const selected = games.find((g) => g.id === gameID);
+            if (selected) onOpenGameCharts(selected);
+          }}
+        >
+          Browse game chart history
+        </button>
+      ) : null}
+
             {data.charts.length ? (
               <>
                 <p>

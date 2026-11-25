@@ -256,7 +256,7 @@ async function openGameCharts(page: Page) {
   if (await publishedGame.isVisible()) {
     await publishedGame.selectOption(fixture.game);
     await page
-      .getByRole("button", { name: "Open game charts", exact: true })
+      .getByRole("button", { name: "Browse game chart history", exact: true })
       .click();
     return;
   }
@@ -370,6 +370,10 @@ test("actual signed practice plan, recording, review, accepted viewer and correc
     .getByRole("button", { name: "Save team draft", exact: true })
     .click();
   await expect(page.getByText(/Saved to team/)).toBeVisible();
+  const share = page.getByRole("button", { name: "Share saved builder plan" });
+  await expect(share).toBeEnabled();
+  await share.click();
+  await expect(page.getByRole("status").filter({ hasText: "Plan shared with the team" })).toBeVisible();
   await shot(page, "desktop-shared-practice-plan");
   await assign(page);
   // Start from historical station data to exercise existing schools' saved practices.
@@ -548,18 +552,54 @@ test("separate assigned clock operator and recorder save an actual shared shot w
     .getByRole("button", { name: "Start shared clock", exact: true })
     .click();
   await expect(clock.getByText(/Team clock updated/)).toBeVisible();
-  const recorder = await browser.newPage();
+  const recorder = await browser.newPage({ viewport: { width: 1024, height: 590 }, hasTouch: true });
   await signed(recorder, "recorder");
   await openShared(recorder, title, "game");
-  await expect(
-    recorder.getByRole("button", { name: "Stop clock", exact: true }),
-  ).toBeDisabled();
-  await recorder
-    .getByRole("img", { name: /Schematic court/ })
-    .click({ position: { x: 150, y: 170 } });
-  await recorder.getByRole("button", { name: "3 points", exact: true }).click();
-  await recorder.getByRole("button", { name: "Make", exact: true }).click();
-  await expect(recorder.getByText(/Saved to team/)).toBeVisible();
+  await expect(recorder.getByRole("button", { name: "Stop clock", exact: true })).toBeDisabled();
+  await recorder.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await recorder.getByRole("img", { name: /Schematic court/ }).tap({ position: { x: 150, y: 170 } });
+  await recorder.getByRole("button", { name: "3 points", exact: true }).tap();
+  const make = recorder.getByRole("button", { name: "Make", exact: true });
+  const miss = recorder.getByRole("button", { name: "Miss", exact: true });
+  const status = recorder.locator(".capture-save");
+  await make.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await expect(make).toBeInViewport();
+  await expect(miss).toBeInViewport();
+  await expect(status).toBeInViewport();
+  let release!: () => void;
+  const delay = new Promise<void>((resolve) => { release = resolve; });
+  let writes = 0;
+  await recorder.route("**/rpc/web_session_command", async (route) => {
+    expect(route.request().postDataJSON().p_action).toBe("save");
+    expect((await route.fetch()).ok()).toBe(true);
+    writes++;
+    await delay;
+    await route.abort("failed");
+  }, { times: 1 });
+  try {
+    await make.focus();
+    await make.press("Enter");
+    await expect(status.getByRole("status")).toContainText("Saving draft");
+    await expect(make).toBeFocused();
+    await expect(status.getByRole("button", { name: "Check change status" })).toBeDisabled();
+    if (evidence) await recorder.screenshot({ path: evidence + "/short-recorder-pending.png" });
+    expect((await make.boundingBox())!.y + (await make.boundingBox())!.height).toBeLessThan((await status.boundingBox())!.y);
+  } finally { release(); }
+  await expect(status.getByRole("status")).toContainText("Save unconfirmed");
+  const check = status.getByRole("button", { name: "Check change status" });
+  await expect(check).toBeInViewport({ ratio: 1 });
+  if (evidence) await recorder.screenshot({ path: evidence + "/short-recorder-unconfirmed.png" });
+  const recoveryJump = recorder.getByRole("link", { name: "Go to save status" });
+  await recoveryJump.focus();
+  await recoveryJump.press("Enter");
+  await expect(status).toBeFocused();
+  await check.focus();
+  await check.press("Enter");
+  await expect(status.getByRole("status")).toContainText("Saved to team. Not published yet.");
+  await expect(status).toBeFocused();
+  await expect(make).toBeDisabled();
+  expect(writes).toBe(1);
+  await recorder.evaluate(() => { document.documentElement.style.fontSize = ""; });
   const saved = await rpc("recorder", "web_session_state", {
     p_team_id: fixture.team,
     p_session_id: session,
@@ -1863,15 +1903,17 @@ test("synthetic capability and membership revocation conceal team data and resto
 test("manual completion confirmation waits for the pending draft save", async ({
   page,
 }) => {
-  await signed(page, "recorder");
+  await signed(page, "coach");
+  page.on("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.getByRole("button", { name: "Record & review", exact: true }).click();
   await page.getByText("Add game", { exact: true }).click();
   await page
     .getByRole("textbox", { name: "Opponent", exact: true })
     .fill("TEST ONLY pending confirmation " + randomUUID().slice(0, 8));
-  await page
-    .getByRole("button", { name: "Create team game", exact: true })
-    .click();
+  const created = page.waitForResponse((response) => response.url().endsWith("/rpc/stats_create_game"));
+  await page.getByRole("button", { name: "Create team game", exact: true }).click();
+  const game = await (await created).json();
   await page.getByRole("button", { name: "Enter stats", exact: true }).click();
   await page
     .getByRole("button", { name: "Open my draft", exact: true })
@@ -1920,12 +1962,15 @@ test("manual completion confirmation waits for the pending draft save", async ({
   });
   await expect(confirmation).toBeEnabled();
   await confirmation.check();
-  await expect(
-    page.getByRole("button", {
-      name: "Complete player box scores",
-      exact: true,
-    }),
-  ).toBeEnabled();
+  const complete = page.getByRole("button", { name: "Complete player box scores", exact: true });
+  await complete.click();
+  await page.getByRole("button", { name: "Send for review", exact: true }).click();
+  await expect(page.getByText("Waiting for review.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Approve & publish", exact: true }).click();
+  await expect(page.getByText("Published to team.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enter stats", exact: true })).toHaveAttribute("aria-current", "page");
+  const accepted = await rpc("coach", "web_results", { p_team_id: fixture.team, p_game_id: game.id });
+  expect(accepted.versions.some((version: {dataset_type: string}) => version.dataset_type === "box_scores")).toBe(true);
 });
 
 
@@ -1999,5 +2044,29 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
   await expect(recorder.getByText("Check an unconfirmed save")).toHaveCount(0);
   await expect(recorder.getByText("TEST ONLY held note")).toHaveCount(0);
   await expect(recorder.getByText(/chart or its assignment changed/)).toHaveCount(0);
+  await recorder.close();
+});
+
+test("a signed recorder reopens their assigned practice hoop and sees one held change", async ({ page, browser }) => {
+  await signed(page);
+  const title = "TEST ONLY hoop shortcut " + randomUUID().slice(0, 8);
+  await createShared(page, "practice", title);
+  await assign(page);
+  const recorder = await browser.newPage({ viewport: { width: 1024, height: 650 }, hasTouch: true });
+  await signed(recorder, "recorder");
+  await openShared(recorder, title);
+  await recorder.getByRole("button", { name: "Record at a hoop" }).tap();
+  await recorder.getByRole("checkbox", { name: /Player A/ }).check();
+  await recorder.getByRole("button", { name: "Start rotation 1" }).tap();
+  await expect(recorder.getByText(/Hoop 1 is ready/)).toBeVisible();
+  await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
+  await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
+  await recorder.getByRole("button", { name: new RegExp("Open assigned hoop 1.*" + title) }).tap();
+  await expect(recorder.getByText("Recording station · Hoop 1", { exact: true })).toBeVisible();
+  const make = recorder.getByRole("button", { name: /Make for .*Player A/ });
+  await make.tap();
+  await expect(recorder.getByText("Hoop 1 · 1 change held on this tab.")).toBeVisible();
+  await recorder.getByRole("button", { name: "Save hoop to practice" }).tap();
+  await expect(recorder.getByText(/^Hoop 1 saved to practice/)).toBeVisible();
   await recorder.close();
 });

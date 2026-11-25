@@ -150,6 +150,8 @@ export function WebSessions({
   initialPractice,
   initialChartSession,
   initialHoop,
+  practiceWork,
+  onPracticeList,
   onBackToGame,
 }: {
   server: CoreServer;
@@ -163,6 +165,8 @@ export function WebSessions({
   initialPractice?: string;
   initialChartSession?: string;
   initialHoop?: { practice: string; name: string; recover?: boolean };
+  practiceWork?: React.ReactNode;
+  onPracticeList: () => void;
   onBackToGame: () => void;
 }) {
   const filterKey=`teamstats-practices:${server.namespace}:${team}:${actor}`;
@@ -751,7 +755,7 @@ export function WebSessions({
       row.kind === "game" && row.game_id === chartGame.id : row.kind === "practice"));
     if (match) { setSelected(match.id); void state(match.id); }
     else setError("This linked session is unavailable. Choose a session from the list.");
-  }, [initialPractice, initialChartSession, available, rows, pending, chartGame]);
+  }, [initialPractice, initialChartSession, initialHoop, available, rows, pending, chartGame]);
   const calendar=(row:WebRow)=> {
     try {download("teamstats-practice.ics",practiceCalendar(row),"text/calendar;charset=utf-8");}
     catch(e){fail(e);}
@@ -895,6 +899,47 @@ export function WebSessions({
     }
   }
 
+  const [checkingPending, setCheckingPending] = useState(false);
+  const returnFocus = useRef(false);
+  const recoveryStatus = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pending && returnFocus.current) {
+      if (document.activeElement === document.body) recoveryStatus.current?.focus({ preventScroll: true });
+      returnFocus.current = false;
+    }
+  }, [pending]);
+  const courtStatus = !!(canRecord && withClock?.kind === "game" && tab === "Court");
+  const lastSaved = reply?.document?.session.savedAt;
+  const recovery = pending && (
+    <div className={courtStatus ? "capture-recovery" : "notice"}>
+      <p role="status">{busy ? (checkingPending ? "Checking save status…" : "Saving draft…") : pending.held
+        ? `Entries held on this tab for your account${pending.document && reply?.document
+          ? ` · ${Math.max(0, pending.document.session.changes.length - reply.document.session.changes.length)} changes` : ""}.`
+        : "Save unconfirmed."}</p>
+      <div className="actions">
+        <button type="button" className="primary"
+          aria-disabled={busy || !online || pending.action === "recovery_required"}
+          onClick={() => {
+            if (busy || !online || pending.action === "recovery_required") return;
+            returnFocus.current = courtStatus && document.activeElement !== document.body;
+            setCheckingPending(true);
+            void (receiptMissing ? retryFrozen() : recover()).finally(() => setCheckingPending(false));
+          }}>
+          {receiptMissing ? (pending.held ? "Send held entries" : "Retry this same change") : "Check change status"}
+        </button>
+        <details>
+          <summary>Recovery options</summary>
+          {receiptMissing && <button type="button" disabled={busy || !online} onClick={() => void recover()}>
+            Check change status again
+          </button>}
+          <button type="button" onClick={() => download("teamstats-pending-web-command.json",
+            JSON.stringify({ actor, team, operation: pending, draft }, null, 2))}>
+            Download a backup of these entries
+          </button>
+        </details>
+      </div>
+    </div>
+  );
   if (selected && station === selected && canUseHoop && withClock)
     return (
       <SharedSpotRecorder
@@ -924,65 +969,32 @@ export function WebSessions({
           <h2>
             {chartGame ? `Shot recording · ${chartGame.opponent}` : "Practices"}
           </h2>
-          <button type="button" disabled={busy} onClick={() => void loadList()}>
+          <button type="button" disabled={busy} onClick={() => {
+            void loadList();
+            if (!chartGame) onPracticeList();
+          }}>
             Refresh
           </button>
         </div>
       )}
       {error && <Notice error>{error}</Notice>}
-      {receipt && (
+      {receipt && !courtStatus && (
         <p role="status" className="receipt">
           {receipt}
         </p>
       )}
-      {pending && (
-        <Notice>
-          {pending.held ? "Entries held on this tab for your account. Reconnect to check the assigned chart before sending."
-            : "We could not confirm this change yet. Check its status before trying again."}
-          <div className="actions">
-            <button
-              type="button"
-              disabled={busy || !online || pending.action === "recovery_required"}
-              onClick={() => void recover()}
-            >
-              Check change status
-            </button>
-            {receiptMissing && (
-              <button
-                type="button"
-                disabled={busy || !online}
-                onClick={() => void retryFrozen()}
-              >
-                {pending.held ? "Send held entries" : "Retry this same change"}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() =>
-                download(
-                  "teamstats-pending-web-command.json",
-                  JSON.stringify(
-                    { actor, team, operation: pending, draft },
-                    null,
-                    2,
-                  ),
-                )
-              }
-            >
-              Download a backup of these entries
-            </button>
-          </div>
-        </Notice>
-      )}
+      {!courtStatus && recovery}
       {!selected ? (
         <>
           {!chartGame && available && <>
+            {!pending && practiceWork}
             {nextPractice && <section aria-label="Next practice">
               <h3>Next practice</h3>
               <p><strong>{nextPractice.title}</strong> · {nextPractice.session_date}</p>
               {nextPlan && <p>{nextPlan}</p>}
               <div className="actions"><button type="button" onClick={()=>{setSelected(nextPractice.id);void state(nextPractice.id);}}>Open next practice</button>
                 <button type="button" onClick={()=>calendar(nextPractice)}>Add practice date to calendar</button></div>
+              <small>Calendar export has the date only. Confirm the time and location with your team.</small>
             </section>}
             <Tabs items={["All","Upcoming","Past"]} value={upcomingMode} label="Practice date filter" onChange={next=>{setUpcomingMode(next);rememberPreference(filterKey,next);}}/>
           </>}
@@ -1138,6 +1150,11 @@ export function WebSessions({
               setReply(null);
               setDraft(null);
               setBase(null);
+              if (!chartGame) {
+                followedSession.current = "";
+                openedHoop.current = "";
+                onPracticeList();
+              }
             }}
           >
             {chartGame ? "Back to game shot charts" : "Back to practices"}
@@ -1157,6 +1174,34 @@ export function WebSessions({
                     : statusLabel(current!.status)}{" "}
                 </span>
               </div>
+              {current!.status === "submitted" && can("sessions.review") && (
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy || !!pending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Approve these saved entries and publish them to the team? Earlier published results will be kept.",
+                        )
+                      )
+                        void command("review", null, { approve: true });
+                    }}
+                  >
+                    Approve & publish
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !!pending}
+                    onClick={() =>
+                      void command("review", null, { approve: false })
+                    }
+                  >
+                    Do not approve
+                  </button>
+                </div>
+              )}
               {isWorking && current!.status === "draft" && (canRecord || can("sessions.manage")) && (
                 <details>
                   <summary>{current!.kind === "game" ? "Pregame setup" : "Practice setup"}</summary>
@@ -1363,6 +1408,29 @@ export function WebSessions({
                       )}
                   </div>
                 )}
+              {current!.kind === "practice" && (
+                <PracticePlans
+                  key={current!.id}
+                  server={server}
+                  builderPreview={isWorking && can("plans.manage") ? withClock?.plan : undefined}
+                  onCopy={can("plans.manage") && can("sessions.manage") ? copied=>{
+                    if(busy||pending||!navigationGuard.current())return;
+                    setPlanCopy(copied);setTitle(("Copy of "+current!.title).slice(0,100));setDate(today);setSelected(null);
+                    setDraft(null);setReply(null);setBase(null);setDirty(false);dirtyRef.current=false;
+                  }:undefined}
+                  team={team}
+                  actor={actor}
+                  practice={current!.id}
+                  revision={current!.revision}
+                  editable={can("plans.manage")}
+                  dirty={dirty}
+                  sessionBlocked={busy || !!pending}
+                  builderAvailable={
+                    isWorking ? !!draft?.plan.length : undefined
+                  }
+                  onDenied={onDenied}
+                />
+              )}
               {withClock ? (
                 <>
                   {current!.status === "draft" && isWorking ? (
@@ -1444,6 +1512,15 @@ export function WebSessions({
                               key={scope}
                               shared
                               scratchKey={scope + ":scratch"}
+                              saveAttention={courtStatus && !!pending}
+                              saveStatus={courtStatus && (
+                                <div className="capture-save" id="chart-save-status" ref={recoveryStatus} tabIndex={-1}>
+                                  {recovery || <p role="status">{receipt || (dirty ? "Unsaved changes" : "Team draft loaded")}</p>}
+                                  {lastSaved && <small>Last saved snapshot <time dateTime={lastSaved}>
+                                    {new Date(lastSaved).toLocaleTimeString()}
+                                  </time></small>}
+                                </div>
+                              )}
                               session={withClock}
                               save={captureSave}
                               templates={templates}
@@ -1467,7 +1544,7 @@ export function WebSessions({
                         </>
                       )}
                       <div className="shared-save">
-                        {reply.document?.session.savedAt && Number.isFinite(Date.parse(reply.document.session.savedAt)) &&
+                        {!courtStatus && reply.document?.session.savedAt && Number.isFinite(Date.parse(reply.document.session.savedAt)) &&
                           <small>Last saved snapshot <time dateTime={reply.document.session.savedAt}>
                             {new Date(reply.document.session.savedAt).toLocaleTimeString()}
                           </time> · Team draft</small>}
@@ -1550,56 +1627,6 @@ export function WebSessions({
                 <a href={teamLink(team,"practice",current!.id)}>Link to this practice</a>
                 <button type="button" onClick={()=>calendar(current!)}>Add practice date to calendar</button>
               </div>}
-              {current!.kind === "practice" && (
-                <PracticePlans
-                  key={current!.id}
-                  server={server}
-                  builderPreview={isWorking && can("plans.manage") ? withClock?.plan : undefined}
-                  onCopy={can("plans.manage") && can("sessions.manage") ? copied=>{
-                    if(busy||pending||!navigationGuard.current())return;
-                    setPlanCopy(copied);setTitle(("Copy of "+current!.title).slice(0,100));setDate(today);setSelected(null);
-                    setDraft(null);setReply(null);setBase(null);setDirty(false);dirtyRef.current=false;
-                  }:undefined}
-                  team={team}
-                  actor={actor}
-                  practice={current!.id}
-                  revision={current!.revision}
-                  editable={can("plans.manage")}
-                  dirty={dirty}
-                  sessionBlocked={busy || !!pending}
-                  builderAvailable={
-                    isWorking ? !!draft?.plan.length : undefined
-                  }
-                  onDenied={onDenied}
-                />
-              )}
-              {current!.status === "submitted" && can("sessions.review") && (
-                <div className="actions">
-                  <button
-                    type="button"
-                    disabled={busy || !!pending}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          "Approve these saved entries and publish them to the team? Earlier published results will be kept.",
-                        )
-                      )
-                        void command("review", null, { approve: true });
-                    }}
-                  >
-                    Approve & publish
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || !!pending}
-                    onClick={() =>
-                      void command("review", null, { approve: false })
-                    }
-                  >
-                    Do not approve
-                  </button>
-                </div>
-              )}
               {["published", "submitted", "rejected"].includes(
                 current!.status,
               ) &&

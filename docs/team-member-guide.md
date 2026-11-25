@@ -52,19 +52,19 @@ The owner can change individual permissions. Use the controls shown for your acc
 ## Read and post announcements
 
 1. Open **Announcements** and wait for loading to finish. Read the latest title, message and posting time. **No team announcements yet** means the feed is empty.
-2. Pinned items appear first. Press **Earlier announcements** to read the rest and **Mark as read** when finished. If you opt in to due reminders, TeamStats shows them when you open the feed in this browser. Use **Refresh announcements** to check for changes.
+2. The feed keeps a pinned item and the latest team message visible. Press **Earlier announcements** to read the rest and **Mark as read** when finished. If you opt in to due reminders, TeamStats shows them when you open the feed in this browser. Use **Refresh announcements** to check for changes.
 3. As a manager or coach, press **Post announcement**, enter a **Title** (up to 120 characters) and a **Message** (up to 3,000). Review both, then press **Post to team** once. **Cancel** discards an unsent draft.
 4. Wait for the posting receipt and check the feed. If the app cannot confirm the post, use **Retry this post** on the same form. The retry checks the original post and helps prevent duplicates. Players can refresh the feed to see it.
 5. Staff can edit, pin or withdraw their own posts. The owner can manage any team post. Set an optional reminder date under **Edit announcement**. Withdrawing removes the post from the team feed.
 
 ## View or update the roster
 
-1. Tap **Roster**. Read each player’s name and jersey number. When the owner has linked your player record, **My stats** opens your published results. Select an earlier game to compare your personal numbers or download a published box score. If loading fails, press **Refresh roster**.
+1. Tap **Roster**. Read each player’s name and jersey number. When the owner has linked your player record, **My stats** opens your published results. Open **More actions** to compare an earlier game or download a published box score. If loading fails, press **Refresh roster**.
 2. As a coach or the owner, press **Add player**. Enter **First name**, **Last name** and **Jersey number**. Type digits in the number field, without a number sign.
 3. Optionally tap the chooser under **Profile photo (optional)**. Pick a JPEG, PNG or WebP image under 8 MB. Check the square preview. Use **Remove photo** to clear it or choose a different file to replace it.
 4. Press **Save player** and wait for confirmation. Find the new name and number in the list. Use **Cancel** to leave without saving.
 5. Use **Edit** to correct a saved roster entry. If a name or jersey is already present, check the possible duplicate before choosing **Save player anyway**. Use **Retire** when a player should leave the current roster. Their earlier results keep the original reference.
-6. For several new players, open **Import roster CSV**. Use the header `first_name,last_name,jersey_number`, inspect the preview and possible duplicates, then choose **Import** with the displayed player count. TeamStats saves the selected batch together.
+6. For several new players, open **Import roster CSV**. Use the header `first_name,last_name,jersey_number`, inspect the preview for possible duplicates, use **Remove from preview** on unwanted rows, then choose **Import** with the remaining player count. TeamStats saves the selected batch together.
 
 ## Owner actions that role signup does not grant
 

@@ -302,8 +302,9 @@ export function SharedSpotRecorder({
         Back to practice
       </button>
       <h2>{session.title}</h2>
-      <fieldset disabled={!!batch || busy}>
-        <legend>Recording station</legend>
+      <details open={!confirmed.length}>
+        <summary>Recording station · {key}</summary>
+      <fieldset className="entry-fields" disabled={!!batch || busy}>
         <label>
           Hoop{" "}
           <select
@@ -341,6 +342,7 @@ export function SharedSpotRecorder({
           </label>
         )}
       </fieldset>
+      </details>
       {anotherRecorder && (
         <p>
           Another manager is recording at this hoop.
@@ -361,35 +363,21 @@ export function SharedSpotRecorder({
           </button>
         </details>
       )}
+      <div className="capture-save capture-recovery">
       <p role="status">
         {busy ? "Checking the hoop with the team…" : notice || (batch?.sent ? "Confirm the last save before recording more shots." :
           confirmed.length ? `Last confirmed hoop activity ${new Date(confirmed.at(-1)!.at).toLocaleString()}. Saved to the team draft.` : "")}
       </p>
-      <fieldset
-        disabled={busy || batch?.sent || anotherRecorder}
-        className="entry-fields"
-      >
-        <SpotShooting
-          key={key}
-          hoopKey={key}
-          session={displayed}
-          onChange={record}
-        />
-      </fieldset>
-      {batch && (
-        <p>
-          Save this hoop before leaving or submitting the practice. These
-          entries are still on this tab.
-        </p>
-      )}
+        {batch && <p>{batch.hoop} · {batch.rows.length} {batch.rows.length === 1 ? "change" : "changes"} held on this tab.</p>}
       <button
         type="button"
         className="primary"
-        disabled={!batch || busy}
-        onClick={() => batch && void save(batch)}
+        aria-disabled={!batch || busy}
+        onClick={() => { if (batch && !busy) void save(batch); }}
       >
         {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
       </button>
+      </div>
       {batch && !busy && (
         <details>
           <summary>Recover hoop entries</summary>
@@ -417,6 +405,17 @@ export function SharedSpotRecorder({
           </button>
         </details>
       )}
+      <fieldset
+        disabled={busy || batch?.sent || anotherRecorder}
+        className="entry-fields"
+      >
+        <SpotShooting
+          key={key}
+          hoopKey={key}
+          session={displayed}
+          onChange={record}
+        />
+      </fieldset>
     </section>
   );
 }

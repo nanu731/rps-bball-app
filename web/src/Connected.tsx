@@ -321,7 +321,8 @@ export function Connected({
   }, [client]);
   const auth = async (action: keyof typeof authProgress) => {
     if (!client || pending || authGate.current || (action === "reset" && resetCooldown) ||
-        (action === "resend" && (!verificationSent || resendUntil > Date.now()))) return;
+        (action === "resend" && ((!verificationSent && !(authMode === "signin" && expiredLink)) ||
+          resendUntil > Date.now()))) return;
     authGate.current = true;
     setAuthAction(action);
     setPending(true);
@@ -344,6 +345,7 @@ export function Connected({
           );
         setMessage("Signed out.");
       } else if (action === "signin") {
+        setExpiredLink(false);
         const { error } = await client.auth.signInWithPassword({
           email: email.trim(),
           password,
@@ -535,8 +537,12 @@ export function Connected({
               </p>
               {expiredLink && !recovering && authMode === "signin" && (
                 <Notice error>
-                  This email link has expired or was already used. For a
-                  password reset, choose Forgot password? to request a new link.
+                  This email link has expired or was already used.
+                  <details>
+                    <summary>Verification and password help</summary>
+                    <p>Verifying a new account? Check for a newer verification email or enter your email below and choose Resend verification email.</p>
+                    <p>Resetting a password? Choose Forgot password? for a new reset link.</p>
+                  </details>
                 </Notice>
               )}
               {authMode === "signup" && verificationSent ? (
@@ -611,6 +617,14 @@ export function Connected({
                           onChange={(e) => setEmail(e.target.value)}
                         />
                       </label>
+                    )}
+                    {authMode === "signin" && expiredLink && (
+                      <button type="button" disabled={!!resendUntil} onClick={(event) => {
+                        const emailField = event.currentTarget.form?.querySelector<HTMLInputElement>('input[type="email"]');
+                        if (emailField?.reportValidity()) void auth("resend");
+                      }}>
+                        {resendUntil ? "Resend available in a minute" : "Resend verification email"}
+                      </button>
                     )}
                     {["signin", "signup", "update"].includes(authMode) && (
                       <>
@@ -924,6 +938,7 @@ function SharedTeam({
     [hoopLink, setHoopLink] = useState<{ practice: string; name: string; recover?: boolean }>(),
     [work, setWork] = useState<TeamWork[] | null>(null),
     [workIssue, setWorkIssue] = useState(false),
+    [workRefresh, refreshWork] = useState(0),
     [workExpanded, setWorkExpanded] = useState(false),
     [reviewLink, setReviewLink] = useState(false),
     [gameSearch, setGameSearch] = useState(""),
@@ -977,7 +992,7 @@ function SharedTeam({
       else if (!(problem instanceof ServerError && ["PGRST202", "42883"].includes(problem.code))) setWorkIssue(true);
     });
     return () => { current = false; };
-  }, [accessRevision, section, chartGame, game]);
+  }, [accessRevision, section, chartGame, game, workRefresh]);
 
   async function openWork(item: TeamWork) {
     if (!navigationGuard.current()) return;
@@ -1842,6 +1857,16 @@ function SharedTeam({
           initialPractice={practiceLink}
           initialChartSession={chartShortcut}
           initialHoop={hoopLink}
+          onPracticeList={() => refreshWork((revision) => revision + 1)}
+          practiceWork={work?.some((item) => item.kind === "practice" && isAssignment(item)) ? (
+            <div className="actions">
+              {work.filter((item) => item.kind === "practice" && isAssignment(item)).map((item) => (
+                <button type="button" key={[item.target, item.hoop].join(":")} onClick={() => void openWork(item)}>
+                  {workAction(item)} · {item.title} · {item.date}
+                </button>
+              ))}
+            </div>
+          ) : null}
           onBackToGame={() => {
             if (!navigationGuard.current()) return;
             setChartGame(null);
@@ -1857,7 +1882,7 @@ function SharedTeam({
               if (navigationGuard.current()) setGame(null);
             }}
           >
-            Back to team games
+            {reviewLink ? "Back to game reviews" : "Back to team games"}
           </button>
           <SharedGame
             key={`${actor}:${game.id}`}
@@ -2490,6 +2515,31 @@ function SharedGame({
       setError(entryError(e));
     }
   };
+  const canReview = access.is_owner || access.capabilities.includes("stats.review");
+  const canPublish = access.is_owner || access.capabilities.includes("stats.publish");
+  function advanceSheet(version: Version, inline = false) {
+    const args = { p_version_id: version.id, p_expected_revision: version.revision };
+    const author = version.author_user_id === actor;
+    const update = inline ? begin : undefined;
+    if (version.status === "submitted" && canReview) return (
+      <button type="button" className={inline ? "primary" : undefined} disabled={busy || uncertain}
+        onClick={() => {
+          if (window.confirm("Approve these saved stats and publish them to the team? Earlier published results will be kept."))
+            void mutate<Version>("stats_review", { ...args, p_approve: true, p_reason: "" }, update);
+        }}>Approve &amp; publish</button>
+    );
+    if (inline && author && canPublish && !canReview && ["completed", "submitted"].includes(version.status)) return (
+      <button type="button" className="primary" disabled={busy || uncertain} onClick={() => {
+        if (window.confirm("Your access lets you publish without another reviewer. Publish these saved stats to the team?"))
+          void mutate<Version>("stats_publish", args, begin);
+      }}>Publish my saved stats</button>
+    );
+    if (author && version.status === "completed") return (
+      <button type="button" className={inline ? "primary" : undefined} disabled={busy || uncertain}
+        onClick={() => void mutate<Version>("stats_submit", args, update)}>Send for review</button>
+    );
+    return null;
+  }
   return (
     <>
       <div className="session-banner">
@@ -2511,11 +2561,11 @@ function SharedGame({
         <ol>
           <li>Save your draft and confirm the save before leaving.</li>
           <li>Finish each stat sheet you intend to submit.</li>
-          <li>Send finished sheets for review in Review &amp; history. A confirmed publication makes them visible to the team.</li>
+          <li>Use the next action on the finished sheet. A confirmed publication makes the sheet visible to the team.</li>
         </ol>
         <p>{uncertain ? "Next: Check save status before continuing." :
           editing?.status === "draft" ? "Next: Save this draft, then finish the sheet." :
-          editing?.status === "completed" ? "Next: Open Review & history to submit the sheet." :
+          editing?.status === "completed" ? "Next: Use the review or publish action on this sheet." :
           "Next: Open Draft entry to record, or Review & history to check waiting sheets."}</p>
       </details>}
       <Tabs
@@ -2865,8 +2915,9 @@ function SharedGame({
                 </>
               ) : (
                 <Notice>
-                  These entries are locked. Use Review & history to send them
-                  for review or request a correction.
+                  <p>{statusLabel(editing.status)} · {KIND_LABEL[editing.dataset_type]}. Saved entries are locked.</p>
+                  {advanceSheet(editing, true)}
+                  <button type="button" onClick={() => setView("Review & history")}>View review and history</button>
                 </Notice>
               )}
             </>
@@ -2902,43 +2953,8 @@ function SharedGame({
                         Edit this draft
                       </button>
                     )}
-                  {v.author_user_id === actor && v.status === "completed" && (
-                    <button
-                      type="button"
-                      disabled={busy || uncertain}
-                      onClick={() =>
-                        void mutate("stats_submit", {
-                          p_version_id: v.id,
-                          p_expected_revision: v.revision,
-                        })
-                      }
-                    >
-                      Send for review
-                    </button>
-                  )}
-                  {v.status === "submitted" &&
-                    (access.is_owner ||
-                      access.capabilities.includes("stats.review")) && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busy || uncertain}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "Approve these saved stats and publish them to the team? Earlier published results will be kept.",
-                              )
-                            )
-                              void mutate("stats_review", {
-                                p_version_id: v.id,
-                                p_expected_revision: v.revision,
-                                p_approve: true,
-                                p_reason: "",
-                              });
-                          }}
-                        >
-                          Approve & publish
-                        </button>
+                  {advanceSheet(v)}
+                  {v.status === "submitted" && canReview && (
                         <button
                           type="button"
                           disabled={busy || uncertain}
@@ -2953,8 +2969,7 @@ function SharedGame({
                         >
                           Do not approve
                         </button>
-                      </>
-                    )}
+                  )}
                   {v.author_user_id === actor &&
                     ["completed", "submitted"].includes(v.status) &&
                     (access.is_owner ||

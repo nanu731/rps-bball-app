@@ -340,6 +340,11 @@ export function Roster({
               {rosterDuplicate(row, [...data.players, ...batch.filter((p) => p.id !== row.id)
                 .map((p) => ({ display_name: p.first + " " + p.last, number: p.number }))]) &&
                 <strong> · Possible duplicate name or jersey</strong>}
+              <button type="button" disabled={!!busy || importUnconfirmed}
+                aria-label={`Remove ${row.first} ${row.last} from import preview`}
+                onClick={() => setBatch(batch.length > 1 ? batch.filter((player) => player.id !== row.id) : null)}>
+                Remove from preview
+              </button>
             </li>)}</ul>
             <div className="actions">
               <button type="button" className="primary" disabled={!!busy} onClick={() => void importPlayers()}>

@@ -44,6 +44,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
         posted_at: "2037-01-01T12:00:00Z",
         revision: 1,
         can_edit: staff,
+        pinned: false,
       },
     ];
     await page.route(api + "/**", async (route) => {
@@ -76,6 +77,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
           posted_at: "2037-01-02T12:00:00Z",
           revision: 1,
           can_edit: staff,
+        pinned: false,
         });
         return route.fulfill({ json: args.p_id, headers });
       }
@@ -86,6 +88,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
         expect(p_expected_revision).toBe(row.revision);
         row.revision++;
         if (p_action === "edit") row.title = p_title;
+        if (p_action === "pin") row.pinned = true;
         if (p_action === "withdraw") posts.splice(posts.indexOf(row), 1);
         return route.fulfill({ json: row.revision, headers });
       }
@@ -145,6 +148,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     if (role === "player") {
       await mine.click();
       await expect(results.getByRole("heading",{name:"My stats",exact:true})).toBeVisible();
+      await expect(results.getByText("No personal stats published yet")).toBeVisible();
       await results.getByRole("button",{name:"Back to team results"}).click();
     } else {
       await expect(mine).toHaveCount(0);
@@ -177,8 +181,9 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     if (role === "coach") {
       await page.getByText("Import roster CSV", { exact: true }).click();
       await page.getByLabel("Choose roster CSV").setInputFiles({ name: "test-only.csv", mimeType: "text/csv",
-        buffer: Buffer.from("first_name,last_name,jersey_number\nTest,One,00\nTest,Two,00") });
-      await expect(page.getByText(/Possible duplicate name or jersey/)).toHaveCount(2);
+        buffer: Buffer.from("first_name,last_name,jersey_number\nTest,One,00\nTest,Two,00\nTest,Discard,00") });
+      await expect(page.getByText(/Possible duplicate name or jersey/)).toHaveCount(3);
+      await page.getByRole("button", { name: "Remove Test Discard from import preview" }).click();
       expect(players).toHaveLength(0);
       await page.getByRole("button", { name: "Import 2 reviewed players" }).click();
       await expect(page.getByText("2 players imported.")).toBeVisible();
@@ -240,9 +245,16 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await feed.getByRole("button", { name: "Pin", exact: true }).click();
     await feed.getByRole("button", { name: "Confirm pin" }).click();
     await expect(feed.getByText("Announcement pinned.")).toBeVisible();
+    if (role === "manager") {
+      posts.push({ id: "test-latest", title: "Newest synthetic announcement", message: "Test-only update.",
+        posted_at: "2037-01-03T12:00:00Z", revision: 1, can_edit: false, pinned: false });
+      await feed.getByRole("button", { name: "Refresh announcements" }).click();
+      await expect(feed.getByRole("heading", { name: "Newest synthetic announcement" })).toBeVisible();
+      await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toBeVisible();
+    }
     await feed.getByRole("button", { name: "Withdraw", exact: true }).click();
     await feed.getByRole("button", { name: "Confirm withdraw" }).click();
     await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toHaveCount(0);
-    expect(posts).toHaveLength(1);
+    expect(posts).toHaveLength(role === "manager" ? 2 : 1);
   });
 }

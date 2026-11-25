@@ -194,7 +194,7 @@ export function PendingAccess({
                 ? "Team access needs the owner’s attention"
                 : "Request team access"}
         </h2>
-        <button type="button" disabled={busy} onClick={() => void check()}>
+        <button type="button" className="primary" disabled={busy} onClick={() => void check()}>
           Check approval status
         </button>
       </div>
@@ -221,6 +221,17 @@ export function PendingAccess({
                 ? "The owner declined this access request. No team access was granted. Contact the owner about the decision; submitting another role does not change it."
                 : "Your current server-confirmed access does not open the team. Contact the owner; submitting a different role will not restore access."}
           </p>
+          {request.status === "pending" && <label>
+            <input type="checkbox" checked={approvalNotice} onChange={(event) => {
+              setApprovalNotice(event.target.checked);
+              rememberPreference(preference, event.target.checked ? "on" : "off");
+            }} /> Show my approval notice when I return on this browser
+          </label>}
+          {request.status === "pending" && <details>
+            <summary>About the owner email</summary>
+            <p>{request.notification === "sent"
+              ? "An email was sent to the owner."
+              : "Your request is saved. The owner can review it even if the email does not arrive."}</p>
           {request.status === "pending" &&
             request.notification_error !== "disabled" && request.notification_error !== "configuration" &&
             !["disabled", "sent", "sending", "manual_review"].includes(
@@ -234,20 +245,7 @@ export function PendingAccess({
                 Retry owner notification
               </button>
             )}
-          {request.status === "pending" && <label>
-            <input type="checkbox" checked={approvalNotice} onChange={(event) => {
-              setApprovalNotice(event.target.checked);
-              rememberPreference(preference, event.target.checked ? "on" : "off");
-            }} /> Show my approval notice when I return on this browser
-          </label>}
-          <p>
-            {request.notification === "sent"
-              ? "The owner notification was sent."
-              : request.notification === "disabled" || request.notification_error === "disabled" ||
-                  request.notification_error === "configuration"
-                ? "Email notification is unavailable. The owner can still review your saved request."
-                : "Email notification has not been confirmed. Your saved request remains available for owner review."}
-          </p>
+          </details>}
         </Notice>
       ) : status.configured ? (
         <form

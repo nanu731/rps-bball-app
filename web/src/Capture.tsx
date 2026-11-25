@@ -31,6 +31,8 @@ export function CaptureEntry({
   shared = false,
   boxFeedback,
   scratchKey,
+  saveStatus,
+  saveAttention,
 }: {
   session: Session;
   save: (s: Session) => Promise<boolean | "held">;
@@ -41,6 +43,8 @@ export function CaptureEntry({
   shared?: boolean;
   boxFeedback?: "linked" | "separate";
   scratchKey?: string;
+  saveStatus?: React.ReactNode;
+  saveAttention?: boolean;
 }) {
   const [quickJersey, setQuickJersey] = useState("");
   const [scratch, setScratch] = useState("");
@@ -94,6 +98,8 @@ export function CaptureEntry({
       correction?.template ?? templates.find((t) => t.id === label),
     correctedKind = correction?.kind;
   const selected = s.players.find((p) => p.id === player);
+  const shotDisabled = blocked || !point || (team === "ours" && !selected) ||
+    (correctedKind !== undefined && correctedKind !== "shot");
   const choosePoint = (p: { x: number; y: number }) => {
     setPoint(p);
     setValue(shotValueAt(p));
@@ -166,6 +172,7 @@ export function CaptureEntry({
         : kind === "event"
           ? "Event saved."
           : `${kind === "freeThrow" ? "Free throw" : `${value}-point shot`} ${made ? "made" : "missed"} · saved.`;
+      if (shared && kind === "shot") setPoint(null);
       if (await saveChange(recordChange(s.changes, e), confirmation)) {
         setPoint(null);
         setCorrect(null);
@@ -355,12 +362,14 @@ export function CaptureEntry({
       </details>
       {issue && <Notice error>{issue}</Notice>}
       <div className="section-heading">
-        <h2>{correct ? "Correct recorded event" : "Record a field goal"}</h2>
+        <h2 id={shared ? "active-chart-correction" : undefined} tabIndex={shared ? -1 : undefined}>
+          {correct ? "Correct recorded event" : "Record a field goal"}
+        </h2>
         <span className="badge">
           {shared ? "Team draft · not reviewed" : "Draft on this device"}
         </span>
       </div>
-      <fieldset className="entry-fields" disabled={blocked} onKeyDown={(event) => {
+      <div className="capture-layout" onKeyDown={(event) => {
         if (blocked || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
             (event.target as HTMLElement).closest("input,textarea,select,[contenteditable=true]") ||
             (team === "ours" && !selected) || correctedKind && correctedKind !== "shot" || !point) return;
@@ -369,9 +378,8 @@ export function CaptureEntry({
           void push("shot", event.key.toLowerCase() === "m");
         }
       }}>
-        <div className="capture-layout">
           <div>
-            <div className="player-header">
+            <fieldset className="entry-fields player-header" disabled={blocked}>
               <div className="segmented">
                 <button
                   type="button"
@@ -431,7 +439,7 @@ export function CaptureEntry({
               ) : (
                 <p className="team-only">Opponent · team-only recording</p>
               )}
-            </div>
+            </fieldset>
             <CourtDiagram
               events={events}
               team={team}
@@ -441,8 +449,10 @@ export function CaptureEntry({
               }}
             />
             <div className="court-commit">
+              {shared && <strong>{team === "opponent" ? "Opponent" :
+                selected ? `#${selected.number} ${selected.name}` : "Choose a player"}</strong>}
               <p className="muted">With the recorder focused and a location selected, press M for Make or X for Miss.</p>
-              <div className="segmented">
+              <fieldset className="entry-fields segmented" disabled={blocked}>
                 <button
                   type="button"
                   aria-pressed={value === 2}
@@ -457,35 +467,28 @@ export function CaptureEntry({
                 >
                   3 points
                 </button>
-              </div>
+              </fieldset>
               <div className="make-miss">
                 <button
                   type="button"
                   className="primary"
-                  disabled={
-                    blocked ||
-                    !point ||
-                    (team === "ours" && !selected) ||
-                    (correctedKind !== undefined && correctedKind !== "shot")
-                  }
-                  onClick={() => void push("shot", true)}
+                  disabled={!shared && shotDisabled}
+                  aria-disabled={shared && shotDisabled ? true : undefined}
+                  onClick={() => { if (!shotDisabled) void push("shot", true); }}
                 >
                   Make
                 </button>
                 <button
                   type="button"
                   className="secondary"
-                  disabled={
-                    blocked ||
-                    !point ||
-                    (team === "ours" && !selected) ||
-                    (correctedKind !== undefined && correctedKind !== "shot")
-                  }
-                  onClick={() => void push("shot", false)}
+                  disabled={!shared && shotDisabled}
+                  aria-disabled={shared && shotDisabled ? true : undefined}
+                  onClick={() => { if (!shotDisabled) void push("shot", false); }}
                 >
                   Miss
                 </button>
               </div>
+              {saveStatus}
               <p className="muted">
                 {team === "opponent"
                   ? "Make or Miss updates the opponent shot chart."
@@ -496,82 +499,95 @@ export function CaptureEntry({
                       : "Tap the court, then Make or Miss."}
               </p>
             </div>
-            <h3>Free throws</h3>
-            <div className="actions">
-              <button
-                type="button"
-                disabled={
-                  blocked ||
-                  (team === "ours" && !selected) ||
-                  (correctedKind !== undefined && correctedKind !== "freeThrow")
-                }
-                onClick={() => void push("freeThrow", true)}
-              >
-                Free throw made
-              </button>
-              <button
-                type="button"
-                disabled={
-                  blocked ||
-                  (team === "ours" && !selected) ||
-                  (correctedKind !== undefined && correctedKind !== "freeThrow")
-                }
-                onClick={() => void push("freeThrow", false)}
-              >
-                Free throw missed
-              </button>
-              <button
-                type="button"
-                disabled={blocked || !s.changes.length}
-                onClick={() => void undoLast()}
-              >
-                <Icon name="undo" />
-                Undo last change
-              </button>
-            </div>
-            <p role="status" className="capture-feedback">
-              {captureStatus}
-            </p>
-            <div className="court-caption">
-              <span>Schematic half court · on the line counts as 2 points</span>
-              <span>{point ? "Location selected" : "Select a location"}</span>
-            </div>
-            <details>
-              <summary>Choose location without tapping the court</summary>
-              <div className="field-grid">
-                {(["x", "y"] as const).map((axis) => (
-                  <label className="field" key={axis}>
-                    {axis === "x" ? "Horizontal" : "Vertical"} location (%)
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={(point?.[axis] ?? 0.5) * 100}
-                      onChange={(e) =>
-                        choosePoint({
-                          ...(point ?? { x: 0.5, y: 0.5 }),
-                          [axis]: Number(e.target.value) / 100,
-                        })
-                      }
-                    />
-                  </label>
-                ))}
+            {scratchKey && <details>
+              <summary>Private scratch notes</summary>
+              <p>Notes are held for this account on this tab.</p>
+              <form onSubmit={(event) => { event.preventDefault(); addScratch(); }}>
+                <label className="field">Scratch note
+                  <input value={scratch} maxLength={250} onChange={(event) => setScratch(event.target.value)} />
+                </label>
+                <button type="submit" disabled={!scratch.trim() || scratchNotes.length >= 30}>Hold note</button>
+              </form>
+              <ul aria-label="Held scratch notes">{scratchNotes.map((entry) =>
+                <li key={entry.at}><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time> · {entry.note}</li>)}</ul>
+            </details>}
+            <fieldset className="entry-fields" disabled={blocked}>
+              <h3>Free throws</h3>
+              <div className="actions">
+                <button
+                  type="button"
+                  disabled={
+                    blocked ||
+                    (team === "ours" && !selected) ||
+                    (correctedKind !== undefined && correctedKind !== "freeThrow")
+                  }
+                  onClick={() => void push("freeThrow", true)}
+                >
+                  Free throw made
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    blocked ||
+                    (team === "ours" && !selected) ||
+                    (correctedKind !== undefined && correctedKind !== "freeThrow")
+                  }
+                  onClick={() => void push("freeThrow", false)}
+                >
+                  Free throw missed
+                </button>
+                <button
+                  type="button"
+                  disabled={blocked || !s.changes.length}
+                  onClick={() => void undoLast()}
+                >
+                  <Icon name="undo" />
+                  Undo last change
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => choosePoint({ x: 0.5, y: 0.5 })}
-              >
-                Select center location
-              </button>
-            </details>
+              {!saveStatus && <p role="status" className="capture-feedback">{captureStatus}</p>}
+              <div className="court-caption">
+                <span>Schematic half court · on the line counts as 2 points</span>
+                <span>{point ? "Location selected" : "Select a location"}</span>
+              </div>
+              <details>
+                <summary>Choose location without tapping the court</summary>
+                <div className="field-grid">
+                  {(["x", "y"] as const).map((axis) => (
+                    <label className="field" key={axis}>
+                      {axis === "x" ? "Horizontal" : "Vertical"} location (%)
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        value={(point?.[axis] ?? 0.5) * 100}
+                        onChange={(e) =>
+                          choosePoint({
+                            ...(point ?? { x: 0.5, y: 0.5 }),
+                            [axis]: Number(e.target.value) / 100,
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => choosePoint({ x: 0.5, y: 0.5 })}
+                >
+                  Select center location
+                </button>
+              </details>
+            </fieldset>
           </div>
-          <div className="capture-controls">
+          <fieldset className="entry-fields capture-controls" disabled={blocked}>
             <h3>
               {team === "ours"
                 ? (selected?.name ?? "Choose a player")
                 : "Opponent"}
             </h3>
             <h3>Other game stats</h3>
+            {saveAttention && <a href="#chart-save-status">Check change status at the court</a>}
             <label className="field">
               What to track
               <select
@@ -662,23 +678,11 @@ export function CaptureEntry({
                 Cancel correction
               </button>
             )}
-          </div>
-        </div>
-      </fieldset>
-      {scratchKey && <details>
-        <summary>Private scratch notes</summary>
-        <p>Notes are held for this account on this tab.</p>
-        <form onSubmit={(event) => { event.preventDefault(); addScratch(); }}>
-          <label className="field">Scratch note
-            <input value={scratch} maxLength={250} onChange={(event) => setScratch(event.target.value)} />
-          </label>
-          <button type="submit" disabled={!scratch.trim() || scratchNotes.length >= 30}>Hold note</button>
-        </form>
-        <ul aria-label="Held scratch notes">{scratchNotes.map((entry) =>
-          <li key={entry.at}><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time> · {entry.note}</li>)}</ul>
-      </details>}
+          </fieldset>
+      </div>
       <div className="section-heading">
         <h2>Recorded shots & stats</h2>
+        {saveAttention && <a href="#chart-save-status">Go to save status</a>}
       </div>
       <p className="muted">
         {events.length} entries · {known} recorded points across both teams, not
@@ -726,6 +730,7 @@ export function CaptureEntry({
             >
               Correct
             </button>
+            {shared && correct === e.id && <a href="#active-chart-correction">Go to correction</a>}
           </div>
         ))}
       </div>

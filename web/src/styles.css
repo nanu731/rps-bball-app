@@ -2272,3 +2272,19 @@ a.team-action {
   #teamstats-scorebook-print table { width: 100%; font-size: 9pt; color: #111; }
   #teamstats-scorebook-print tr { break-inside: avoid; }
 }
+
+.capture-save {
+  border-block-start: 1px solid var(--border);
+  padding: 8px 0 0;
+}
+.capture-save p, .capture-recovery p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.capture-recovery .actions {
+  margin-block: 4px;
+}
+.capture-layout button[aria-disabled="true"], .capture-recovery button[aria-disabled="true"] {
+  opacity: .55;
+  cursor: default;
+}

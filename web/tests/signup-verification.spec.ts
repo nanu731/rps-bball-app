@@ -106,3 +106,36 @@ test("a returning signed applicant sees server-confirmed approval without return
   await expect(page.getByRole("heading", { name: "Sign in to TeamStats" })).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-sign-in-flash", "no");
 });
+
+test("fresh password sign-in replaces the expired-link notice with the current error", async ({ page }) => {
+  const api = "http://127.0.0.1:59994";
+  await page.addInitScript((url) => localStorage.setItem("teamstats-web-public-config",
+    JSON.stringify({ url, key: "sb_publishable_test_only_expiry_fixture" })), api);
+  let resent = 0;
+  await page.route(api + "/**", async (route) => {
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (route.request().method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
+    const endpoint = new URL(route.request().url()).pathname.split("/").at(-1);
+    if (endpoint === "resend") {
+      expect(route.request().postDataJSON()).toMatchObject({ email: "synthetic@example.invalid", type: "signup" });
+      resent++;
+      return route.fulfill({ headers, json: {} });
+    }
+    expect(endpoint).toBe("token");
+    return route.fulfill({ headers, status: 400, json: { error_code: "invalid_credentials", message: "Synthetic denial" } });
+  });
+  await page.goto("/?error_code=otp_expired");
+  await expect(page.getByRole("heading", { name: "Sign in to TeamStats" })).toBeVisible();
+  test.skip(!(await page.getByRole("button", { name: "Create account", exact: true }).count()),
+    "Requires a local build with the email entry point enabled.");
+  await expect(page.getByText("This email link has expired or was already used.")).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill("synthetic@example.invalid");
+  await page.getByRole("button", { name: "Resend verification email" }).click();
+  await expect(page.getByText(/If this address still needs verification/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resend available in a minute" })).toBeDisabled();
+  expect(resent).toBe(1);
+  await page.getByLabel("Password", { exact: true }).fill("SyntheticTestOnly!2037");
+  await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText(/Sign-in failed/)).toBeVisible();
+  await expect(page.getByText("This email link has expired or was already used.")).toHaveCount(0);
+});
