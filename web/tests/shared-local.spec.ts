@@ -358,7 +358,7 @@ test("actual signed practice plan, recording, review, accepted viewer and correc
     .fill(
       "TEST ONLY protocol: observed station totals; synthetic fixture only.",
     );
-  await page.getByLabel("Add drill", { exact: true }).selectOption("custom");
+  await page.getByRole("combobox", { name: "Add drill", exact: true }).selectOption("custom");
   await page
     .getByLabel("Drill name", { exact: true })
     .fill("TEST ONLY station work");
@@ -2076,6 +2076,14 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   const make = recorder.getByRole("button", { name: /Make for .*Player A/ });
   await make.tap();
   await expect(recorder.getByText("Hoop 1 · 1 change held on this tab.")).toBeVisible();
+  const before = await make.boundingBox();
+  await recorder.getByRole("button", { name: /Miss for .*Player A/ }).tap();
+  await expect(recorder.getByText("1 made · 1 missed")).toBeVisible();
+  expect(before).not.toBeNull();
+  await recorder.touchscreen.tap(before!.x + before!.width / 2, before!.y + before!.height / 2);
+  await expect(recorder.getByText("2 made · 1 missed")).toBeVisible();
+  await recorder.getByRole("button", { name: "Undo", exact: true }).tap();
+  await expect(recorder.getByText("1 made · 1 missed")).toBeVisible();
   await recorder.getByRole("button", { name: "Save hoop to practice" }).tap();
   await expect(recorder.getByText(/^Hoop 1 saved to practice/)).toBeVisible();
   await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
@@ -2144,7 +2152,7 @@ for (const exit of ["cancel", "recover"] as const) {
     const sourceTitle = "TEST ONLY source plan " + randomUUID().slice(0, 8);
     await createShared(page, "practice", sourceTitle);
     await page.getByLabel("Sets, rotations, baskets and collector responsibility", { exact: true }).fill("TEST ONLY copied protocol");
-    await page.getByLabel("Add drill", { exact: true }).selectOption("custom");
+    await page.getByRole("combobox", { name: "Add drill", exact: true }).selectOption("custom");
     await page.getByLabel("Drill name", { exact: true }).fill("TEST ONLY copied drill");
     await page.getByRole("button", { name: "Save team draft", exact: true }).click();
     await page.getByRole("button", { name: "Share saved builder plan", exact: true }).click();
@@ -2210,7 +2218,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await signed(page);
   const title = "TEST ONLY timed shooting " + randomUUID().slice(0, 8);
   const practiceID = await createShared(page, "practice", title);
-  const template = page.getByLabel("Add drill", { exact: true });
+  const template = page.getByRole("combobox", { name: "Add drill", exact: true });
   await template.selectOption({ label: "12 minute shooting" });
   await template.selectOption({ label: "25 minute shooting" });
   await page.getByRole("button", { name: "Save team draft", exact: true }).click();

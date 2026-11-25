@@ -110,12 +110,12 @@ test("court entry updates the same player's box score once and Undo reverses it"
   const box = page.getByRole("region", { name: "Basketball box score" });
   await box.getByRole("button", { name: "Shooting", exact: true }).click();
   const row = box.getByRole("row", { name: /TEST ONLY Player A/ });
-  await expect(row.getByRole("cell").nth(4)).toHaveText("1/1");
-  await expect(row.getByRole("cell").nth(6)).toHaveText("0/1");
+  await expect(row.getByRole("cell").nth(4)).toHaveAccessibleName("1/1");
+  await expect(row.getByRole("cell").nth(6)).toHaveAccessibleName("0/1");
   await b("Court").click();
   await b("Undo last change").click();
   await b("Undo last change").click();
   await b("Game results").click();
-  await expect(row.getByRole("cell").nth(2)).toHaveText("1");
-  await expect(row.getByRole("cell").first()).toHaveText("–");
+  await expect(row.getByRole("cell").nth(2)).toHaveAccessibleName("1");
+  await expect(row.getByRole("cell").first()).toHaveAccessibleName("–");
 });

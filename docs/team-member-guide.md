@@ -30,7 +30,7 @@ The owner can change individual permissions. Use the controls shown for your acc
 5. Press **Create account** once. Check the displayed address, then open the verification link from your inbox or spam folder in the same browser if possible. If you mistyped the address, use **Correct email address** and create the account with your correct address. If the address is correct, use **Resend verification email** when it becomes available. A resent request does not confirm delivery.
 6. Return to TeamStats. If you see the sign-in form, select **Sign in**, enter your email and TeamStats password, and press **Sign in**.
 7. Look for **Awaiting owner approval**. If **Request team access** appears, enter your name and role, then press **Send access request**. Pending users see a short preview explaining the hub. Real team data becomes available after approval.
-8. TeamStats checks approval when you return. Use **Check approval status** to check again, or opt in to an approval notice in this browser. An owner notification issue leaves the request saved. Use **Retry owner notification** if offered. If the request was declined or your team access needs attention, contact the team owner privately.
+8. TeamStats checks approval when you return. After approval, the team hub opens. Tap **Check approval status** to check immediately. An owner notification issue leaves the request saved. Use **Retry owner notification** if offered. If the request was declined or your team access needs attention, contact the team owner privately.
 9. If you belong to more than one team, expand **Account and team**, open **Team**, and select the correct name. Choose **Games**, **Practices**, **Announcements** or **Roster**.
 
 ## Return, change devices and sign out
@@ -51,11 +51,11 @@ The owner can change individual permissions. Use the controls shown for your acc
 
 ## Read and post announcements
 
-1. Open **Announcements** and wait for loading to finish. Read the latest title, message and posting time. **No team announcements yet** means the feed is empty.
-2. The feed keeps a pinned item and the latest team message visible. Press **Earlier announcements** to read the rest and **Mark as read** when finished. If you opt in to due reminders, TeamStats shows them when you open the feed in this browser. Use **Refresh announcements** to check for changes.
+1. Open **Announcements** and wait for loading to finish. Read the title, message and posting time. Posts show the author’s name when available. **No team announcements yet** means the feed is empty.
+2. The feed keeps a pinned item and the latest team message visible. Press **Earlier announcements** to read the rest and **Mark as read** when finished. An unread post with a reminder shows **Reminder due** when its date arrives. Use **Refresh announcements** to check for changes.
 3. As a manager or coach, press **Post announcement**, enter a **Title** (up to 120 characters) and a **Message** (up to 3,000). Review both, then press **Post to team** once. **Cancel** discards an unsent draft.
 4. Wait for the posting receipt and check the feed. If the app cannot confirm the post, use **Retry this post** on the same form. The retry checks the original post and helps prevent duplicates. Players can refresh the feed to see it.
-5. Staff can edit, pin or withdraw their own posts. The owner can manage any team post. Set an optional reminder date under **Edit announcement**. Withdrawing removes the post from the team feed.
+5. Open **Post actions** on your own post to edit, pin or withdraw it. The owner can manage any team post. Set an optional reminder date under **Edit announcement**. Withdrawing removes the post from the team feed.
 
 ## View or update the roster
 

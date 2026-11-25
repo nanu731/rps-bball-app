@@ -73,7 +73,8 @@ export function Practice({
   const focusedRun = viewRun === null ? undefined : runs.get(viewRun);
   const dailyRun = focusedRun ?? runs.values().next().value;
   const hasLegacyRun = [...runs.values()].some((run) => !run.drill);
-  const legacyShooting = Object.keys(s.shooting).length > 0;
+  const legacyShooting = Object.keys(s.shooting).length > 0 ||
+    s.spots.some((name, index) => name.trim() && name !== `Spot ${index + 1}`);
   const legacyFT =
     Object.keys(s.ft).length > 0 ||
     s.plan.some(
@@ -207,7 +208,6 @@ export function Practice({
     const drill = shootingOccurrence(row);
     if (!drill) return null;
     const label = "Record " + shootingFormats[drill.format].title;
-    if (shared) return onOpenHoop ? <button type="button" onClick={() => onOpenHoop(drill)}>{label}</button> : null;
     if (!canRecord) return null;
     const open = openedPlanRow === row.id;
     return <>
@@ -483,7 +483,7 @@ export function Practice({
       )}
       {tab === "Shooting" && spotMode && (
         <>
-          {plannedDrills.map((row) => <div className="actions" key={row.id}>
+          {!shared && plannedDrills.map((row) => <div className="actions" key={row.id}>
             <span>Drill {s.plan.indexOf(row) + 1} · {shootingPlanName(row)}</span>
             {recordDrill(row)}
           </div>)}

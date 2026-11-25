@@ -965,6 +965,18 @@ export function WebSessions({
     return drill ? [{ drill, position: index + 1 }] : [];
   });
   const plannedShooting = scheduledDrills.length > 0;
+  const scheduledRecording = canUseHoop && scheduledDrills.length > 0 && (
+    <div className="actions">
+      {scheduledDrills.map(({ drill, position }) => (
+        <button key={drill.id} type="button" className="primary" disabled={busy || dirty || !!pending}
+          onClick={() => openHoop(drill)}>
+          Record {shootingFormats[drill.format].title}
+          {scheduledDrills.filter((item) => item.drill.format === drill.format).length > 1 && ` · Drill ${position}`}
+        </button>
+      ))}
+      {dirty && <span>Save the practice to open a hoop.</span>}
+    </div>
+  );
   const unfinishedLegacyHoop = unfinishedHoops.some((key) => !parseShootingHoop(key)?.drill);
   if (selected && station?.practice === selected && canUseHoop && withClock)
     return (
@@ -1178,6 +1190,7 @@ export function WebSessions({
           <button
             type="button"
             className="back"
+            disabled={busy}
             onClick={() => {
               if (dirty) {
                 setError(
@@ -1213,18 +1226,7 @@ export function WebSessions({
                     : statusLabel(current!.status)}{" "}
                 </span>
               </div>
-              {canUseHoop && tab !== "Shooting" && scheduledDrills.length > 0 && (
-                <div className="actions">
-                  {scheduledDrills.map(({ drill, position }) => (
-                    <button key={drill.id} type="button" className="primary" disabled={busy || dirty || !!pending}
-                      onClick={() => openHoop(drill)}>
-                      Record {shootingFormats[drill.format].title}
-                      {scheduledDrills.filter((item) => item.drill.format === drill.format).length > 1 && ` · Drill ${position}`}
-                    </button>
-                  ))}
-                  {dirty && <span>Save the practice to open a hoop.</span>}
-                </div>
-              )}
+              {tab !== "Shooting" && scheduledRecording}
               {current!.status === "submitted" && can("sessions.review") && (
                 <div className="actions">
                   <button
@@ -1513,6 +1515,7 @@ export function WebSessions({
                           canRecord ? { Court: "Record shots" } : undefined
                         }
                       />
+                      {tab === "Shooting" && scheduledRecording}
                       {withClock.kind === "practice" ? (
                         <fieldset
                           className="entry-fields"

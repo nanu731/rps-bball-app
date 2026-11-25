@@ -55,6 +55,7 @@ test("practice timeline entry, save/reopen and plan PDF", async ({ page }) => {
     .click();
   await expect(page.getByText("Stretches", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Shooting", exact: true }).click();
+  await page.getByRole("button", { name: "Record 12 minute shooting", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Start rotation 1", exact: true }),
   ).toBeVisible();

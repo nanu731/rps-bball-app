@@ -297,46 +297,85 @@ export function SharedSpotRecorder({
       </button>
       <h2>{session.title}</h2>
       {drill && <p>{shootingFormats[drill.format].title} · Drill {session.plan.findIndex((row) => row.id === drill.id) + 1}</p>}
-      <details open={!confirmed.length}>
+      <details open={!confirmed.length || anotherRecorder || Boolean(batch?.sent)}>
         <summary>Recording station · {stationLabel}</summary>
-      <fieldset className="entry-fields" disabled={!!batch || busy}>
-        <label>
-          Hoop{" "}
-          <select
-            value={hoop}
-            onChange={(e) => {
-              setHoop(e.target.value);
-              setNotice("");
-            }}
-          >
-            {Array.from(
-              { length: Math.min(99, highest + 1) },
-              (_, i) => "Hoop " + (i + 1),
-            ).map((h) => (
-              <option key={h}>{h}</option>
-            ))}
-          </select>
-        </label>
-        {!drill && (runs.length > 1 || completed) && (
+        <fieldset className="entry-fields" disabled={!!batch || busy}>
           <label>
-            Drill run{" "}
+            Hoop{" "}
             <select
-              value={run}
+              value={hoop}
               onChange={(e) => {
-                setRun(Number(e.target.value));
+                setHoop(e.target.value);
                 setNotice("");
               }}
             >
-              {runs.map((n) => (
-                <option key={n} value={n}>
-                  Run {n}
-                </option>
+              {Array.from(
+                { length: Math.min(99, highest + 1) },
+                (_, i) => "Hoop " + (i + 1),
+              ).map((h) => (
+                <option key={h}>{h}</option>
               ))}
-              {completed && <option value={latest + 1}>Repeat drill</option>}
             </select>
           </label>
+          {!drill && (runs.length > 1 || completed) && (
+            <label>
+              Drill run{" "}
+              <select
+                value={run}
+                onChange={(e) => {
+                  setRun(Number(e.target.value));
+                  setNotice("");
+                }}
+              >
+                {runs.map((n) => (
+                  <option key={n} value={n}>
+                    Run {n}
+                  </option>
+                ))}
+                {completed && <option value={latest + 1}>Repeat drill</option>}
+              </select>
+            </label>
+          )}
+        </fieldset>
+        {canManage && claims?.[key] !== true && confirmed.length > 0 && (
+          <details>
+            <summary>Change hoop recorder</summary>
+            <button
+              type="button"
+              disabled={busy || !!batch}
+              onClick={() => void takeOver()}
+            >
+              Take over this hoop
+            </button>
+          </details>
         )}
-      </fieldset>
+        {batch && !busy && (
+          <details>
+            <summary>Recover hoop entries</summary>
+            <button
+              onClick={() =>
+                download("hoop-entries.json", JSON.stringify(batch, null, 2))
+              }
+            >
+              Download entries
+            </button>
+            <button
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Clear these entries from this tab and reload the team's saved hoop?",
+                  )
+                ) {
+                  keep(null);
+                  setNotice("");
+                  void refresh().catch((error) => setNotice(entryError(error)));
+                }
+              }}
+            >
+              Clear local copy and reload
+            </button>
+          </details>
+        )}
       </details>
       {anotherRecorder && (
         <p>
@@ -357,18 +396,6 @@ export function SharedSpotRecorder({
           onChange={record}
         />
       </fieldset>
-      {canManage && claims?.[key] !== true && confirmed.length > 0 && (
-        <details>
-          <summary>Change hoop recorder</summary>
-          <button
-            type="button"
-            disabled={busy || !!batch}
-            onClick={() => void takeOver()}
-          >
-            Take over this hoop
-          </button>
-        </details>
-      )}
       <div className="capture-save capture-recovery">
       <p role="status">
         {busy ? "Checking the hoop with the team…" : notice || (batch?.sent ? "Confirm the last save before recording more shots." :
@@ -384,33 +411,6 @@ export function SharedSpotRecorder({
         {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
       </button>
       </div>
-      {batch && !busy && (
-        <details>
-          <summary>Recover hoop entries</summary>
-          <button
-            onClick={() =>
-              download("hoop-entries.json", JSON.stringify(batch, null, 2))
-            }
-          >
-            Download entries
-          </button>
-          <button
-            onClick={() => {
-              if (
-                window.confirm(
-                  "Clear these entries from this tab and reload the team's saved hoop?",
-                )
-              ) {
-                keep(null);
-                setNotice("");
-                void refresh().catch((error) => setNotice(entryError(error)));
-              }
-            }}
-          >
-            Clear local copy and reload
-          </button>
-        </details>
-      )}
     </section>
   );
 }
