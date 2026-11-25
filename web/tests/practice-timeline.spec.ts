@@ -18,7 +18,7 @@ test("planned drills and recorded activities remain separate when the practice i
     "12 minute shooting",
   );
   await page
-    .getByLabel("Add from a reusable template")
+    .getByLabel("Add drill", { exact: true })
     .selectOption({ label: "12 minute shooting" });
   await expect(page.getByLabel("Drill name", { exact: true })).toHaveCount(2);
   await expect(timeline.getByRole("listitem")).toHaveCount(0);

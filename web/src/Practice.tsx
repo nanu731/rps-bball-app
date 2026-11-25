@@ -1,6 +1,6 @@
 import { parseShootingHoop, shootingFormats, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
 import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Pair, PlanItem, Session, Template, Values } from "./domain.ts";
 import {
   completedActivity,
@@ -40,6 +40,7 @@ export function Practice({
   provenance?: string;
 }) {
   const planNamesID = useId();
+  const newActivity = useRef<string | null>(null);
   const [spotMode, setSpotMode] = useState(true);
   const [activity, setActivity] = useState("");
   const [addingActivity, setAddingActivity] = useState(false);
@@ -72,9 +73,7 @@ export function Practice({
   const focusedRun = viewRun === null ? undefined : runs.get(viewRun);
   const dailyRun = focusedRun ?? runs.values().next().value;
   const hasLegacyRun = [...runs.values()].some((run) => !run.drill);
-  const legacyShooting =
-    Object.keys(s.shooting).length > 0 ||
-    s.plan.some((p) => p.name.trim().toLowerCase() === "nine-spot shooting");
+  const legacyShooting = Object.keys(s.shooting).length > 0;
   const legacyFT =
     Object.keys(s.ft).length > 0 ||
     s.plan.some(
@@ -320,6 +319,12 @@ export function Practice({
                     <label className="field">
                       Drill name
                       <input
+                        ref={(input) => {
+                          if (input && row.id === newActivity.current) {
+                            newActivity.current = null;
+                            input.focus();
+                          }
+                        }}
                         value={shootingPlanName(row)}
                         maxLength={100}
                         onChange={(e) =>
@@ -405,26 +410,17 @@ export function Practice({
           </div>
           <fieldset disabled={planFrozen} className="entry-fields">
             <div className="actions">
-              <button
-                type="button"
-                className="secondary"
-                onClick={() =>
-                  onChange({
-                    ...s,
-                    plan: [
-                      ...s.plan,
-                      { id: id(), name: "", minutes: "", instructions: "" },
-                    ],
-                  })
-                }
-              >
-                Add drill
-              </button>
               <label className="field">
-                Add from a reusable template
+                Add drill
                 <select
                   value=""
                   onChange={(e) => {
+                    if (e.target.value === "custom") {
+                      const row = { id: id(), name: "", minutes: "", instructions: "" };
+                      newActivity.current = row.id;
+                      onChange({ ...s, plan: [...s.plan, row] });
+                      return;
+                    }
                     const t = planTemplates.find(
                       (t) => t.id === e.target.value,
                     );
@@ -444,12 +440,13 @@ export function Practice({
                       });
                   }}
                 >
-                  <option value="">Choose a template</option>
+                  <option value="" disabled>Choose a drill</option>
                   {planTemplates.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
                     </option>
                   ))}
+                  <option value="custom">Custom activity</option>
                 </select>
               </label>
             </div>
@@ -640,7 +637,7 @@ export function Practice({
                         setNote("");
                       }}
                     >
-                      <option value="">Choose a template</option>
+                      <option value="" disabled>Choose a drill</option>
                       {templates.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.name}

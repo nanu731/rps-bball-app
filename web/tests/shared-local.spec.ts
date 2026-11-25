@@ -358,7 +358,7 @@ test("actual signed practice plan, recording, review, accepted viewer and correc
     .fill(
       "TEST ONLY protocol: observed station totals; synthetic fixture only.",
     );
-  await page.getByRole("button", { name: "Add drill", exact: true }).click();
+  await page.getByLabel("Add drill", { exact: true }).selectOption("custom");
   await page
     .getByLabel("Drill name", { exact: true })
     .fill("TEST ONLY station work");
@@ -2144,7 +2144,7 @@ for (const exit of ["cancel", "recover"] as const) {
     const sourceTitle = "TEST ONLY source plan " + randomUUID().slice(0, 8);
     await createShared(page, "practice", sourceTitle);
     await page.getByLabel("Sets, rotations, baskets and collector responsibility", { exact: true }).fill("TEST ONLY copied protocol");
-    await page.getByRole("button", { name: "Add drill", exact: true }).click();
+    await page.getByLabel("Add drill", { exact: true }).selectOption("custom");
     await page.getByLabel("Drill name", { exact: true }).fill("TEST ONLY copied drill");
     await page.getByRole("button", { name: "Save team draft", exact: true }).click();
     await page.getByRole("button", { name: "Share saved builder plan", exact: true }).click();
@@ -2210,7 +2210,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await signed(page);
   const title = "TEST ONLY timed shooting " + randomUUID().slice(0, 8);
   const practiceID = await createShared(page, "practice", title);
-  const template = page.getByLabel("Add from a reusable template");
+  const template = page.getByLabel("Add drill", { exact: true });
   await template.selectOption({ label: "12 minute shooting" });
   await template.selectOption({ label: "25 minute shooting" });
   await page.getByRole("button", { name: "Save team draft", exact: true }).click();
