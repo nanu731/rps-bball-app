@@ -52,7 +52,6 @@ export function Announcements({
   useEffect(() => { if (editing) changeForm.current?.focus(); }, [editing?.operation]);
   const key = `teamstats-announcements:${server.namespace}:${actor}:${team}`;
   const [seen, setSeen] = useState(() => readPreference(key + ":read").split(","));
-  const [reminders, setReminders] = useState(() => readPreference(key + ":reminders") === "on");
   const posts = feed?.posts ?? [];
   const newest = posts.reduce<Post | undefined>((latest, post) =>
     !latest || Date.parse(post.posted_at) > Date.parse(latest.posted_at) ? post : latest, undefined);
@@ -60,7 +59,7 @@ export function Announcements({
   if (newest && newest.id !== featured[0]?.id) featured.push(newest);
   const unread = posts.filter((post) => !seen.includes(stamp(post)));
   const today = new Date().toLocaleDateString("en-CA");
-  const due = reminders ? unread.filter((post) => post.remind_on && post.remind_on <= today) : [];
+
   useUnsavedGuard(navigationGuard, Boolean(title || message || pendingID || editing));
   const writing = useRef(false);
   const mounted = useRef(false);
@@ -227,39 +226,30 @@ export function Announcements({
       {feed && (
         <>
           {feed.posts.length === 0 && <p>No team announcements yet.</p>}
-          <div className="actions">
-            <label><input type="checkbox" checked={reminders} onChange={(e) => {
-              const enabled = e.target.checked;
-              setReminders(enabled);
-              rememberPreference(key + ":reminders", enabled ? "on" : "off");
-            }} /> Show due reminders when I open announcements on this browser</label>
-            {unread.length > 0 && <span role="status">{unread.length} unread</span>}
-          </div>
-          {due.length > 0 && <ul aria-label="Due announcement reminders">
-            {due.map((post) => <li key={post.id}>{post.title} · reminder due</li>)}
-          </ul>}
+          {unread.length > 0 && <small role="status">{unread.length} unread</small>}
           {(expanded ? posts : featured).map((p) => (
             <article key={p.id}>
               <h3 style={{ overflowWrap: "anywhere" }}>{p.title}</h3>
               {p.pinned && <p>Pinned</p>}
-              {p.remind_on && <p>Reminder date <time dateTime={p.remind_on}>{p.remind_on}</time></p>}
               <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                 {p.message}
               </p>
               <time dateTime={p.posted_at}>
                 {new Date(p.posted_at).toLocaleString()}
               </time>
+              {p.remind_on && <p>{p.remind_on <= today && unread.includes(p) ? "Reminder due" : "Reminder"} · <time dateTime={p.remind_on}>{p.remind_on}</time></p>}
               <div className="actions">
                 {unread.includes(p) && <button type="button" onClick={() => {
                   const updated = [stamp(p), ...seen].slice(0, 60);
                   setSeen(updated);
                   rememberPreference(key + ":read", updated.join(","));
                 }}>Mark as read</button>}
-                {p.can_edit && !composing && !editing && <>
+                {p.can_edit && !composing && !editing && <details>
+                  <summary>Post actions</summary>
                   <button type="button" onClick={() => beginChange(p, "edit")}>Edit announcement</button>
                   <button type="button" onClick={() => beginChange(p, p.pinned ? "unpin" : "pin")}>{p.pinned ? "Unpin" : "Pin"}</button>
                   <button type="button" onClick={() => beginChange(p, "withdraw")}>Withdraw</button>
-                </>}
+                </details>}
               </div>
             </article>
           ))}

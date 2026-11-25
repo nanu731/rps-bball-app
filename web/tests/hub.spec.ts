@@ -216,6 +216,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await expect(feed.getByText("1 unread")).toHaveCount(0);
     if (!staff) {
       await expect(compose).toHaveCount(0);
+      await expect(feed.getByText("Post actions", { exact: true })).toHaveCount(0);
       await expect(feed.getByRole("button", { name: "Edit announcement" })).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Manage team" }),
@@ -244,10 +245,12 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       feed.getByText("Synthetic post body.", { exact: true }),
     ).toBeVisible();
     expect(posts).toHaveLength(2);
+    await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Post actions", { exact: true }).click();
     await feed.getByRole("button", { name: "Edit announcement" }).click();
     await feed.getByLabel("Title", { exact: true }).fill("Corrected synthetic announcement");
     await feed.getByRole("button", { name: "Save announcement" }).click();
     await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toBeVisible();
+    await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Post actions", { exact: true }).click();
     await feed.getByRole("button", { name: "Pin", exact: true }).click();
     await feed.getByRole("button", { name: "Confirm pin" }).click();
     await expect(feed.getByText("Announcement pinned.")).toBeVisible();
@@ -258,6 +261,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       await expect(feed.getByRole("heading", { name: "Newest synthetic announcement" })).toBeVisible();
       await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toBeVisible();
     }
+    await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Post actions", { exact: true }).click();
     await feed.getByRole("button", { name: "Withdraw", exact: true }).click();
     await feed.getByRole("button", { name: "Confirm withdraw" }).click();
     await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toHaveCount(0);
