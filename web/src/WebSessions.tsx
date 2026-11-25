@@ -172,7 +172,7 @@ export function WebSessions({
   const filterKey=`teamstats-practices:${server.namespace}:${team}:${actor}`;
   const [upcomingMode,setUpcomingMode]=useState(()=>["Upcoming","Past"].includes(readPreference(filterKey))?readPreference(filterKey):"All");
   const [nextPlan,setNextPlan]=useState("");
-  const [planCopy,setPlanCopy]=useState<Pick<Session,"plan"|"spots"|"protocol">|null>(null);
+  const [planCopy, setPlanCopy] = useState<(Pick<Session, "plan" | "spots" | "protocol"> & { seedTitle: string }) | null>(null);
   const followedSession=useRef("");
   const [useBoxShooting, setUseBoxShooting] = useState(true);
   const [station, setStation] = useState<string | null>(null);
@@ -422,6 +422,11 @@ export function WebSessions({
       );
     }
   };
+  const resetPracticeCreateForm = (session: WebRow, action: string) => {
+    if (action !== "create" || session.kind !== "practice") return;
+    setPlanCopy(null);
+    setTitle((current) => current.trim() === session.title ? "" : current);
+  };
   const apply = (r: Reply, action: string) => {
     validateReply(r);
     setReply(r);
@@ -437,6 +442,7 @@ export function WebSessions({
     setSelected(r.session.id);
     if (action === "create")
       setTab(r.session.kind === "game" ? "Court" : "Plan");
+    resetPracticeCreateForm(r.session, action);
     setPending(null);
     setReceiptMissing(false);
     try {
@@ -552,7 +558,12 @@ export function WebSessions({
         );
         return;
       }
+      if (r.operation_id !== pending.id || r.session?.id !== pending.session || r.session.team_id !== team)
+        throw Error(
+          "The saved result could not be matched to this change. Keep your backup and check again.",
+        );
       if (r.visibility === "metadata_only") {
+        resetPracticeCreateForm(r.session, pending.action);
         clearPending();
         setDraft(null);
         setBase(null);
@@ -561,10 +572,6 @@ export function WebSessions({
         );
         return;
       }
-      if (r.operation_id !== pending.id || r.session.id !== pending.session)
-        throw Error(
-          "The saved result could not be matched to this change. Keep your backup and check again.",
-        );
       apply(r, pending.action);
       await loadList();
     } catch (e) {
@@ -1055,7 +1062,19 @@ export function WebSessions({
                     : "Set up shot recording"
                   : "Add practice"}
               </summary>
-              {planCopy && <p>Copied builder drills and instructions. Choose the new date and save this draft. No results or PDFs are copied.</p>}
+              {planCopy && (
+                <Notice>
+                  <p>Copied builder drills and instructions. Choose the new date and save this draft. No results or PDFs are copied.</p>
+                  <button type="button" disabled={busy || !!pending} onClick={(event) => {
+                    if (gate.current || pending) return;
+                    event.currentTarget.closest("details")?.querySelector("summary")?.focus();
+                    setTitle((current) => current === planCopy.seedTitle ? "" : current);
+                    setPlanCopy(null);
+                  }}>
+                    Cancel copy
+                  </button>
+                </Notice>
+              )}
               <form
                 className="create-form"
                 onSubmit={(e) => {
@@ -1080,7 +1099,7 @@ export function WebSessions({
                       chartGame ? { game_id: chartGame.id } : {},
                       s.id,
                       0,
-                    ).then(saved=>{if(saved)setPlanCopy(null);});
+                    );
                   } catch (e) {
                     fail(e);
                   }
@@ -1415,7 +1434,11 @@ export function WebSessions({
                   builderPreview={isWorking && can("plans.manage") ? withClock?.plan : undefined}
                   onCopy={can("plans.manage") && can("sessions.manage") ? copied=>{
                     if(busy||pending||!navigationGuard.current())return;
-                    setPlanCopy(copied);setTitle(("Copy of "+current!.title).slice(0,100));setDate(today);setSelected(null);
+                    const seedTitle = ("Copy of " + current!.title).slice(0, 100);
+                    setPlanCopy({ ...copied, seedTitle });
+                    setTitle(seedTitle);
+                    setDate(today);
+                    setSelected(null);
                     setDraft(null);setReply(null);setBase(null);setDirty(false);dirtyRef.current=false;
                   }:undefined}
                   team={team}

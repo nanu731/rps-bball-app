@@ -2134,3 +2134,70 @@ test("recovering a confirmed free-throw correction leaves the next attempt a new
   expect(changes[2].after.id).not.toBe(first.id);
   expect(saved.session.clock_revision).toBe(original.session.clock_revision);
 });
+
+for (const exit of ["cancel", "recover"] as const) {
+  test(`copied practice ${exit} does not seed the next blank practice`, async ({ page }) => {
+    await signed(page);
+    const sourceTitle = "TEST ONLY source plan " + randomUUID().slice(0, 8);
+    await createShared(page, "practice", sourceTitle);
+    await page.getByLabel("Sets, rotations, baskets and collector responsibility", { exact: true }).fill("TEST ONLY copied protocol");
+    await page.getByRole("button", { name: "Add drill", exact: true }).click();
+    await page.getByLabel("Drill name", { exact: true }).fill("TEST ONLY copied drill");
+    await page.getByRole("button", { name: "Save team draft", exact: true }).click();
+    await page.getByRole("button", { name: "Share saved builder plan", exact: true }).click();
+    await expect(page.getByText("Plan shared with the team. Practice results are separate.")).toBeVisible();
+
+    const requests: { p_session_id: string; p_document: { session: ReturnType<typeof newSession> } }[] = [];
+    const isCreate = (request: import("@playwright/test").Request) =>
+      request.url().endsWith("/rpc/web_session_command") && request.postDataJSON()?.p_action === "create";
+    page.on("request", (request) => { if (isCreate(request)) requests.push(request.postDataJSON()); });
+    await page.getByRole("button", { name: "Copy plan to a new practice", exact: true }).click();
+    const name = page.getByRole("textbox", { name: "Practice name", exact: true });
+    const addPractice = page.getByText("Add practice", { exact: true });
+    const cancelCopy = page.getByRole("button", { name: "Cancel copy", exact: true });
+    await expect(name).toHaveValue("Copy of " + sourceTitle);
+
+    if (exit === "cancel") {
+      await cancelCopy.click();
+      await expect(addPractice).toBeFocused();
+      expect(requests).toHaveLength(0);
+    } else {
+      await page.route("**/rpc/web_session_command", async (route) => {
+        expect(isCreate(route.request())).toBe(true);
+        expect((await route.fetch()).ok()).toBe(true);
+        await route.abort("failed");
+      }, { times: 1 });
+      await page.getByRole("button", { name: "Create team practice", exact: true }).click();
+      await expect(page.getByText("Save unconfirmed.", { exact: true })).toBeVisible();
+      await expect(cancelCopy).toBeDisabled();
+      await page.getByRole("button", { name: "Check change status", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Copy of " + sourceTitle, exact: true })).toBeVisible();
+      expect(requests).toHaveLength(1);
+      const copied = await rpc("owner", "web_session_state", {
+        p_team_id: fixture.team, p_session_id: requests[0].p_session_id,
+      });
+      expect(copied.document.session.plan).toMatchObject([{ name: "TEST ONLY copied drill" }]);
+      expect(copied.document.session.protocol).toBe("TEST ONLY copied protocol");
+      await page.getByRole("button", { name: "Back to practices", exact: true }).click();
+    }
+
+    if (!(await name.isVisible())) await addPractice.click();
+    await expect(name).toHaveValue("");
+    await expect(page.getByText(/Copied builder drills and instructions/)).toHaveCount(0);
+    if (exit === "cancel") {
+      await openShared(page, sourceTitle);
+      await page.getByRole("button", { name: "Copy plan to a new practice", exact: true }).click();
+      await name.fill("TEST ONLY manually edited title");
+      await cancelCopy.click();
+      if (!(await name.isVisible())) await addPractice.click();
+      await expect(name).toHaveValue("TEST ONLY manually edited title");
+      expect(requests).toHaveLength(0);
+    }
+    const plainTitle = "TEST ONLY blank practice " + randomUUID().slice(0, 8);
+    await name.fill(plainTitle);
+    await page.getByRole("button", { name: "Create team practice", exact: true }).click();
+    await expect(page.getByRole("heading", { name: plainTitle, exact: true })).toBeVisible();
+    expect(requests).toHaveLength(exit === "cancel" ? 1 : 2);
+    expect(requests.at(-1)?.p_document.session).toMatchObject({ title: plainTitle, plan: [], protocol: "" });
+  });
+}
