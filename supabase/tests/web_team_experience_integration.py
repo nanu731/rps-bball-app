@@ -208,6 +208,17 @@ def chart_box_contract(rpc, access, team, owner, coach, manager, viewer, outside
     linked['session']['courtBox']=True
     command(coach,'create',older,0,old,{'game_id':game})
     command(coach,'create',active,0,linked,{'game_id':game})
+    assigned=rpc(coach,'web_team_work',p_team_id=team)
+    assert {item['session'] for item in assigned if item['target']==game and item['reason']=='assigned'}=={older,active}
+    assert not any(item['target']==game for item in rpc(viewer,'web_team_work',p_team_id=team))
+    earlier_game, earlier_chart = uid(), uid()
+    rpc(owner, 'stats_create_game', p_team_id=team, p_game_id=earlier_game, p_date='2000-01-01',
+        p_opponent='TEST ONLY past assignment', p_home_away='home', p_game_type='regularSeason')
+    earlier_doc = document(earlier_chart)
+    earlier_doc['session']['date'] = '2000-01-01'
+    command(coach, 'create', earlier_chart, 0, earlier_doc, {'game_id':earlier_game})
+    assert not any(item['target']==earlier_game for item in rpc(coach,'web_team_work',p_team_id=team))
+    assert rpc(coach,'web_session_state',p_team_id=team,p_session_id=earlier_chart)['session']['id']==earlier_chart
     assert results()['charts']==[] and results(coach)['charts']==[]
     denied('42501', lambda: results(outsider))
     duplicate=document(uid())

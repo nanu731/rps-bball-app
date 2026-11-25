@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { applicantDetails, CoreServer, type SignupStatus } from "./server.ts";
 import { entryError } from "./domain.ts";
 import { Empty, Notice } from "./ui.tsx";
+import { readPreference, rememberPreference } from "./team-tools.ts";
 export type ApplicantDraft = {
   first_name: string;
   last_name: string;
@@ -86,6 +87,8 @@ export function PendingAccess({
   initial: SignupStatus;
   onApproved: () => void;
 }) {
+  const preference = `teamstats-approval-notice:${server.namespace}:${user.id}`;
+  const [approvalNotice, setApprovalNotice] = useState(() => readPreference(preference) === "on");
   const [status, setStatus] = useState(initial),
     [details, setDetails] = useState(() => ownDetails(user)),
     [busy, setBusy] = useState(false),
@@ -219,7 +222,8 @@ export function PendingAccess({
                 : "Your current server-confirmed access does not open the team. Contact the owner; submitting a different role will not restore access."}
           </p>
           {request.status === "pending" &&
-            !["sent", "sending", "manual_review"].includes(
+            request.notification_error !== "disabled" && request.notification_error !== "configuration" &&
+            !["disabled", "sent", "sending", "manual_review"].includes(
               request.notification ?? "",
             ) && (
               <button
@@ -230,10 +234,16 @@ export function PendingAccess({
                 Retry owner notification
               </button>
             )}
+          {request.status === "pending" && <label>
+            <input type="checkbox" checked={approvalNotice} onChange={(event) => {
+              setApprovalNotice(event.target.checked);
+              rememberPreference(preference, event.target.checked ? "on" : "off");
+            }} /> Show my approval notice when I return on this browser
+          </label>}
           <p>
             {request.notification === "sent"
               ? "The owner notification was sent."
-              : request.notification_error === "disabled" ||
+              : request.notification === "disabled" || request.notification_error === "disabled" ||
                   request.notification_error === "configuration"
                 ? "Email notification is unavailable. The owner can still review your saved request."
                 : "Email notification has not been confirmed. Your saved request remains available for owner review."}

@@ -135,7 +135,7 @@ export class ServerError extends Error {
     this.code = code;
     this.uncertain =
       write &&
-      !["42501", "401", "403", "PT409", "409", "22023", "PT503"].includes(code);
+      !["42501", "401", "403", "PT409", "409", "40001", "22023", "PT503", "PGRST202", "42883"].includes(code);
   }
 }
 export function publicConfiguration(url: string, key: string) {
@@ -603,6 +603,11 @@ export class CoreServer {
       "web_announcements",
       "web_roster",
       "web_plan_list",
+      "web_session_state",
+      "web_session_receipt",
+      "web_announcement_change_receipt",
+      "web_session_staff",
+      "web_team_work",
       "team_administrator_identities",
       "web_list_join_requests",
     ].includes(name);

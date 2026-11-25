@@ -53,3 +53,13 @@ For signup or approval, open the [team member guide](team-member-guide.md). For 
 7. Tap **Save team draft** and wait for the save result. Review **Results**. Once entries are saved, use **Send for review**. The authorized reviewer opens the submission and selects **Approve & publish** or **Do not approve**. For uncertain changes, use **Check change status** before the offered retry. For a published chart that needs a change, tap **Request a correction**. After an authorized reviewer selects **Allow correction**, open the editable chart, correct the entry, save, and send it for review again.
 
 Hosted game workflows and physical iPad operation still need end-to-end verification.
+
+## Work from the assigned game
+
+**Games** surfaces unresolved saves before assigned work and reviews. Check the game and date before opening it. **Record & review** lets authorized staff search by date or opponent. A matching game prompts you to confirm before creating another.
+
+In a draft shot chart, use **Pregame setup** to check the roster, recorder and clock. **Assign recording staff** lists eligible accounts using approved display names when available. Use **Find jersey** to narrow the player buttons or press Enter on an exact jersey. After selecting a location, M and X record Make and Miss while focus is inside the recorder. **Private scratch notes** are timestamped and stay on the current account’s browser tab.
+
+While offline, the recorder can hold up to 100 chart changes on that tab. Reconnect, choose **Check change status**, then **Send held entries** when offered. TeamStats checks the original assignment and saved chart before sending. If the assignment or revision changed, keep the held entries available for recovery. There is no automatic replay when another account signs in.
+
+Use **Save, finish and publish** from the game to check the next step. A saved draft stays with authorized staff until it is published. The published results screen offers a downloadable box score and a printable scorebook for the selected published game or season.

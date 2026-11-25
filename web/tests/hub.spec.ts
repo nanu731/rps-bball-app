@@ -35,12 +35,15 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       },
       { api, user },
     );
+    const players: {id:string; first_name:string; last_name:string; display_name:string; number:string; version:number}[] = [];
     const posts = [
       {
         id: "test-post",
         title: "Test announcement",
         message: "Synthetic team message.",
         posted_at: "2037-01-01T12:00:00Z",
+        revision: 1,
+        can_edit: staff,
       },
     ];
     await page.route(api + "/**", async (route) => {
@@ -71,8 +74,28 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
           title: args.p_title,
           message: args.p_message,
           posted_at: "2037-01-02T12:00:00Z",
+          revision: 1,
+          can_edit: staff,
         });
         return route.fulfill({ json: args.p_id, headers });
+      }
+      if (name === "web_change_announcement") {
+        const { p_post_id, p_action, p_expected_revision, p_title } = request.postDataJSON();
+        expect(staff).toBe(true);
+        const row = posts.find((post) => post.id === p_post_id)!;
+        expect(p_expected_revision).toBe(row.revision);
+        row.revision++;
+        if (p_action === "edit") row.title = p_title;
+        if (p_action === "withdraw") posts.splice(posts.indexOf(row), 1);
+        return route.fulfill({ json: row.revision, headers });
+      }
+      if (name === "web_import_roster") {
+        expect(role).toBe("coach");
+        const rows: {id:string; first:string; last:string; number:string}[] = request.postDataJSON().p_players;
+        expect(rows.map((row) => row.number)).toEqual(["00", "00"]);
+        for (const row of rows) players.push({ id: row.id, first_name: row.first, last_name: row.last,
+          display_name: row.first + " " + row.last, number: row.number, version: 1 });
+        return route.fulfill({ json: null, headers });
       }
       const replies: Record<string, unknown> = {
         user,
@@ -90,7 +113,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
           is_owner: false,
           access_revision: 1,
         },
-        web_roster: { can_edit: role === "coach", players: [] },
+        web_roster: { can_edit: role === "coach", players },
         web_announcements: { can_post: staff, posts },
         games: [],
         roster_entries: [],
@@ -99,6 +122,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
         web_season_games: [],
         team_player_accounts: role === "player" ? [{player_id:"sample-player"}] : [],
         web_sessions: [],
+        web_team_work: [],
       };
       expect(replies, name).toHaveProperty(name);
       return route.fulfill({ json: replies[name], headers });
@@ -150,6 +174,18 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await expect(page.getByRole("button", { name: "Add player" })).toHaveCount(
       role === "coach" ? 1 : 0,
     );
+    if (role === "coach") {
+      await page.getByText("Import roster CSV", { exact: true }).click();
+      await page.getByLabel("Choose roster CSV").setInputFiles({ name: "test-only.csv", mimeType: "text/csv",
+        buffer: Buffer.from("first_name,last_name,jersey_number\nTest,One,00\nTest,Two,00") });
+      await expect(page.getByText(/Possible duplicate name or jersey/)).toHaveCount(2);
+      expect(players).toHaveLength(0);
+      await page.getByRole("button", { name: "Import 2 reviewed players" }).click();
+      await expect(page.getByText("2 players imported.")).toBeVisible();
+      expect(players).toHaveLength(2);
+    } else {
+      await expect(page.getByText("Import roster CSV", { exact: true })).toHaveCount(0);
+    }
     await nav
       .getByRole("button", { name: "Announcements", exact: true })
       .click();
@@ -164,8 +200,12 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       name: "Post announcement",
       exact: true,
     });
+    await expect(feed.getByText("1 unread")).toBeVisible();
+    await feed.getByRole("button", { name: "Mark as read" }).click();
+    await expect(feed.getByText("1 unread")).toHaveCount(0);
     if (!staff) {
       await expect(compose).toHaveCount(0);
+      await expect(feed.getByRole("button", { name: "Edit announcement" })).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Manage team" }),
       ).toHaveCount(0);
@@ -193,5 +233,16 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       feed.getByText("Synthetic post body.", { exact: true }),
     ).toBeVisible();
     expect(posts).toHaveLength(2);
+    await feed.getByRole("button", { name: "Edit announcement" }).click();
+    await feed.getByLabel("Title", { exact: true }).fill("Corrected synthetic announcement");
+    await feed.getByRole("button", { name: "Save announcement" }).click();
+    await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toBeVisible();
+    await feed.getByRole("button", { name: "Pin", exact: true }).click();
+    await feed.getByRole("button", { name: "Confirm pin" }).click();
+    await expect(feed.getByText("Announcement pinned.")).toBeVisible();
+    await feed.getByRole("button", { name: "Withdraw", exact: true }).click();
+    await feed.getByRole("button", { name: "Confirm withdraw" }).click();
+    await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toHaveCount(0);
+    expect(posts).toHaveLength(1);
   });
 }

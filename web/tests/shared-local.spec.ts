@@ -43,10 +43,12 @@ async function signed(page: Page, role = "owner", pending?: unknown) {
         "teamstats-web-public-config",
         JSON.stringify({ url: f.apiRoot, key: f.publishableKey }),
       );
-      localStorage.setItem(
-        "teamstats-web-auth:" + f.apiRoot,
-        JSON.stringify(account.session),
-      );
+      if (window.name !== "teamstats-test-account-switched") {
+        localStorage.setItem(
+          "teamstats-web-auth:" + f.apiRoot,
+          JSON.stringify(account.session),
+        );
+      }
       if (pending)
         sessionStorage.setItem(
           `teamstats-web-session-buffer:${encodeURIComponent(f.apiRoot)}:${f.team}:${account.id}:pending`,
@@ -319,21 +321,18 @@ async function createShared(
   ).toBeVisible();
   return result.session.id as string;
 }
-async function assign(page: Page) {
+async function assign(page: Page, recorder = "recorder") {
   const settings = page.getByText("Assign recording staff", {
     exact: true,
   });
   if (await settings.evaluate((e) => !e.parentElement?.hasAttribute("open")))
     await settings.click();
   await page
-    .getByRole("textbox", { name: "Recorder’s account code", exact: true })
-    .fill(fixture.actors.recorder.id);
+    .getByRole("combobox", { name: "Recorder", exact: true })
+    .selectOption(fixture.actors[recorder].id);
   await page
-    .getByRole("textbox", {
-      name: "Clock operator’s account code",
-      exact: true,
-    })
-    .fill(fixture.actors.clock.id);
+    .getByRole("combobox", { name: "Clock operator", exact: true })
+    .selectOption(fixture.actors.clock.id);
   await page
     .getByRole("button", {
       name: "Assign recorder & clock operator",
@@ -532,7 +531,13 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   await assign(page);
   const clock = await browser.newPage();
   await signed(clock, "clock");
-  await openShared(clock, title, "game");
+  await clock.getByRole("button", { name: "Games", exact: true }).click();
+  const work = clock.getByRole("region", { name: "Team work" });
+  await expect(work).toBeVisible();
+  const all = work.getByRole("button", { name: "All assignments and reviews" });
+  if (await all.isVisible()) await all.click();
+  await work.getByRole("listitem").filter({ hasText: title })
+    .getByRole("button", { name: "Open assigned game clock" }).click();
   await clock.getByText("Set shared clock", { exact: true }).click();
   await clock.getByLabel("Shared clock seconds", { exact: true }).fill("480");
   await clock
@@ -1921,4 +1926,78 @@ test("manual completion confirmation waits for the pending draft save", async ({
       exact: true,
     }),
   ).toBeEnabled();
+});
+
+
+test("recorder holds a bounded chart draft offline and reconciles before sending once", async ({ page, browser }) => {
+  await signed(page);
+  const title = "TEST ONLY offline chart " + randomUUID().slice(0, 8);
+  const session = await createShared(page, "game", title);
+  await assign(page);
+  const recorder = await browser.newPage({ viewport: { width: 820, height: 670 } });
+  await signed(recorder, "recorder");
+  await recorder.getByRole("button", { name: "Games", exact: true }).click();
+  const work = recorder.getByRole("region", { name: "Team work" });
+  await expect(work).toBeVisible();
+  const expand = work.getByRole("button", { name: "All assignments and reviews" });
+  if (await expand.isVisible()) await expand.click();
+  const assignment = work.getByRole("listitem").filter({ hasText: title });
+  await assignment.getByRole("button", { name: "Open assigned game chart" }).click();
+  await expect(recorder.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await recorder.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await recorder.getByText("Private scratch notes", { exact: true }).click();
+  await recorder.getByRole("textbox", { name: "Scratch note" }).fill("TEST ONLY held note");
+  await recorder.getByRole("button", { name: "Hold note" }).click();
+  await expect(recorder.getByRole("list", { name: "Held scratch notes" })).toContainText("TEST ONLY held note");
+  await recorder.getByText("Private scratch notes", { exact: true }).click();
+  await recorder.context().setOffline(true);
+  for (const result of ["Make", "Miss"]) {
+    await recorder.getByRole("img", { name: /Schematic court/ }).click({ position: { x: 130, y: 150 } });
+    await recorder.getByRole("button", { name: result, exact: true }).click();
+  }
+  await expect(recorder.getByText(/Entries held on this tab for your account/)).toBeVisible();
+  const before = await rpc("owner", "web_session_state", { p_team_id: fixture.team, p_session_id: session });
+  expect(before.document.session.changes).toHaveLength(0);
+  await recorder.context().setOffline(false);
+  const writes: string[] = [];
+  recorder.on("request", (request) => {
+    if (request.url().endsWith("/rpc/web_session_command")) writes.push(request.postDataJSON()?.p_operation_id);
+  });
+  await expect(recorder.getByRole("button", { name: "Check change status" })).toBeEnabled();
+  await recorder.getByRole("button", { name: "Check change status" }).click();
+  await expect(recorder.getByRole("button", { name: "Send held entries" })).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await recorder.getByRole("button", { name: "Send held entries" }).click();
+  await expect(recorder.getByText(/Saved to team/)).toBeVisible();
+  const after = await rpc("owner", "web_session_state", { p_team_id: fixture.team, p_session_id: session });
+  expect(after.document.session.changes).toHaveLength(2);
+  expect(writes).toHaveLength(1);
+
+  await recorder.context().setOffline(true);
+  await recorder.getByRole("img", { name: /Schematic court/ }).click({ position: { x: 130, y: 150 } });
+  await recorder.getByRole("button", { name: "Make", exact: true }).click();
+  await recovery(page);
+  const refreshed = page.waitForResponse((r) => r.url().endsWith("/rpc/web_session_state"));
+  await page.getByRole("button", { name: "Reload saved entries", exact: true }).click();
+  expect((await refreshed).ok()).toBe(true);
+  await assign(page, "owner");
+  await recorder.context().setOffline(false);
+  await recorder.getByRole("button", { name: "Check change status" }).click();
+  await recorder.getByRole("button", { name: "Send held entries" }).click();
+  await expect(recorder.getByText(/chart or its assignment changed/)).toBeVisible();
+  expect(writes).toHaveLength(1);
+  const retained = await rpc("owner", "web_session_state", { p_team_id: fixture.team, p_session_id: session });
+  expect(retained.document.session.changes).toHaveLength(2);
+
+  await recorder.evaluate(({ url, next }) => {
+    window.name = "teamstats-test-account-switched";
+    localStorage.setItem("teamstats-web-auth:" + url, JSON.stringify(next));
+  }, { url: fixture.apiRoot, next: fixture.actors.viewer.session });
+  await recorder.reload();
+  await chooseTeam(recorder);
+  await recorder.getByRole("button", { name: "Games", exact: true }).click();
+  await expect(recorder.getByText("Check an unconfirmed save")).toHaveCount(0);
+  await expect(recorder.getByText("TEST ONLY held note")).toHaveCount(0);
+  await expect(recorder.getByText(/chart or its assignment changed/)).toHaveCount(0);
+  await recorder.close();
 });

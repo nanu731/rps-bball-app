@@ -30,16 +30,38 @@ export function CaptureEntry({
   clockBlocked = blocked,
   shared = false,
   boxFeedback,
+  scratchKey,
 }: {
   session: Session;
-  save: (s: Session) => Promise<boolean>;
+  save: (s: Session) => Promise<boolean | "held">;
   blocked: boolean;
   templates: Template[];
   pending?: boolean;
   clockBlocked?: boolean;
   shared?: boolean;
   boxFeedback?: "linked" | "separate";
+  scratchKey?: string;
 }) {
+  const [quickJersey, setQuickJersey] = useState("");
+  const [scratch, setScratch] = useState("");
+  const [scratchNotes, setScratchNotes] = useState<{ at: string; note: string }[]>(() => {
+    if (!scratchKey) return [];
+    try {
+      const entries = JSON.parse(sessionStorage.getItem(scratchKey) ?? "[]");
+      return Array.isArray(entries) ? entries.slice(0, 30).filter((entry) =>
+        typeof entry?.at === "string" && typeof entry?.note === "string") : [];
+    } catch { return []; }
+  });
+  function addScratch() {
+    if (!scratchKey || !scratch.trim()) return;
+    if (scratchNotes.length >= 30) { setIssue("This tab holds 30 scratch notes. Use the recorded event notes for additional observations."); return; }
+    const notes = [...scratchNotes, { at: new Date().toISOString(), note: scratch.trim() }];
+    try {
+      sessionStorage.setItem(scratchKey, JSON.stringify(notes));
+      setScratchNotes(notes);
+      setScratch("");
+    } catch { setIssue("Scratch note could not be held on this tab. Your text is still here."); }
+  }
   const [team, setTeam] = useState<"ours" | "opponent">("ours"),
     [player, setPlayer] = useState(s.players[0]?.id ?? ""),
     [value, setValue] = useState<2 | 3>(2),
@@ -83,8 +105,8 @@ export function CaptureEntry({
     setCaptureStatus("Saving change…");
     const saved = await save({ ...s, changes });
     setCaptureStatus(
-      saved
-        ? confirmation
+      saved === "held" ? "Recorded on this tab. Reconnect and check your held entries."
+        : saved ? confirmation
         : "Save could not be confirmed. Check the save message.",
     );
     return saved;
@@ -338,7 +360,15 @@ export function CaptureEntry({
           {shared ? "Team draft · not reviewed" : "Draft on this device"}
         </span>
       </div>
-      <fieldset className="entry-fields" disabled={blocked}>
+      <fieldset className="entry-fields" disabled={blocked} onKeyDown={(event) => {
+        if (blocked || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+            (event.target as HTMLElement).closest("input,textarea,select,[contenteditable=true]") ||
+            (team === "ours" && !selected) || correctedKind && correctedKind !== "shot" || !point) return;
+        if (event.key.toLowerCase() === "m" || event.key.toLowerCase() === "x") {
+          event.preventDefault();
+          void push("shot", event.key.toLowerCase() === "m");
+        }
+      }}>
         <div className="capture-layout">
           <div>
             <div className="player-header">
@@ -366,12 +396,23 @@ export function CaptureEntry({
               </div>
               {team === "ours" ? (
                 <>
+                  <label className="field">Find jersey
+                    <input inputMode="numeric" type="search" maxLength={10} value={quickJersey}
+                      onChange={(event) => setQuickJersey(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter") return;
+                        event.preventDefault();
+                        const exact = s.players.filter((p) => p.number === quickJersey.trim());
+                        if (exact.length === 1) { setPlayer(exact[0].id); setQuickJersey(""); setPoint(null); }
+                        else setIssue(exact.length > 1 ? "More than one player has this jersey. Select the player by name." : "No player has that jersey.");
+                      }} />
+                  </label>
                   <div
                     className="player-quick"
                     role="group"
                     aria-label="Quick player selection"
                   >
-                    {s.players.map((p) => (
+                    {s.players.filter((p) => !quickJersey.trim() || p.number.startsWith(quickJersey.trim())).map((p) => (
                       <button
                         type="button"
                         key={p.id}
@@ -400,6 +441,7 @@ export function CaptureEntry({
               }}
             />
             <div className="court-commit">
+              <p className="muted">With the recorder focused and a location selected, press M for Make or X for Miss.</p>
               <div className="segmented">
                 <button
                   type="button"
@@ -623,6 +665,18 @@ export function CaptureEntry({
           </div>
         </div>
       </fieldset>
+      {scratchKey && <details>
+        <summary>Private scratch notes</summary>
+        <p>Notes are held for this account on this tab.</p>
+        <form onSubmit={(event) => { event.preventDefault(); addScratch(); }}>
+          <label className="field">Scratch note
+            <input value={scratch} maxLength={250} onChange={(event) => setScratch(event.target.value)} />
+          </label>
+          <button type="submit" disabled={!scratch.trim() || scratchNotes.length >= 30}>Hold note</button>
+        </form>
+        <ul aria-label="Held scratch notes">{scratchNotes.map((entry) =>
+          <li key={entry.at}><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time> · {entry.note}</li>)}</ul>
+      </details>}
       <div className="section-heading">
         <h2>Recorded shots & stats</h2>
       </div>

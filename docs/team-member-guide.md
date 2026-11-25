@@ -27,10 +27,10 @@ The owner can change individual permissions. Use the controls shown for your acc
 2. Tap **First name**, enter your given name, then enter your family name under **Last name**. Use the name the owner will recognize.
 3. Open **Requested role** and choose **Player**, **Manager** or **Coach**.
 4. Enter the email address you personally use. Choose a TeamStats password and enter the same password again in **Confirm password**. **Show password** lets you check your typing. Keep it private.
-5. Press the **Create account** submit button once. Read the status on the page. Open your email app or webmail, check the inbox and spam folder, and open the verification email for the address you entered. Open its verification link in the same browser where you began if possible.
+5. Press **Create account** once. Check the displayed address, then open the verification link from your inbox or spam folder in the same browser if possible. If you mistyped the address, use **Correct email address** and create the account with your correct address. If the address is correct, use **Resend verification email** when it becomes available. A resent request does not confirm delivery.
 6. Return to TeamStats. If you see the sign-in form, select **Sign in**, enter your email and TeamStats password, and press **Sign in**.
 7. Look for **Awaiting owner approval**. If **Request team access** appears, enter your name and role, then press **Send access request**. Pending users see a short preview explaining the hub. Real team data becomes available after approval.
-8. Once the owner has reviewed your request, tap **Check approval status**. An owner notification issue leaves the request saved. Use **Retry owner notification** if offered. If the request was declined or your team access needs attention, contact the team owner privately.
+8. TeamStats checks approval when you return. Use **Check approval status** to check again, or opt in to an approval notice in this browser. An owner notification issue leaves the request saved. Use **Retry owner notification** if offered. If the request was declined or your team access needs attention, contact the team owner privately.
 9. If you belong to more than one team, expand **Account and team**, open **Team**, and select the correct name. Choose **Games**, **Practices**, **Announcements** or **Roster**.
 
 ## Return, change devices and sign out
@@ -52,17 +52,19 @@ The owner can change individual permissions. Use the controls shown for your acc
 ## Read and post announcements
 
 1. Open **Announcements** and wait for loading to finish. Read the latest title, message and posting time. **No team announcements yet** means the feed is empty.
-2. If present, press **Earlier announcements** to read the rest. **Show latest** collapses the list. Press **Refresh announcements** to fetch new posts.
+2. Pinned items appear first. Press **Earlier announcements** to read the rest and **Mark as read** when finished. If you opt in to due reminders, TeamStats shows them when you open the feed in this browser. Use **Refresh announcements** to check for changes.
 3. As a manager or coach, press **Post announcement**, enter a **Title** (up to 120 characters) and a **Message** (up to 3,000). Review both, then press **Post to team** once. **Cancel** discards an unsent draft.
 4. Wait for the posting receipt and check the feed. If the app cannot confirm the post, use **Retry this post** on the same form. The retry checks the original post and helps prevent duplicates. Players can refresh the feed to see it.
+5. Staff can edit, pin or withdraw their own posts. The owner can manage any team post. Set an optional reminder date under **Edit announcement**. Withdrawing removes the post from the team feed.
 
 ## View or update the roster
 
-1. Tap **Roster**. Read each player's name and jersey number. Players with a saved image have a photo. Others show an initial. If loading fails, press **Refresh roster**.
+1. Tap **Roster**. Read each player’s name and jersey number. When the owner has linked your player record, **My stats** opens your published results. Select an earlier game to compare your personal numbers or download a published box score. If loading fails, press **Refresh roster**.
 2. As a coach or the owner, press **Add player**. Enter **First name**, **Last name** and **Jersey number**. Type digits in the number field, without a number sign.
 3. Optionally tap the chooser under **Profile photo (optional)**. Pick a JPEG, PNG or WebP image under 8 MB. Check the square preview. Use **Remove photo** to clear it or choose a different file to replace it.
 4. Press **Save player** and wait for confirmation. Find the new name and number in the list. Use **Cancel** to leave without saving.
-5. To change a player later, find the existing roster entry and press **Edit** beside that player. Update the fields or photo, then press **Save player**. Adding the roster entry and approving someone's login are separate steps.
+5. Use **Edit** to correct a saved roster entry. If a name or jersey is already present, check the possible duplicate before choosing **Save player anyway**. Use **Retire** when a player should leave the current roster. Their earlier results keep the original reference.
+6. For several new players, open **Import roster CSV**. Use the header `first_name,last_name,jersey_number`, inspect the preview and possible duplicates, then choose **Import** with the displayed player count. TeamStats saves the selected batch together.
 
 ## Owner actions that role signup does not grant
 

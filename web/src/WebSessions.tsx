@@ -72,6 +72,8 @@ type Command = {
   revision: number;
   document: Document | null;
   argument: Record<string, unknown>;
+  held?: boolean;
+  game?: string | null;
 };
 export function sessionDocument(session: Session): Document {
   const { manual, clock, ...snapshot } = session;
@@ -146,6 +148,8 @@ export function WebSessions({
   onDenied,
   chartGame,
   initialPractice,
+  initialChartSession,
+  initialHoop,
   onBackToGame,
 }: {
   server: CoreServer;
@@ -157,15 +161,24 @@ export function WebSessions({
   navigationGuard: NavigationGuard;
   chartGame: Game | null;
   initialPractice?: string;
+  initialChartSession?: string;
+  initialHoop?: { practice: string; name: string; recover?: boolean };
   onBackToGame: () => void;
 }) {
   const filterKey=`teamstats-practices:${server.namespace}:${team}:${actor}`;
   const [upcomingMode,setUpcomingMode]=useState(()=>["Upcoming","Past"].includes(readPreference(filterKey))?readPreference(filterKey):"All");
   const [nextPlan,setNextPlan]=useState("");
   const [planCopy,setPlanCopy]=useState<Pick<Session,"plan"|"spots"|"protocol">|null>(null);
-  const followedPractice=useRef("");
+  const followedSession=useRef("");
   const [useBoxShooting, setUseBoxShooting] = useState(true);
   const [station, setStation] = useState<string | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
   const [clockNow, setClockNow] = useState(Date.now);
   const bufferKey = `teamstats-web-session-buffer:${encodeURIComponent(server.namespace)}:${team}:${actor}`;
   const [rows, setRows] = useState<WebRow[]>([]),
@@ -192,7 +205,8 @@ export function WebSessions({
           saved.team !== team ||
           !saved.operation?.id ||
           !saved.operation?.session ||
-          !Number.isSafeInteger(saved.operation.revision)
+          !Number.isSafeInteger(saved.operation.revision) ||
+          !saved.operation.argument || typeof saved.operation.argument !== "object"
         )
           throw Error("Invalid pending marker");
         return saved.operation;
@@ -210,6 +224,9 @@ export function WebSessions({
     [templateName, setTemplateName] = useState(""),
     [templateKind, setTemplateKind] = useState<Template["kind"]>("count"),
     [definition, setDefinition] = useState(""),
+    [practicePlayer, setPracticePlayer] = useState(""),
+    [assignmentStaff, setAssignmentStaff] = useState<{id: string; label: string; record: boolean; clock: boolean}[] | null>(null),
+    [assignmentIssue, setAssignmentIssue] = useState(""),
     [recorder, setRecorder] = useState(""),
     [clockUser, setClockUser] = useState(""),
     [available, setAvailable] = useState(false),
@@ -229,7 +246,7 @@ export function WebSessions({
   const can = (cap: string) =>
     access.is_owner || access.capabilities.includes(cap);
   const fail = (e: unknown) => {
-    if (e instanceof ServerError && ["401", "403", "42501"].includes(e.code)) {
+    if (e instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(e.code)) {
       setReply(null);
       setBase(null);
       setDraft(null);
@@ -288,6 +305,7 @@ export function WebSessions({
         return;
       }
       validateReply(r);
+      const alreadyOpen = rowRef.current?.id === r.session.id;
       setReply(r);
       rowRef.current = r.session;
       if (replace) {
@@ -296,7 +314,7 @@ export function WebSessions({
         setBase(r.session);
         setDirty(false);
         dirtyRef.current = false;
-        setTab(s?.kind === "game" ? "Court" : "Plan");
+        if (!alreadyOpen) setTab(s?.kind === "game" ? "Court" : "Plan");
       } else if (r.document_scope === "unavailable") {
         setDraft(null);
         setBase(null);
@@ -369,7 +387,7 @@ export function WebSessions({
   useEffect(() => {
     if (!selected || pending?.action === "create") return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible" && !gate.current)
+      if (document.visibilityState === "visible" && navigator.onLine && !gate.current)
         void state(selected, false);
     }, 5000);
     return () => clearInterval(timer);
@@ -479,6 +497,7 @@ export function WebSessions({
       revision,
       document,
       argument,
+      game: rowRef.current?.game_id,
     };
     setPending(op);
     try {
@@ -564,10 +583,38 @@ export function WebSessions({
     }
   };
   const captureSave = async (s: Session) => {
-    if (!reply || !draft) return false;
-    if (JSON.stringify(s.changes) !== JSON.stringify(draft.changes)) {
+    if (!reply || !draft || gate.current) return false;
+    const prior = pending?.held ? pending.document?.session.changes : draft.changes;
+    if (JSON.stringify(s.changes) !== JSON.stringify(prior)) {
+      if (!navigator.onLine) {
+        const row = rowRef.current;
+        if (!row || row.kind !== "game" || row.status !== "draft" || row.recorder_user_id !== actor ||
+            !can("sessions.record") || (pending && (!pending.held || pending.session !== row.id ||
+              pending.revision !== row.revision || pending.argument.assignment_revision !== row.assignment_revision))) return false;
+        const doc = sessionDocument(s);
+        if (s.changes.length - (reply.document?.session.changes.length ?? 0) > 100 ||
+            new TextEncoder().encode(JSON.stringify(doc)).length > 1_500_000) {
+          setError("The held entries reached this tab’s limit. Reconnect and check the draft before recording more.");
+          return false;
+        }
+        const op = pending ? { ...pending, document: doc } : {
+          id: id(), action: "save", session: row.id, revision: row.revision, document: doc,
+          argument: { assignment_revision: row.assignment_revision }, held: true, game: row.game_id,
+        };
+        try {
+          sessionStorage.setItem(bufferKey + ":pending", JSON.stringify({ actor, team, operation: op }));
+          setPending(op);
+          change(s);
+          setReceipt("Offline. Entries held for this account on this tab.");
+          return "held" as const;
+        } catch (problem) { fail(problem); return false; }
+      }
       change(s);
       return save(s);
+    }
+    if (!navigator.onLine) {
+      setError("The shared clock needs an online connection.");
+      return false;
     }
     const priorClock = clockFor(reply);
     if (JSON.stringify(s.clock) !== JSON.stringify(priorClock)) {
@@ -604,9 +651,35 @@ export function WebSessions({
     gate.current = true;
     setBusy(true);
     try {
+      if (!navigator.onLine) { setError("Reconnect before checking this change."); return; }
+      if (pending.action === "save" && pending.document?.session.kind === "game") {
+        const currentReceipt = await server.command<Reply | null>(team, "web_session_receipt", { p_operation_id: pending.id });
+        if (currentReceipt) {
+          if (currentReceipt.operation_id !== pending.id || currentReceipt.session.id !== pending.session)
+            throw new ServerError("response", true);
+          if (currentReceipt.visibility === "metadata_only") {
+            clearPending(); setDraft(null); setBase(null);
+            setReceipt("The change was saved, but your account no longer has access to those entries.");
+            return;
+          }
+          apply(currentReceipt, pending.action);
+          await loadList();
+          return;
+        }
+        const check = await server.command<Reply>(team, "web_session_state", { p_session_id: pending.session });
+        if (check.document_scope !== "working" || check.session.id !== pending.session ||
+            check.session.status !== "draft" || check.session.recorder_user_id !== actor ||
+            check.session.revision !== pending.revision || check.session.assignment_revision !== pending.argument.assignment_revision) {
+          setError("This chart or its assignment changed. Your held entries are still in recovery for this account.");
+          setReceiptMissing(false);
+          return;
+        }
+      }
+      const sending = { ...pending, held: false };
+      setPending(sending);
       sessionStorage.setItem(
         bufferKey + ":pending",
-        JSON.stringify({ actor, team, operation: pending }),
+        JSON.stringify({ actor, team, operation: sending }),
       );
       const r = await server.command<Reply>(team, "web_session_command", {
         p_operation_id: pending.id,
@@ -645,8 +718,11 @@ export function WebSessions({
       isWorking;
   const templates =
     draft?.plan.flatMap((p) => (p.template ? [p.template] : [])) ?? [];
+  const heldDocument = canRecord && pending?.held && pending.session === current?.id &&
+    pending.revision === current.revision && pending.argument.assignment_revision === current.assignment_revision
+    ? pending.document?.session : null;
   const withClock =
-    draft && reply ? { ...draft, clock: clockFor(reply) } : draft;
+    draft && reply ? { ...draft, ...(heldDocument ?? {}), clock: clockFor(reply) } : draft;
   const listedRows = chartGame
     ? rows.filter((row) => row.kind === "game" && row.game_id === chartGame.id)
     : rows.filter((row) => row.kind === "practice");
@@ -668,12 +744,14 @@ export function WebSessions({
     return ()=>{current=false;};
   },[team,nextPractice?.id,selected]);
   useEffect(()=>{
-    if(!initialPractice || !available || pending || chartGame || followedPractice.current===initialPractice) return;
-    followedPractice.current=initialPractice;
-    const match=rows.find(r=>r.id===initialPractice && r.kind==="practice");
-    if(match){setSelected(match.id);void state(match.id);}
-    else setError("This linked practice is unavailable. Choose a practice from the list.");
-  },[initialPractice,available,rows,pending,chartGame]);
+    const target = chartGame ? initialChartSession : initialPractice;
+    if (!target || !available || pending || followedSession.current === target) return;
+    followedSession.current = target;
+    const match = rows.find((row) => row.id === target && (chartGame ?
+      row.kind === "game" && row.game_id === chartGame.id : row.kind === "practice"));
+    if (match) { setSelected(match.id); void state(match.id); }
+    else setError("This linked session is unavailable. Choose a session from the list.");
+  }, [initialPractice, initialChartSession, available, rows, pending, chartGame]);
   const calendar=(row:WebRow)=> {
     try {download("teamstats-practice.ics",practiceCalendar(row),"text/calendar;charset=utf-8");}
     catch(e){fail(e);}
@@ -698,6 +776,56 @@ export function WebSessions({
           .map((o) => o.note)
       : [];
   const scope = bufferKey + ":" + selected;
+  const playerOperationKey = scope + ":add-player";
+  const [playerPending, setPlayerPending] = useState(false);
+  useEffect(() => {
+    setPracticePlayer("");
+    try { setPlayerPending(!!sessionStorage.getItem(playerOperationKey)); }
+    catch { setPlayerPending(false); }
+  }, [playerOperationKey]);
+  const missingPlayers = roster.filter((p) => !withClock?.players.some((q) => p.id === q.id));
+
+  async function addPracticePlayer() {
+    if (!selected || !current || !can("sessions.manage") || gate.current || pending || dirty) return;
+    gate.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const raw = sessionStorage.getItem(playerOperationKey);
+      const operation = raw ? JSON.parse(raw) as { id: string; player: string; revision: number }
+        : { id: id(), player: practicePlayer, revision: current.revision };
+      if (!operation.player) return;
+      sessionStorage.setItem(playerOperationKey, JSON.stringify(operation));
+      setPlayerPending(true);
+      try {
+        let saved = raw ? await server.command<{ operation_id: string; session_id: string } | null>(
+          team, "web_session_receipt", { p_operation_id: operation.id }) : null;
+        if (!saved) saved = await server.command(team, "web_add_practice_player", {
+          p_session_id: selected, p_player_id: operation.player,
+          p_expected_revision: operation.revision, p_operation_id: operation.id,
+        });
+        if (saved?.operation_id !== operation.id || saved.session_id !== selected)
+          throw new ServerError("response", true);
+      } catch (problem) {
+        if (problem instanceof ServerError && !problem.uncertain) {
+          sessionStorage.removeItem(playerOperationKey);
+          setPlayerPending(false);
+          if (["PT409", "409", "40001"].includes(problem.code)) await state(selected, false, true);
+        }
+        throw problem;
+      }
+      await state(selected, false, true);
+      sessionStorage.removeItem(playerOperationKey);
+      setPlayerPending(false);
+      setPracticePlayer("");
+      setReceipt("Player added to practice.");
+    } catch (problem) {
+      fail(problem);
+    } finally {
+      gate.current = false;
+      setBusy(false);
+    }
+  }
   async function appendActivity(name: string) {
     if (
       !selected ||
@@ -747,6 +875,26 @@ export function WebSessions({
       setBusy(false);
     }
   }
+  const openedHoop = useRef("");
+  useEffect(() => {
+    if (!initialHoop || initialHoop.practice !== selected || openedHoop.current === selected ||
+        !canUseHoop || busy || pending || dirty || !reply?.spot_hoops) return;
+    openedHoop.current = selected;
+    if (initialHoop.recover || reply.spot_hoops[initialHoop.name] === true) setStation(selected);
+    else setError("This hoop is no longer assigned to you. Confirm your assignment before recording.");
+  }, [initialHoop, selected, canUseHoop, reply, busy, pending, dirty]);
+
+  async function loadAssignmentStaff() {
+    setAssignmentIssue("");
+    try {
+      const options = await server.command<NonNullable<typeof assignmentStaff>>(team, "web_session_staff", {});
+      setAssignmentStaff(options);
+    } catch (problem) {
+      if (problem instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(problem.code)) fail(problem);
+      else setAssignmentIssue("Eligible recording staff could not be loaded.");
+    }
+  }
+
   if (selected && station === selected && canUseHoop && withClock)
     return (
       <SharedSpotRecorder
@@ -759,6 +907,7 @@ export function WebSessions({
         server={server}
         team={team}
         storageKey={scope + ":hoop"}
+        initialHoop={initialHoop?.practice === selected ? initialHoop.name : undefined}
         refresh={() => state(selected, false, true)}
         back={() => setStation(null)}
       />
@@ -788,12 +937,12 @@ export function WebSessions({
       )}
       {pending && (
         <Notice>
-          We could not confirm this change yet. Check its status before trying
-          again.
+          {pending.held ? "Entries held on this tab for your account. Reconnect to check the assigned chart before sending."
+            : "We could not confirm this change yet. Check its status before trying again."}
           <div className="actions">
             <button
               type="button"
-              disabled={busy || pending.action === "recovery_required"}
+              disabled={busy || !online || pending.action === "recovery_required"}
               onClick={() => void recover()}
             >
               Check change status
@@ -801,10 +950,10 @@ export function WebSessions({
             {receiptMissing && (
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !online}
                 onClick={() => void retryFrozen()}
               >
-                Retry this same change
+                {pending.held ? "Send held entries" : "Retry this same change"}
               </button>
             )}
             <button
@@ -1008,6 +1157,22 @@ export function WebSessions({
                     : statusLabel(current!.status)}{" "}
                 </span>
               </div>
+              {isWorking && current!.status === "draft" && (canRecord || can("sessions.manage")) && (
+                <details>
+                  <summary>{current!.kind === "game" ? "Pregame setup" : "Practice setup"}</summary>
+                  <ul>
+                    <li>{withClock?.players.length ? `${withClock.players.length} players in this roster snapshot` : "No players in this session roster"}</li>
+                    {current!.kind === "game" ? <>
+                      <li>{canRecord ? "You are the assigned recorder" : "Confirm the recorder assignment"}</li>
+                      <li>{withClock?.clock.configured ? "The clock is configured" : "Ask the clock operator to set the period and time"}</li>
+                    </> : <>
+                      <li>{withClock?.plan.length ? "Practice plan has activities" : "Add plan activities if needed"}</li>
+                      <li>Confirm the group and recorder at each hoop.</li>
+                    </>}
+                    <li>Save the draft before sending it for review. Published results are visible to the team.</li>
+                  </ul>
+                </details>
+              )}
               {current!.kind === "practice" && (
                 <a className={!canUseHoop || !unfinishedHoops.length ? "team-action" : undefined} href="#shared-practice-plan">View plan</a>
               )}
@@ -1235,6 +1400,22 @@ export function WebSessions({
                             (!canRecord && !can("sessions.manage"))
                           }
                         >
+                          {tab === "Plan" && can("sessions.manage") && (missingPlayers.length > 0 || playerPending) &&
+                            <details>
+                              <summary>Add a roster player to this practice</summary>
+                              <p>Existing players and recorded activity keep their original references. Save other edits first.</p>
+                              <label className="field">Roster player
+                                <select value={practicePlayer} disabled={playerPending}
+                                  onChange={(event) => setPracticePlayer(event.target.value)}>
+                                  <option value="">Choose a player</option>
+                                  {missingPlayers.map((p) => <option key={p.id} value={p.id}>#{p.number} {p.name}</option>)}
+                                </select>
+                              </label>
+                              <button type="button" disabled={dirty || (!practicePlayer && !playerPending)}
+                                onClick={() => void addPracticePlayer()}>
+                                {playerPending ? "Check player addition" : "Add player to practice"}
+                              </button>
+                            </details>}
                           <Practice
                             shared
                             onOpenHoop={
@@ -1260,13 +1441,15 @@ export function WebSessions({
                         <>
                           {tab === "Court" ? (
                             <CaptureEntry
+                              key={scope}
                               shared
+                              scratchKey={scope + ":scratch"}
                               session={withClock}
                               save={captureSave}
                               templates={templates}
-                              blocked={busy || !!pending || !canRecord}
+                              blocked={busy || (!!pending && (!pending.held || online)) || !canRecord}
                               clockBlocked={
-                                busy ||
+                                !online || busy ||
                                 !!pending ||
                                 current!.clock_user_id !== actor ||
                                 !can("sessions.clock")
@@ -1284,6 +1467,10 @@ export function WebSessions({
                         </>
                       )}
                       <div className="shared-save">
+                        {reply.document?.session.savedAt && Number.isFinite(Date.parse(reply.document.session.savedAt)) &&
+                          <small>Last saved snapshot <time dateTime={reply.document.session.savedAt}>
+                            {new Date(reply.document.session.savedAt).toLocaleTimeString()}
+                          </time> · Team draft</small>}
                         <span>
                           {busy && pending?.action === "save"
                             ? "Saving draft…"
@@ -1370,7 +1557,7 @@ export function WebSessions({
                   builderPreview={isWorking && can("plans.manage") ? withClock?.plan : undefined}
                   onCopy={can("plans.manage") && can("sessions.manage") ? copied=>{
                     if(busy||pending||!navigationGuard.current())return;
-                    setPlanCopy(copied);setTitle("Copy of "+current!.title);setDate(today);setSelected(null);
+                    setPlanCopy(copied);setTitle(("Copy of "+current!.title).slice(0,100));setDate(today);setSelected(null);
                     setDraft(null);setReply(null);setBase(null);setDirty(false);dirtyRef.current=false;
                   }:undefined}
                   team={team}
@@ -1437,8 +1624,12 @@ export function WebSessions({
                     Allow correction
                   </button>
                 )}
-              {can("sessions.manage") && (
-                <details>
+              {can("sessions.manage") && current!.status === "draft" && (
+                <details onToggle={(event) => { if (event.currentTarget.open) {
+                  setRecorder(current!.recorder_user_id);
+                  setClockUser(current!.clock_user_id);
+                  void loadAssignmentStaff();
+                } }}>
                   <summary>Assign recording staff</summary>
                   <p>
                     Choose existing team accounts with recording or clock
@@ -1446,22 +1637,25 @@ export function WebSessions({
                     previous recorder’s editing access.
                   </p>
                   <label className="field">
-                    Recorder’s account code
-                    <input
-                      value={recorder}
-                      onChange={(e) => setRecorder(e.target.value)}
-                    />
+                    Recorder
+                    <select value={recorder} disabled={!assignmentStaff || busy} onChange={(e) => setRecorder(e.target.value)}>
+                      <option value="">Choose a recorder</option>
+                      {assignmentStaff?.filter((staff) => staff.record).map((staff) => <option key={staff.id} value={staff.id}>{staff.label}</option>)}
+                    </select>
                   </label>
                   <label className="field">
-                    Clock operator’s account code
-                    <input
-                      value={clockUser}
-                      onChange={(e) => setClockUser(e.target.value)}
-                    />
+                    Clock operator
+                    <select value={clockUser} disabled={!assignmentStaff || busy} onChange={(e) => setClockUser(e.target.value)}>
+                      <option value="">Choose a clock operator</option>
+                      {assignmentStaff?.filter((staff) => staff.clock).map((staff) => <option key={staff.id} value={staff.id}>{staff.label}</option>)}
+                    </select>
                   </label>
+                  {assignmentIssue ? <p role="status">{assignmentIssue} <button type="button" onClick={() => void loadAssignmentStaff()}>Try again</button></p> :
+                    !assignmentStaff && <p role="status">Loading eligible staff…</p>}
                   <button
                     type="button"
-                    disabled={busy || !!pending || !recorder || !clockUser}
+                    disabled={busy || !!pending || dirty || !assignmentStaff?.some((staff) => staff.id === recorder && staff.record) ||
+                      !assignmentStaff?.some((staff) => staff.id === clockUser && staff.clock)}
                     onClick={() =>
                       void command("assign", null, {
                         recorder_user_id: recorder,

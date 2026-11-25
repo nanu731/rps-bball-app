@@ -391,6 +391,23 @@ export function Results({
       ]),"text/csv;charset=utf-8");
     } catch(e){ if(active.current && epoch===server.epoch) fail(e); }
   };
+  const printScorebook = async () => {
+    const epoch = server.epoch;
+    const table = document.querySelector("#published-box-score table")?.cloneNode(true);
+    if (!table || busy || error) return;
+    try {
+      await server.access(team);
+      if (epoch !== server.epoch || !active.current) return;
+      const print = document.createElement("section");
+      print.id = "teamstats-scorebook-print";
+      const heading = document.createElement("h1");
+      heading.textContent = scope === "Game" && selectedGame ? `Published scorebook · ${selectedGame.date} · ${selectedGame.opponent}` :
+        "Published scorebook · " + (seasons.find((s) => s.id === seasonID)?.name ?? "Selected season");
+      print.append(heading, table);
+      document.body.append(print);
+      try { window.print(); } finally { print.remove(); }
+    } catch (e) { if (active.current && epoch === server.epoch) fail(e); }
+  };
   return (
     <section className="published-results">
       <div className="section-heading">
@@ -490,7 +507,7 @@ export function Results({
       {!!box?.rows.length && !busy && !error && (
         <div className="actions">
           <button type="button" onClick={()=>void report()}>Download published box score</button>
-          <button type="button" onClick={()=>window.print()}>Print scorebook</button>
+          <button type="button" onClick={()=>void printScorebook()}>Print scorebook</button>
         </div>
       )}
       {!myStats && scope === "Game" && data?.charts.length && onOpenGameCharts ? (
@@ -790,7 +807,7 @@ export function Results({
                     )}
                     {!!attempts.length && <details>
                       <summary>Read recorded shots ({attempts.length})</summary>
-                      <ol>{[...attempts].sort((a,b)=>a.at.localeCompare(b.at)).map(e=><li key={e.id}>
+                      <ol>{[...attempts].sort((a,b)=>(a.at ?? "").localeCompare(b.at ?? "")).map(e=><li key={e.id}>
                         {e.kind==="freeThrow" ? "Free throw" : `${e.value}-point shot`} · {e.made ? "Made" : "Missed"} · {
                           e.team==="opponent" ? "Opponent" : roster.find(p=>p.id===e.playerID)?.name ?? "Recorded player"
                         } · {e.period}, {e.clock} seconds remaining

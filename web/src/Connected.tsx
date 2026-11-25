@@ -1,4 +1,4 @@
-import { readPreference, rememberPreference, readTeamLink, teamLink } from "./team-tools.ts";
+import { readPreference, rememberPreference, readTeamLink, teamLink, uuidPattern } from "./team-tools.ts";
 import { Announcements } from "./Announcements.tsx";
 import {
   ApplicantFields,
@@ -57,6 +57,12 @@ import {
 } from "./ui.tsx";
 import type { NavigationGuard } from "./ui.tsx";
 const CONFIG = "teamstats-web-public-config";
+type TeamWork = { kind: "chart" | "practice" | "review"; target: string; title: string; date: string;
+  reason: "assigned" | "clock" | "review" | "correction"; hoop: string | null; saved_at: string; session: string | null };
+const isAssignment = (work: TeamWork) => work.reason === "assigned" || work.reason === "clock";
+const workAction = (work: TeamWork) => work.reason === "review" ? "Review saved entries" :
+  work.reason === "correction" ? "Review correction request" : work.reason === "clock" ? "Open assigned game clock"
+    : work.hoop ? "Open assigned " + work.hoop.toLowerCase() : "Open assigned game chart";
 const kinds = Object.keys(KIND_LABEL) as Kind[];
 const capabilityLabel = (cap: string) =>
   ({
@@ -128,7 +134,8 @@ export function Connected({
     [recovering, setRecovering] = useState(false),
     [teams, setTeams] = useState<Team[]>([]),
     [team, setTeam] = useState(""),
-    [message, setMessage] = useState("");
+    [message, setMessage] = useState(""),
+    [approvalNotice, setApprovalNotice] = useState("");
   useEffect(() => {
     if (!resetCooldown) return;
     const timer = window.setTimeout(() => setResetCooldown(false), 60000);
@@ -214,6 +221,11 @@ export function Connected({
       actorRef.current = u.id;
       setUser(u);
       setTeams(rows);
+      const approval = `teamstats-approval-notice:${server.namespace}:${u.id}`;
+      if (rows.length && status.request?.status === "approved" && readPreference(approval) === "on") {
+        setApprovalNotice(u.id);
+        rememberPreference(approval, "shown");
+      }
       const link = readTeamLink(location.hash);
       const preferred = readPreference(`teamstats-team:${url}:${u.id}`);
       setTeam((current) => {
@@ -247,6 +259,15 @@ export function Connected({
       }
     }
   };
+  useEffect(() => {
+    if (!server || !user) return;
+    const follow = () => {
+      const target = readTeamLink(location.hash);
+      if (target && target.team !== team && navigationGuard.current()) void verify(true);
+    };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [server, user?.id, team]);
   useEffect(() => {
     if (!client) return;
     let disposed = false;
@@ -836,6 +857,11 @@ export function Connected({
           onApproved={() => void verify(true)}
         />
       )}
+      {user && team && server && admission?.has_access && approvalNotice === user.id && (
+        <Notice><p role="status">The team server confirmed your access request was approved.</p>
+          <button type="button" onClick={() => setApprovalNotice("")}>Dismiss approval notice</button>
+        </Notice>
+      )}
       {user && team && server && admission?.has_access && (
         <SharedTeam
           key={user.id + ":" + team}
@@ -892,8 +918,13 @@ function SharedTeam({
     [uncertain, setUncertain] = useState(false),
     [section, setSection] = useState("Published results"),
     [chartGame, setChartGame] = useState<Game | null>(null),
+    [chartShortcut, setChartShortcut] = useState(""),
     [personalShortcut, setPersonalShortcut] = useState(false),
     [practiceLink, setPracticeLink] = useState(""),
+    [hoopLink, setHoopLink] = useState<{ practice: string; name: string; recover?: boolean }>(),
+    [work, setWork] = useState<TeamWork[] | null>(null),
+    [workIssue, setWorkIssue] = useState(false),
+    [workExpanded, setWorkExpanded] = useState(false),
     [reviewLink, setReviewLink] = useState(false),
     [gameSearch, setGameSearch] = useState(""),
     [adminTarget, setAdminTarget] = useState(""),
@@ -903,14 +934,91 @@ function SharedTeam({
     [adminLocked, setAdminLocked] = useState(!!adminAttempt),
     [adminReceipt, setAdminReceipt] = useState("");
   const followedLink = useRef("");
+  const assignmentKey = `teamstats-assignment-notices:${server.namespace}:${actor}:${team.id}`;
+  const [assignmentNotices, setAssignmentNotices] = useState(() => readPreference(assignmentKey) === "on");
+  const buffer = `teamstats-web-session-buffer:${encodeURIComponent(server.namespace)}:${team.id}:${actor}`;
+  const retainedWrite = (listed = games): { game?: Game; session: boolean; practice?: string; hoop?: string } | null => {
+    try {
+      const manual = `teamstats-manual-pending:${encodeURIComponent(server.namespace)}:${actor}:${team.id}:`;
+      const game = listed.find((entry) => sessionStorage.getItem(manual + entry.id));
+      if (game) return { game, session: false };
+      const raw = sessionStorage.getItem(buffer + ":pending");
+      if (raw) {
+        try {
+          const saved = JSON.parse(raw);
+          const game = listed.find((entry) => entry.id === saved.operation?.game);
+          return { game, session: true };
+        } catch { return { session: true }; }
+      }
+      for (const key of Object.keys(sessionStorage)) {
+        if (!key.startsWith(buffer + ":") || !key.endsWith(":hoop")) continue;
+        const practice = key.slice(buffer.length + 1, -":hoop".length);
+        if (!uuidPattern.test(practice)) continue;
+        const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+        if (saved?.operation) return { session: true, practice, hoop: saved.hoop };
+      }
+    } catch { /* The editor reports unavailable recovery storage. */ }
+    return null;
+  };
+  const retained = retainedWrite();
+  async function loadWork() {
+    const result = await server.command<TeamWork[]>(team.id, "web_team_work", {});
+    return Array.isArray(result) ? result : [];
+  }
+  const accessRevision = access?.access_revision;
+  useEffect(() => {
+    if (accessRevision === undefined) return;
+    let current = true;
+    setWorkIssue(false);
+    loadWork().then((result) => { if (current) setWork(result); }).catch((problem) => {
+      if (!current) return;
+      setWork(null);
+      if (problem instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(problem.code)) conceal();
+      else if (!(problem instanceof ServerError && ["PGRST202", "42883"].includes(problem.code))) setWorkIssue(true);
+    });
+    return () => { current = false; };
+  }, [accessRevision, section, chartGame, game]);
+
+  async function openWork(item: TeamWork) {
+    if (!navigationGuard.current()) return;
+    setWorkIssue(false);
+    try {
+      const current = await loadWork();
+      setWork(current);
+      if (!current.some((entry) => entry.target === item.target && entry.kind === item.kind &&
+          entry.reason === item.reason && entry.hoop === item.hoop && entry.session === item.session)) {
+        setError("This assignment or review is no longer available. Choose from the current team work.");
+        return;
+      }
+      if (item.kind === "practice") {
+        setGame(null);
+        setChartGame(null);
+        setPracticeLink(item.target);
+        setHoopLink(item.hoop ? { practice: item.target, name: item.hoop } : undefined);
+        setSection("Practices & shots");
+        return;
+      }
+      const selected = games.find((candidate) => candidate.id === item.target);
+      if (!selected) throw Error("This game is no longer available.");
+      setGame(selected);
+      setReviewLink(item.kind === "review");
+      setChartGame(item.kind === "chart" ? selected : null);
+      setChartShortcut(item.kind === "chart" ? item.session ?? "" : "");
+      setSection(item.kind === "review" ? "Game stats" : "Published results");
+    } catch (problem) {
+      if (problem instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(problem.code)) conceal();
+      else setError(entryError(problem));
+    }
+  }
   const followTeamLink = (list: Game[], a: Access) => {
     const hash = location.hash;
-    if (hash === followedLink.current) return;
+    if (hash === followedLink.current || retainedWrite(list)) return;
     const link = readTeamLink(hash);
     if (!link || link.team !== team.id) return;
     followedLink.current = hash;
     if (link.kind === "practice") {
       setPracticeLink(link.target);
+      setHoopLink(undefined);
       setChartGame(null);
       setSection("Practices & shots");
       return;
@@ -928,6 +1036,7 @@ function SharedTeam({
     setGame(match);
     setReviewLink(review);
     setChartGame(link.kind === "chart" ? match : null);
+    setChartShortcut("");
     setSection(review ? "Game stats" : "Published results");
   };
   const generation = useRef(0),
@@ -941,6 +1050,7 @@ function SharedTeam({
     setRevisions([]);
     setGame(null);
     setChartGame(null);
+    setWork(null);
     setManage(false);
     setMembers([]);
     setIdentities([]);
@@ -1037,10 +1147,15 @@ function SharedTeam({
     const focus = () => {
       void load();
     };
+    const link = () => {
+      if (readTeamLink(location.hash)?.team === team.id && navigationGuard.current()) void load();
+    };
     window.addEventListener("focus", focus);
+    window.addEventListener("hashchange", link);
     return () => {
       generation.current++;
       window.removeEventListener("focus", focus);
+      window.removeEventListener("hashchange", link);
     };
   }, [team.id]);
   const openManage = async (open: boolean) => {
@@ -1615,6 +1730,61 @@ function SharedTeam({
           label="Team section"
         />
       )}
+      {access && !manage && !chartGame && !game && (section === "Published results" || section === "Game stats") &&
+        (retained || work?.length || workIssue) ? (
+        <section aria-label="Team work">
+          {retained ? <>
+            <h2>Check an unconfirmed save</h2>
+            <p>Check the saved version before recording or reviewing other work.</p>
+            <button type="button" onClick={() => {
+              if (!navigationGuard.current()) return;
+              if (!retained.session && retained.game) {
+                setReviewLink(false);
+                setGame(retained.game);
+                setSection("Game stats");
+              } else {
+                setChartShortcut("");
+                setChartGame(retained.game ?? null);
+                if (retained.practice && retained.hoop) {
+                  setPracticeLink(retained.practice);
+                  setHoopLink({ practice: retained.practice, name: retained.hoop, recover: true });
+                }
+                setSection("Practices & shots");
+              }
+            }}>Recover saved entries</button>
+          </> : <>
+            <div className="section-heading">
+              <h2>{work?.filter(isAssignment).length === 1 ? "Your assignment" : "Team work"}</h2>
+              <button type="button" onClick={() => void loadWork().then(setWork).then(() => setWorkIssue(false))
+                .catch((problem) => {
+                  if (problem instanceof ServerError && ["401", "403", "42501"].includes(problem.code)) conceal();
+                  else setWorkIssue(true);
+                })}>Refresh team work</button>
+            </div>
+            {workIssue && <Notice error>Team work could not be checked. Try Refresh team work.</Notice>}
+            {assignmentNotices && !!work?.some(isAssignment) &&
+              <p role="status">You have a recording or clock assignment confirmed by the team server.</p>}
+            <ul className="ledger-rows">{work?.slice(0, workExpanded ? undefined :
+                work.filter(isAssignment).length > 1 ? work.filter(isAssignment).length : 1)
+              .map((item) => (
+                <li key={[item.kind,item.target,item.reason,item.hoop,item.session].join(":")}>
+                  <strong>{item.title}</strong> · {item.date}{item.hoop ? ` · ${item.hoop}` : ""}
+                  <p>Last team update <time dateTime={item.saved_at}>{new Date(item.saved_at).toLocaleString()}</time>.
+                    Saved drafts are visible only to authorized staff.</p>
+                  <button type="button" onClick={() => void openWork(item)}>{workAction(item)}</button>
+                </li>
+              ))}</ul>
+            {!!work && work.length > 1 && <button type="button" aria-expanded={workExpanded}
+              onClick={() => setWorkExpanded(!workExpanded)}>{workExpanded ? "Show priority work" : "All assignments and reviews"}</button>}
+            {!!work?.some(isAssignment) && <label>
+              <input type="checkbox" checked={assignmentNotices} onChange={(event) => {
+                setAssignmentNotices(event.target.checked);
+                rememberPreference(assignmentKey, event.target.checked ? "on" : "off");
+              }} /> Show assignment notices when I open this team on this browser
+            </label>}
+          </>}
+        </section>
+      ) : null}
       {gameTools && !chartGame && (section === "Published results" || section === "Game stats") && (
         <Tabs items={["Published results", "Game stats"]} value={section}
           labels={{"Published results":"Results", "Game stats":"Record & review"}}
@@ -1622,6 +1792,7 @@ function SharedTeam({
       )}
       {section === "Announcements" && access ? (
         <Announcements
+          actor={actor}
           server={server}
           team={team.id}
           onDenied={conceal}
@@ -1651,6 +1822,7 @@ function SharedTeam({
           onOpenGameCharts={
             (selectedGame) => {
                   setGame(selectedGame);
+                  setChartShortcut("");
                   setChartGame(selectedGame);
                 }
           }
@@ -1668,6 +1840,8 @@ function SharedTeam({
           navigationGuard={navigationGuard}
           chartGame={chartGame}
           initialPractice={practiceLink}
+          initialChartSession={chartShortcut}
+          initialHoop={hoopLink}
           onBackToGame={() => {
             if (!navigationGuard.current()) return;
             setChartGame(null);
@@ -1696,6 +1870,7 @@ function SharedTeam({
             rosterHistory={revisions}
             onOpenCharts={() => {
               if (!navigationGuard.current()) return;
+              setChartShortcut("");
               setChartGame(game);
             }}
             onDenied={conceal}
@@ -2324,13 +2499,25 @@ function SharedGame({
             {game.date} · {game.home_away === "home" ? "Home" : "Away"}
           </p>
         </div>
-        <a href={teamLink(game.team_id, initialReview ? "review" : "game", game.id)}>Link to this game</a>
+        <a href={teamLink(game.team_id, view === "Review & history" ? "review" : "game", game.id)}>Link to this game</a>
         {onOpenCharts && (
           <button type="button" onClick={onOpenCharts}>
             Game shot recording
           </button>
         )}
       </div>
+      {access.can_propose_stats && <details>
+        <summary>Save, finish and publish</summary>
+        <ol>
+          <li>Save your draft and confirm the save before leaving.</li>
+          <li>Finish each stat sheet you intend to submit.</li>
+          <li>Send finished sheets for review in Review &amp; history. A confirmed publication makes them visible to the team.</li>
+        </ol>
+        <p>{uncertain ? "Next: Check save status before continuing." :
+          editing?.status === "draft" ? "Next: Save this draft, then finish the sheet." :
+          editing?.status === "completed" ? "Next: Open Review & history to submit the sheet." :
+          "Next: Open Draft entry to record, or Review & history to check waiting sheets."}</p>
+      </details>}
       <Tabs
         items={[
           "Accepted summary",

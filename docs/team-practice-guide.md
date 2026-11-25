@@ -23,7 +23,7 @@ Players, managers and coaches can use this view.
 
 ## Create a practice
 
-Coaches and managers can create and share plans. Check **Roster** first. Creating a practice copies the current team roster into it. If a shooter is missing, a coach or owner can [add the player to the roster](team-member-guide.md) before creating the practice.
+Coaches and managers can create and share plans. Check **Roster** first. Creating a practice copies the current team roster into it. If a shooter is missing, a coach or owner can [add the player to the roster](team-member-guide.md). In an editable practice, authorized staff can then open **Plan → Add a roster player to this practice**. Save other changes first. Earlier observations keep their original players.
 
 1. Open **Practices** and check for the title and date. Open the existing practice if it is already listed.
 2. For a new practice, open **Add practice**, type a **Practice name**, set the **Date**, and tap **Create team practice** once. Wait for confirmation.
@@ -79,3 +79,9 @@ To record stretches, a scrimmage or an impromptu drill, save other practice chan
 5. If a save is interrupted, open **Saved and unsaved entries** and read the recovery choices before reloading or leaving. Preserve a backup of work you need. Check the saved team version when the connection returns.
 
 Controls depend on the role, assigned recorder, and practice status. Hosted PDF delivery and activity logging still need verification. The hosted shared-hoop functions are installed. A live save with a manager's account and cross-device review of that save remain unverified.
+
+### Find a practice and copy its plan
+
+Use **Upcoming** or **Past** to filter practices. **Add practice date to calendar** exports an all-day entry. Confirm time and location with your team. Staff can use **Preview builder plan before sharing** before sharing and **Copy plan to a new practice** on a shared builder plan. The copy opens for review before its first save.
+
+If the team assigns you a hoop, the shortcut under **Team work** opens the correct practice and checks the assignment. **Check hoop save** checks the saved result and current recorder before resending. Ask the previous recorder to finish saving before handing off the hoop.

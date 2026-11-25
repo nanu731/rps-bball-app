@@ -27,6 +27,7 @@ export function SharedSpotRecorder({
   claims,
   actor,
   revision,
+  initialHoop,
   storageKey,
   back,
   refresh,
@@ -38,6 +39,7 @@ export function SharedSpotRecorder({
   claims?: Record<string, boolean>;
   actor: string;
   revision: number;
+  initialHoop?: string;
   storageKey: string;
   back: () => void;
   refresh: () => Promise<void>;
@@ -59,7 +61,7 @@ export function SharedSpotRecorder({
         value.expected < 0 ||
         typeof value.sent !== "boolean" ||
         !Array.isArray(value.rows) ||
-        !value.rows.length ||
+        !value.rows.length || value.rows.length > 100 ||
         value.rows.some(
           (row) =>
             !row ||
@@ -91,8 +93,8 @@ export function SharedSpotRecorder({
       return { hoop: "", expected: 0, rows: [], operation: "", sent: true };
     }
   });
-  const [hoop, setHoop] = useState(batch?.hoop.split(" / ")[0] || "Hoop 1");
-  const [run, setRun] = useState(Number(batch?.hoop.split(" / Run ")[1] ?? 1));
+  const [hoop, setHoop] = useState((batch?.hoop || initialHoop || "Hoop 1").split(" / ")[0]);
+  const [run, setRun] = useState(Number((batch?.hoop || initialHoop)?.split(" / Run ")[1] ?? 1));
   const [busy, setBusy] = useState(false),
     gate = useRef(false);
   const [notice, setNotice] = useState("");
@@ -124,9 +126,10 @@ export function SharedSpotRecorder({
         sent: false,
         rows: [...(batch?.rows ?? []), ...added],
       };
+      if (pending.rows.length > 100) throw Error("This hoop has 100 held entries. Save them before recording more.");
       keep(pending);
-      setNotice("");
-      if (!batch && !confirmed.length) void save(pending);
+      setNotice(navigator.onLine ? "" : "Offline. Entries held for this account on this tab.");
+      if (!batch && !confirmed.length && navigator.onLine) void save(pending);
     } catch (e) {
       setNotice(entryError(e));
     }
@@ -136,18 +139,32 @@ export function SharedSpotRecorder({
     gate.current = true;
     setBusy(true);
     try {
-      keep({ ...pending, sent: true });
-      const receipt = await server.command<{
-        operation_id: string;
-        session: { id: string };
-        count: number;
-      }>(team, "web_save_spot_hoop", {
-        p_session_id: session.id,
-        p_hoop: key,
-        p_expected_count: pending.expected,
-        p_observations: pending.rows,
-        p_command_id: pending.operation,
-      });
+      if (!navigator.onLine) {
+        setNotice("Offline. Entries are held here. Reconnect and check this hoop before sending.");
+        return;
+      }
+      type Receipt = { operation_id: string; session: { id: string; updated_at?: string }; count: number };
+      let receipt = pending.sent ? await server.command<Receipt | null>(team, "web_session_receipt", {
+        p_operation_id: pending.operation,
+      }) : null;
+      if (!receipt) {
+        const state = await server.command<{
+          session: { id: string; status: string }; document_scope: string;
+          document: { session: Session } | null; spot_hoops?: Record<string, boolean>;
+        }>(team, "web_session_state", { p_session_id: session.id });
+        const count = state.document?.session.observations.filter(
+          (row) => isSpotObservation(row) && row.note.split(" · ")[0] === pending.hoop).length;
+        const owner = state.spot_hoops?.[pending.hoop];
+        if (state.session.id !== session.id || state.session.status !== "draft" ||
+            state.document_scope !== "working" || count !== pending.expected ||
+            (pending.expected === 0 ? owner === false : owner !== true))
+          throw Error("This hoop changed or is no longer yours. Entries remain on this tab for recovery.");
+        keep({ ...pending, sent: true });
+        receipt = await server.command<Receipt>(team, "web_save_spot_hoop", {
+          p_session_id: session.id, p_hoop: pending.hoop, p_expected_count: pending.expected,
+          p_observations: pending.rows, p_command_id: pending.operation,
+        });
+      }
       if (
         receipt?.operation_id !== pending.operation ||
         receipt.session?.id !== session.id ||
@@ -156,12 +173,17 @@ export function SharedSpotRecorder({
         throw Error("Save could not be confirmed. Try saving again.");
       await refresh();
       keep(null);
+      const savedAt = receipt.session.updated_at ? Date.parse(receipt.session.updated_at) : NaN;
+      const when = Number.isFinite(savedAt) ? " · " + new Date(savedAt).toLocaleTimeString() : "";
       setNotice(
         pending.expected === 0
           ? key + " is ready. Record shots on the coach’s call."
-          : key + " saved to practice.",
+          : key + " saved to practice" + when + ".",
       );
     } catch (e) {
+      if (e instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(e.code)) {
+        try { await refresh(); } catch { /* The practice loader handles denied access. */ }
+      }
       if (
         pending.expected === 0 &&
         e instanceof ServerError &&
@@ -340,11 +362,9 @@ export function SharedSpotRecorder({
         </details>
       )}
       <p role="status">
-        {busy ? "Checking the hoop with the team…" : notice || (batch?.sent ? "Confirm the last save before recording more shots." : "")}
+        {busy ? "Checking the hoop with the team…" : notice || (batch?.sent ? "Confirm the last save before recording more shots." :
+          confirmed.length ? `Last confirmed hoop activity ${new Date(confirmed.at(-1)!.at).toLocaleString()}. Saved to the team draft.` : "")}
       </p>
-      {batch?.sent && !busy && !anotherRecorder && (
-        <button type="button" onClick={() => void save(batch)}>Retry hoop save</button>
-      )}
       <fieldset
         disabled={busy || batch?.sent || anotherRecorder}
         className="entry-fields"
@@ -368,9 +388,9 @@ export function SharedSpotRecorder({
         disabled={!batch || busy}
         onClick={() => batch && void save(batch)}
       >
-        {busy ? "Saving…" : "Save hoop to practice"}
+        {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
       </button>
-      {batch && (batch.sent || anotherRecorder) && !busy && (
+      {batch && !busy && (
         <details>
           <summary>Recover hoop entries</summary>
           <button

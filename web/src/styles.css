@@ -2263,3 +2263,12 @@ a.team-action {
   font-weight: 650;
   text-decoration: none;
 }
+
+@media screen {
+  #teamstats-scorebook-print { display: none; }
+}
+@media print {
+  body:has(> #teamstats-scorebook-print) > :not(#teamstats-scorebook-print) { display: none !important; }
+  #teamstats-scorebook-print table { width: 100%; font-size: 9pt; color: #111; }
+  #teamstats-scorebook-print tr { break-inside: avoid; }
+}
