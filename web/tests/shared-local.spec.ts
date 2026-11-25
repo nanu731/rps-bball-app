@@ -543,7 +543,10 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   await work.getByRole("listitem").filter({ hasText: title })
     .getByRole("button", { name: "Open assigned game clock" }).click();
   await clock.getByText("Set shared clock", { exact: true }).click();
-  await clock.getByLabel("Shared clock seconds", { exact: true }).fill("480");
+  await clock.getByLabel("Clock period").selectOption("Quarter 2");
+  await clock.getByLabel("Time remaining (m:ss)", { exact: true }).fill("6:65");
+  await expect(clock.getByRole("button", { name: "Set stopped shared clock" })).toBeDisabled();
+  await clock.getByLabel("Time remaining (m:ss)", { exact: true }).fill("8:00");
   await clock
     .getByRole("button", { name: "Set stopped shared clock", exact: true })
     .click();

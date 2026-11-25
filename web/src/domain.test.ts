@@ -6,6 +6,7 @@ import {
   scoring,
   rebound,
   clockSeconds,
+  parseScoreboardTime,
   emptyLedger,
   newSession,
   recordChange,
@@ -374,4 +375,12 @@ test("browser drafts retain attempts-only, preserve zero, and reject attempts be
     readLedger(store, "synthetic-box").sessions[0].manual.box[player.id],
     { twosAttempts: "0" },
   );
+});
+
+test("scoreboard time accepts whole minutes and two seconds digits", () => {
+  assert.equal(parseScoreboardTime("6:30"), 390);
+  assert.equal(parseScoreboardTime("0:00"), 0);
+  for (const input of ["", "390", "6:60", "-1:20", "9999999999999999:59"]) {
+    assert.equal(parseScoreboardTime(input), null);
+  }
 });

@@ -358,6 +358,19 @@ export function clockSeconds(c: Clock, now = Date.now()) {
       (c.startedAt === null ? 0 : Math.max(0, (now - c.startedAt) / 1000)),
   );
 }
+export const gamePeriods = [
+  "Quarter 1",
+  "Quarter 2",
+  "Quarter 3",
+  "Quarter 4",
+  "Overtime",
+];
+export function parseScoreboardTime(value: string): number | null {
+  const parts = /^(\d+):([0-5]\d)$/.exec(value.trim());
+  if (!parts) return null;
+  const seconds = Number(parts[1]) * 60 + Number(parts[2]);
+  return Number.isSafeInteger(seconds) ? seconds : null;
+}
 export const formatClock = (n: number) =>
   `${Math.floor(Math.ceil(n) / 60)}:${String(Math.ceil(n) % 60).padStart(2, "0")}`;
 export function newSession(

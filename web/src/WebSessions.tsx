@@ -16,6 +16,8 @@ import {
   emptyLedger,
   clockSeconds,
   formatClock,
+  gamePeriods,
+  parseScoreboardTime,
 } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
 import type { Access, Game } from "./server.ts";
@@ -236,7 +238,7 @@ export function WebSessions({
     [clockUser, setClockUser] = useState(""),
     [available, setAvailable] = useState(false),
     [receiptMissing, setReceiptMissing] = useState(false),
-    [clockPeriod, setClockPeriod] = useState("Period 1"),
+    [clockPeriod, setClockPeriod] = useState("Quarter 1"),
     [clockRemaining, setClockRemaining] = useState("");
   useUnsavedGuard(navigationGuard, dirty);
   const gate = useRef(false),
@@ -728,6 +730,12 @@ export function WebSessions({
       current.recorder_user_id === actor &&
       can("sessions.record") &&
       isWorking;
+  const clockInputSeconds = parseScoreboardTime(clockRemaining);
+  useEffect(() => {
+    if (!current || current.kind !== "game") return;
+    setClockPeriod(current.clock_revision && current.clock_period ? current.clock_period : gamePeriods[0]);
+    setClockRemaining(current.clock_revision ? formatClock(Number(current.clock_seconds)) : "");
+  }, [current?.id, current?.clock_revision]);
   const templates =
     draft?.plan.flatMap((p) => (p.template ? [p.template] : [])) ?? [];
   const heldDocument = canRecord && pending?.held && pending.session === current?.id &&
@@ -1406,15 +1414,15 @@ export function WebSessions({
                             <summary>Set shared clock</summary>
                             <label className="field">
                               Clock period
-                              <input
-                                value={clockPeriod}
-                                onChange={(e) => setClockPeriod(e.target.value)}
-                              />
+                              <select value={clockPeriod} onChange={(e) => setClockPeriod(e.target.value)}>
+                                {!gamePeriods.includes(clockPeriod) && <option>{clockPeriod}</option>}
+                                {gamePeriods.map((period) => <option key={period}>{period}</option>)}
+                              </select>
                             </label>
                             <label className="field">
-                              Shared clock seconds
+                              Time remaining (m:ss)
                               <input
-                                inputMode="numeric"
+                                placeholder="6:30"
                                 value={clockRemaining}
                                 onChange={(e) =>
                                   setClockRemaining(e.target.value)
@@ -1426,8 +1434,7 @@ export function WebSessions({
                               disabled={
                                 busy ||
                                 !!pending ||
-                                !/^\d+$/.test(clockRemaining) ||
-                                !Number.isSafeInteger(Number(clockRemaining))
+                                clockInputSeconds === null
                               }
                               onClick={() =>
                                 void command(
@@ -1437,7 +1444,7 @@ export function WebSessions({
                                     assignment_revision:
                                       current!.assignment_revision,
                                     period: clockPeriod,
-                                    seconds: Number(clockRemaining),
+                                    seconds: clockInputSeconds,
                                   },
                                   current!.id,
                                   current!.clock_revision,

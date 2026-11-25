@@ -5,6 +5,8 @@ import {
   id,
   clockSeconds,
   formatClock,
+  gamePeriods,
+  parseScoreboardTime,
   currentEvents,
   recordChange,
   undoChange,
@@ -14,13 +16,6 @@ import {
   shotValueAt,
 } from "./domain.ts";
 import { Count, Icon, Notice, Scroller } from "./ui.tsx";
-const PERIODS = [
-  "Quarter 1",
-  "Quarter 2",
-  "Quarter 3",
-  "Quarter 4",
-  "Overtime",
-];
 export function CaptureEntry({
   session: s,
   save,
@@ -78,7 +73,7 @@ export function CaptureEntry({
     [now, setNow] = useState(Date.now()),
     [minutes, setMinutes] = useState(""),
     [period, setPeriod] = useState(
-      PERIODS.includes(s.clock.period)
+      gamePeriods.includes(s.clock.period)
         ? s.clock.period
         : s.clock.configured
           ? ""
@@ -225,7 +220,7 @@ export function CaptureEntry({
           throw Error(
             "Enter a positive whole-number period length in minutes.",
           );
-        if (!PERIODS.includes(period))
+        if (!gamePeriods.includes(period))
           throw Error("Choose a quarter or overtime.");
         c = {
           period: period.trim(),
@@ -314,7 +309,7 @@ export function CaptureEntry({
                       Choose a period
                     </option>
                   )}
-                  {PERIODS.map((p) => (
+                  {gamePeriods.map((p) => (
                     <option key={p} value={p}>
                       {p}
                     </option>
@@ -334,9 +329,9 @@ export function CaptureEntry({
                 Set stopped period
               </button>
               <label className="field">
-                Remaining seconds
+                Time remaining (m:ss)
                 <input
-                  inputMode="numeric"
+                  placeholder="6:30"
                   value={remaining}
                   onChange={(e) => setRemaining(e.target.value)}
                 />
@@ -346,8 +341,8 @@ export function CaptureEntry({
                 disabled={clockBlocked}
                 onClick={() => {
                   try {
-                    const n = count(remaining);
-                    if (n === null) throw Error("Enter remaining seconds.");
+                    const n = parseScoreboardTime(remaining);
+                    if (n === null) throw Error("Enter minutes and seconds, such as 6:30.");
                     void save({
                       ...s,
                       clock: {
