@@ -44,6 +44,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
         message: "Synthetic team message.",
         posted_at: "2037-01-01T12:00:00Z",
         revision: 1,
+        author_name: "Sample Coach",
         can_edit: staff,
         pinned: false,
       },
@@ -77,6 +78,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
           message: args.p_message,
           posted_at: "2037-01-02T12:00:00Z",
           revision: 1,
+          author_name: "Sample Staff",
           can_edit: staff,
         pinned: false,
         });
@@ -207,6 +209,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await expect(
       feed.getByRole("heading", { name: "Test announcement", exact: true }),
     ).toBeVisible();
+    await expect(feed.getByText("Sample Coach ·")).toBeVisible();
     const compose = feed.getByRole("button", {
       name: "Post announcement",
       exact: true,
@@ -256,7 +259,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await expect(feed.getByText("Announcement pinned.")).toBeVisible();
     if (role === "manager") {
       posts.push({ id: "test-latest", title: "Newest synthetic announcement", message: "Test-only update.",
-        posted_at: "2037-01-03T12:00:00Z", revision: 1, can_edit: false, pinned: false });
+        posted_at: "2037-01-03T12:00:00Z", revision: 1, author_name: "Sample Staff", can_edit: false, pinned: false });
       await feed.getByRole("button", { name: "Refresh announcements" }).click();
       await expect(feed.getByRole("heading", { name: "Newest synthetic announcement" })).toBeVisible();
       await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toBeVisible();

@@ -6,7 +6,7 @@ import { readPreference, rememberPreference } from "./team-tools.ts";
 import { useUnsavedGuard, type NavigationGuard } from "./ui.tsx";
 
 type Post = { id: string; title: string; message: string; posted_at: string; revision?: number;
-  pinned?: boolean; remind_on?: string | null; can_edit?: boolean };
+  author_name?: string | null; pinned?: boolean; remind_on?: string | null; can_edit?: boolean };
 type Change = { post: Post; action: "edit" | "pin" | "unpin" | "withdraw"; operation: string };
 const stamp = (post: Post) => post.id + ":" + (post.revision ?? 1);
 type Feed = { can_post: boolean; posts: Post[] };
@@ -234,7 +234,7 @@ export function Announcements({
               <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                 {p.message}
               </p>
-              <time dateTime={p.posted_at}>
+              {p.author_name && <span>{p.author_name} · </span>}<time dateTime={p.posted_at}>
                 {new Date(p.posted_at).toLocaleString()}
               </time>
               {p.remind_on && <p>{p.remind_on <= today && unread.includes(p) ? "Reminder due" : "Reminder"} · <time dateTime={p.remind_on}>{p.remind_on}</time></p>}

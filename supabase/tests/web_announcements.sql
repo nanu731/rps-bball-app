@@ -12,6 +12,9 @@ insert into public.team_memberships(team_id,user_id,status,web_role)
 select 'cc000000-0000-4000-8000-000000000001',('aa000000-0000-4000-8000-00000000000'||n)::uuid,'active',r
 from (values (2,'manager'),(3,'coach'),(4,'player')) roles(n,r);
 
+insert into public.web_join_requests(team_id,user_id,first_name,last_name,verified_email,requested_role,status,confirmed_role)
+values ('cc000000-0000-4000-8000-000000000001','aa000000-0000-4000-8000-000000000003',
+        'Sample','Coach','bulletin-3@example.invalid','coach','approved','coach');
 set local role authenticated;
 do $$
 declare t uuid:='cc000000-0000-4000-8000-000000000001'; k uuid; feed jsonb;
@@ -34,7 +37,10 @@ begin
       if n=4 then
         feed:=public.web_announcements(t);
         if (feed->>'can_post')::boolean or jsonb_array_length(feed->'posts')<>3 or
-          feed->'posts'->0->>'title'<>'Title 3' then raise exception 'Incorrect player feed'; end if;
+          feed->'posts'->0->>'title'<>'Title 3' or
+          feed->'posts'->0->>'author_name' is distinct from 'Sample Coach' or
+          feed->'posts'->1->>'author_name' is not null or
+          feed->'posts'->0 ?| array['verified_email','author_id','user_id'] then raise exception 'Incorrect player feed'; end if;
       else
         begin perform public.web_announcements(t); raise exception 'Outsider saw feed';
           exception when insufficient_privilege then null; end;
