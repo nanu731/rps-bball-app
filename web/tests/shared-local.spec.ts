@@ -346,7 +346,7 @@ test("one staff save shares the plan and results, and a second save corrects the
   page,
   browser,
 }) => {
-  await signed(page);
+  await signed(page, "coach");
   const title = "TEST ONLY practice journey " + randomUUID().slice(0, 8);
   const session = await createShared(page, "practice", title);
   await page
@@ -789,316 +789,82 @@ test("committed save with a lost reply reconciles after remount without duplicat
   ).toEqual([]);
 });
 
-test("actual shared manual box, paired possessions and paint keep independent completion and accepted results", async ({
-  page,
-  browser,
-}) => {
-  test.setTimeout(90000);
-  await signed(page, "recorder");
-  await page.getByRole("button", { name: "Games", exact: true }).click();
-  const title = "TEST ONLY manual browser " + randomUUID().slice(0, 8);
-  await page.getByText("Add game", { exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Opponent", exact: true })
-    .fill(title);
-  const created = page.waitForResponse((r) =>
-    r.url().endsWith("/rpc/stats_create_game"),
-  );
-  await page
-    .getByRole("button", { name: "Create team game", exact: true })
-    .click();
-  const game = await (await created).json();
-  expect(game.opponent).toBe(title);
-  // Populate the optional historical sheets for this compatibility journey.
-  for (const kind of [
-    "our_possessions",
-    "opponent_possessions",
-    "player_paint_touches",
-  ]) {
-    await rpc("recorder", "stats_open_draft", {
-      p_team_id: fixture.team,
-      p_game_id: game.id,
-      p_dataset_type: kind,
-    });
-  }
-
-  await page.getByRole("button", { name: "Enter stats", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Open my draft", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Single player", exact: true })
-    .click();
-  await page.getByLabel("Assists", { exact: true }).fill("4");
-  await page.getByLabel("Threes made", { exact: true }).fill("7");
-  await expect(page.getByLabel("Points", { exact: true })).toContainText("21");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await shot(page, "phone-shared-manual-warning");
-  await page
-    .getByRole("button", { name: "Save team draft", exact: true })
-    .click();
-  await expect(
-    page.getByText(
-      /Saved to team|Entry complete|Waiting for review|Published to team|Correction request sent|Correction approved/,
-    ),
-  ).toBeVisible();
-  await page.getByLabel("Assists", { exact: true }).fill("5");
-  await expect(
-    page.getByText("Saved to team. Not published yet.", { exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByText(/Draft · not reviewed · unsaved changes/),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Roster table", exact: true }).click();
-  const players = ["TEST ONLY Web Player A", "TEST ONLY Web Player B"];
-  for (const name of players)
-    for (const label of [
-      "Offensive rebounds",
-      "Defensive rebounds",
-      "Assists",
-      "Turnovers",
-      "Steals",
-      "Blocks",
-      "Fouls",
-      "Charges drawn",
-      "Twos made",
-      "Twos attempted",
-      "Threes made",
-      "Threes attempted",
-      "Free throws made",
-      "Free throws attempted",
-    ])
-      await page.getByLabel(name + " " + label, { exact: true }).fill("0");
-  await expect(page.getByText("Check scoring", { exact: true })).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Save team draft", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Save team draft", exact: true }),
-  ).toBeDisabled();
-  await page.getByText("Finish this stat sheet", { exact: true }).click();
-  await page
-    .getByRole("checkbox", {
-      name: "I checked the game and the players included.",
-      exact: true,
-    })
-    .check();
-  await page
-    .getByRole("button", { name: "Complete player box scores", exact: true })
-    .click();
-  await expect(page.getByText(/These entries are locked/)).toBeVisible();
-  await page
-    .getByRole("combobox", { name: "Stat sheet", exact: true })
-    .selectOption("our_possessions");
-  await page
-    .getByRole("button", { name: "Open my draft", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Add next our-team possession", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Add next opponent possession", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Add next opponent possession", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Save team draft", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Save team draft", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    page.getByText("1 records entered", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("2 records entered", { exact: true }),
-  ).toBeVisible();
-  for (const kind of ["our_possessions", "opponent_possessions"]) {
-    await page
-      .getByRole("combobox", { name: "Stat sheet", exact: true })
-      .selectOption(kind);
-    const disclosure = page.getByText("Finish this stat sheet", {
-      exact: true,
-    });
-    if (
-      await disclosure.evaluate((e) => !e.parentElement?.hasAttribute("open"))
-    )
-      await disclosure.click();
-    await page
-      .getByRole("checkbox", { name: /Blank counts in rows I added/ })
-      .check();
-    await page
-      .getByRole("button", {
-        name:
-          kind === "our_possessions"
-            ? "Complete our possessions"
-            : "Complete opponent possessions",
-        exact: true,
-      })
-      .click();
-    await expect(page.getByText(/These entries are locked/)).toBeVisible();
-  }
-  await page
-    .getByRole("combobox", { name: "Stat sheet", exact: true })
-    .selectOption("player_paint_touches");
-  await page
-    .getByRole("button", { name: "Open my draft", exact: true })
-    .click();
-  for (const name of players)
-    await page.getByLabel(name + " paint touches", { exact: true }).fill("0");
-  await page
-    .getByRole("button", { name: "Save team draft", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Save team draft", exact: true }),
-  ).toBeDisabled();
-  await page.getByText("Finish this stat sheet", { exact: true }).click();
-  await page
-    .getByRole("checkbox", {
-      name: "I checked the game and the players included.",
-      exact: true,
-    })
-    .check();
-  await page
-    .getByRole("button", { name: "Complete player paint touches", exact: true })
-    .click();
-  await expect(page.getByText(/These entries are locked/)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Review & history", exact: true })
-    .click();
-  for (const label of [
-    "Player box scores",
-    "Our possessions",
-    "Opponent possessions",
-    "Player paint touches",
-  ]) {
-    const row = page
-      .locator(".version-list > section")
-      .filter({ has: page.getByRole("heading", { name: label, exact: true }) });
-    await row
-      .getByRole("button", { name: "Send for review", exact: true })
-      .click();
-    await expect(row.locator(".badge").first()).toHaveText(
-      "Waiting for review",
-    );
-  }
-  const reviewer = await browser.newPage();
-  await signed(reviewer, "reviewer");
-  await reviewer.getByRole("button", { name: "Games", exact: true }).click();
-  await reviewer
-    .getByRole("button", { name: new RegExp("^" + title + " ") })
-    .click();
-  await reviewer
-    .getByRole("button", { name: "Review & history", exact: true })
-    .click();
-  reviewer.on("dialog", (d) => d.accept());
-  for (const label of [
-    "Player box scores",
-    "Our possessions",
-    "Opponent possessions",
-    "Player paint touches",
-  ]) {
-    const row = reviewer.locator(".version-list > section").filter({
-      has: reviewer.getByRole("heading", { name: label, exact: true }),
-    });
-    await row
-      .getByRole("button", { name: "Approve & publish", exact: true })
-      .click();
-    await expect(row.locator(".badge").first()).toHaveText("Published to team");
-  }
-  const viewer = await browser.newPage();
-  await signed(viewer, "viewer");
-  await viewer
-    .getByRole("navigation", { name: "Team section" })
-    .getByRole("button", { name: "Games", exact: true })
-    .click();
-  await viewer.getByLabel("Results game").selectOption(game.id);
-  await expect(viewer.locator(".published-results")).toContainText(
-    "Player box score",
-  );
-  await shot(viewer, "desktop-shared-manual-accepted");
-  await expect(
-    viewer.getByRole("button", {
-      name: "Open my draft",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await Promise.all([reviewer.close(), viewer.close()]);
+async function testGame() {
+  const game = randomUUID();
+  await rpc("manager", "stats_create_game", { p_team_id: fixture.team, p_game_id: game,
+    p_date: "2037-01-01", p_opponent: "TEST ONLY manual " + game.slice(0,8), p_home_away: "home", p_game_type: "regularSeason" });
+  return game;
+}
+async function enterGameStats(page: Page, game: string, role = "manager") {
+  safeFixture();
+  await page.addInitScript(({ api, key, session }) => {
+    localStorage.setItem("teamstats-web-public-config", JSON.stringify({url: api, key}));
+    localStorage.setItem("teamstats-web-auth:" + api, JSON.stringify(session));
+  }, {api:fixture.apiRoot, key:fixture.publishableKey, session:fixture.actors[role].session});
+  await page.goto("/#team/" + fixture.team + "/review/" + game);
+  await page.getByRole("button", {name:"Enter stats",exact:true}).click();
+  await page.getByRole("button", {name:"Open stat sheet",exact:true}).click();
+}
+test("manual game saves independently share box scores, paired possessions and paint", async ({page}) => {
+  const game = await testGame();
+  const query = {p_team_id:fixture.team,p_game_id:game};
+  for (const p_dataset_type of ["our_possessions","opponent_possessions","player_paint_touches"])
+    await rpc("manager","stats_open_draft",{...query,p_dataset_type});
+  await enterGameStats(page, game);
+  await page.getByRole("button",{name:"Single player",exact:true}).click();
+  await page.getByLabel("Assists",{exact:true}).fill("4");
+  const save = page.getByRole("button",{name:"Save",exact:true});
+  const saved = page.getByText("Saved. The team can see these stats.",{exact:true});
+  await save.click();
+  await expect(saved).toBeVisible();
+  const box = (await rpc("player","web_results",query)).versions;
+  expect(box.map((v:{dataset_type:string})=>v.dataset_type)).toEqual(["box_scores"]);
+  expect(box[0].records.some((r:{values:{assists?:number}})=>r.values.assists===4)).toBe(true);
+  const sheet = page.getByRole("combobox",{name:"Stat sheet",exact:true});
+  await sheet.selectOption("our_possessions");
+  await page.getByRole("button",{name:"Open stat sheet",exact:true}).click();
+  await page.getByRole("button",{name:"Add next our-team possession",exact:true}).click();
+  await page.getByRole("button",{name:"Add next opponent possession",exact:true}).click();
+  await page.getByRole("button",{name:"Add next opponent possession",exact:true}).click();
+  await save.click();
+  await expect(saved).toBeVisible();
+  const paired = (await rpc("player","web_results",query)).versions;
+  expect(paired.find((v:{dataset_type:string})=>v.dataset_type==="our_possessions").records).toHaveLength(1);
+  expect(paired.find((v:{dataset_type:string})=>v.dataset_type==="opponent_possessions").records).toHaveLength(2);
+  await sheet.selectOption("player_paint_touches");
+  await page.getByRole("button",{name:"Open stat sheet",exact:true}).click();
+  await page.getByRole("textbox",{name:/ paint touches$/i}).first().fill("0");
+  await save.click();
+  await expect(saved).toBeVisible();
+  const result=(await rpc("player","web_results",query)).versions;
+  expect(result).toHaveLength(4);
+  const paint = result.find((v:{dataset_type:string})=>v.dataset_type==="player_paint_touches");
+  expect(paint.records.some((r:{total:number|null})=>r.total===0)).toBe(true);
+  expect(paint.records.some((r:{total:number|null})=>r.total===null)).toBe(true);
+  expect(result.find((v:{dataset_type:string})=>v.dataset_type==="box_scores").id).toBe(box[0].id);
 });
 
-test("manual lost save stays blocked across remount and reconciles the saved revision once", async ({
-  page,
-}) => {
-  await signed(page, "recorder");
-  await page.getByRole("button", { name: "Games", exact: true }).click();
-  const title = "TEST ONLY manual lost reply " + randomUUID().slice(0, 8);
-  await page.getByText("Add game", { exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Opponent", exact: true })
-    .fill(title);
-  await page
-    .getByRole("button", { name: "Create team game", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Enter stats", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Open my draft", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Single player", exact: true })
-    .click();
-  await page.getByLabel("Assists", { exact: true }).fill("4");
-  await page.getByLabel("Threes made", { exact: true }).fill("7");
-  let writes = 0;
-  await page.route(
-    "**/rpc/stats_save_draft",
-    async (route) => {
-      const r = await route.fetch();
-      expect(r.ok()).toBe(true);
-      writes++;
-      await route.abort("failed");
-    },
-    { times: 1 },
-  );
-  await page
-    .getByRole("button", { name: "Save team draft", exact: true })
-    .click();
-  await expect(
-    page.getByText(
-      /We could not confirm whether this saved\. Keep this tab open/,
-    ),
-  ).toBeVisible();
-  page.on("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "My drafts", exact: true }).click();
-  await page.getByRole("button", { name: "Team", exact: true }).click();
-  await expect(page.locator(".account-details > summary")).toContainText(
-    "verified",
-  );
-  await chooseTeam(page);
-  await page
-    .getByRole("button", { name: new RegExp("^" + title + " ") })
-    .click();
-  await expect(
-    page.getByText(
-      /We could not confirm whether this saved\. Keep this tab open/,
-    ),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Check save status", exact: true })
-    .click();
+test("manual game save with a lost reply recovers after remount without another write", async ({page}) => {
+  const game = await testGame();
+  await enterGameStats(page,game);
+  await page.getByRole("button",{name:"Single player",exact:true}).click();
+  await page.getByLabel("Assists",{exact:true}).fill("4");
+  let writes=0;
+  await page.route("**/rpc/web_save_game_stats", async route => {
+    writes++;
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort("failed");
+  });
+  await page.getByRole("button",{name:"Save",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Check save status",exact:true})).toBeVisible();
+  await page.reload();
+  await page.getByRole("button",{name:"Recover saved entries",exact:true}).click();
+  await page.getByRole("button",{name:"Check save status",exact:true}).click();
   await expect(page.getByText(/The expected change was saved/)).toBeVisible();
-  await expect(page.getByLabel("Assists", { exact: true })).toHaveValue("4");
-  await expect(page.getByLabel("Threes made", { exact: true })).toHaveValue(
-    "7",
-  );
+  await page.getByRole("button",{name:"Single player",exact:true}).click();
+  await expect(page.getByLabel("Assists",{exact:true})).toHaveValue("4");
   expect(writes).toBe(1);
-  expect(
-    await page.evaluate(() =>
-      Object.keys(sessionStorage).filter((k) =>
-        k.startsWith("teamstats-manual-pending:"),
-      ),
-    ),
-  ).toEqual([]);
+  expect(await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith("teamstats-manual-pending:")))).toEqual([]);
 });
 
 test("dirty shared navigation keeps editing when recovery storage is unavailable", async ({
@@ -1373,203 +1139,33 @@ for (const kind of ["practice", "game"] as const)
     },
   );
 
-test("authorized manual correction review shows saved base versus proposal without losing zero or missing", async ({
-  page,
-  browser,
-}) => {
-  const gameID = randomUUID(),
-    title = "TEST ONLY correction compare " + randomUUID().slice(0, 8);
-  await rpc("recorder", "stats_create_game", {
-    p_team_id: fixture.team,
-    p_game_id: gameID,
-    p_date: "2037-01-01",
-    p_opponent: title,
-    p_home_away: "home",
-    p_game_type: "regularSeason",
-  });
-  let v = await rpc("recorder", "stats_open_draft", {
-    p_team_id: fixture.team,
-    p_game_id: gameID,
-    p_dataset_type: "box_scores",
-  });
-  const values = Object.fromEntries(
-    [
-      "points",
-      "offensiveRebounds",
-      "defensiveRebounds",
-      "assists",
-      "turnovers",
-      "steals",
-      "blocks",
-      "fouls",
-      "chargesDrawn",
-      "twosMade",
-      "twosMissed",
-      "threesMade",
-      "threesMissed",
-      "freeThrowsMade",
-      "freeThrowsMissed",
-    ].map((k) => [k, 0]),
-  );
-  v = await rpc("recorder", "stats_save_draft", {
-    p_team_id: fixture.team,
-    p_version_id: v.id,
-    p_expected_revision: v.revision,
-    p_records: fixture.roster.map((id: string) => ({
-      gameID: gameID,
-      playerID: id,
-      values,
-    })),
-    p_covered_roster: fixture.roster.map((id: string) => ({ id, version: 1 })),
-  });
-  v = await rpc("recorder", "stats_complete", {
-    p_team_id: fixture.team,
-    p_version_id: v.id,
-    p_expected_revision: v.revision,
-    p_confirm_roster: true,
-  });
-  v = await rpc("recorder", "stats_submit", {
-    p_team_id: fixture.team,
-    p_version_id: v.id,
-    p_expected_revision: v.revision,
-  });
-  await rpc("reviewer", "stats_review", {
-    p_team_id: fixture.team,
-    p_version_id: v.id,
-    p_expected_revision: v.revision,
-    p_approve: true,
-    p_reason: "",
-  });
-  await signed(page, "recorder");
-  await page.getByRole("button", { name: "Games", exact: true }).click();
-  await page
-    .getByRole("button", { name: new RegExp("^" + title + " ") })
-    .click();
-  await page
-    .getByRole("button", { name: "Review & history", exact: true })
-    .click();
-  page.on("dialog", (d) =>
-    d.type() === "prompt"
-      ? d.accept("TEST ONLY correction comparison")
-      : d.accept(),
-  );
-  await page
-    .getByRole("button", { name: "Request a correction", exact: true })
-    .click();
-  await expect(
-    page.getByText("Correction request · Waiting for approval", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  const reviewer = await browser.newPage();
-  await signed(reviewer, "reviewer");
-  await reviewer.getByRole("button", { name: "Games", exact: true }).click();
-  await reviewer
-    .getByRole("button", { name: new RegExp("^" + title + " ") })
-    .click();
-  await reviewer
-    .getByRole("button", { name: "Review & history", exact: true })
-    .click();
-  reviewer.on("dialog", (d) => d.accept());
-  await reviewer
-    .getByRole("button", { name: "Allow correction", exact: true })
-    .click();
-  await expect(
-    reviewer.getByText("Correction request · Approved", { exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Back to shared games", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: new RegExp("^" + title + " ") })
-    .click();
-  await page
-    .getByRole("button", { name: "Review & history", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Edit this draft", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Single player", exact: true })
-    .click();
-  await page.getByLabel("Blocks", { exact: true }).fill("");
-  await page.getByLabel("Assists", { exact: true }).fill("1");
-  const savedResponse = page.waitForResponse((r) =>
-    r.url().endsWith("/rpc/stats_save_draft"),
-  );
-  await page
-    .getByRole("button", { name: "Save team draft", exact: true })
-    .click();
-  const response = await savedResponse;
-  expect(response.ok()).toBe(true);
-  const savedProposal = await response.json();
-  await expect(
-    page.getByText(
-      /Saved to team|Entry complete|Waiting for review|Published to team|Correction request sent|Correction approved/,
-    ),
-  ).toBeVisible();
-  await expect(reviewer.locator(".version-list > section")).toHaveCount(1);
-  await page.getByText("Finish this stat sheet", { exact: true }).click();
-  await page
-    .getByRole("checkbox", {
-      name: "I checked the game and the players included.",
-      exact: true,
-    })
-    .check();
-  await page
-    .getByRole("button", { name: "Complete player box scores", exact: true })
-    .click();
-  await expect(page.getByText(/These entries are locked/)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Review & history", exact: true })
-    .click();
-  const submittedResponse = page.waitForResponse((r) =>
-    r.url().endsWith("/rpc/stats_submit"),
-  );
-  await page
-    .getByRole("button", { name: "Send for review", exact: true })
-    .click();
-  const submitted = await (await submittedResponse).json();
-  expect(submitted.revision).toBe(savedProposal.revision + 2);
-  expect(submitted.status).toBe("submitted");
-  await expect(
-    page.getByRole("status").filter({ hasText: "Waiting for review." }),
-  ).toBeVisible();
-  await reviewer
-    .getByRole("button", { name: "Back to shared games", exact: true })
-    .click();
-  await reviewer
-    .getByRole("button", { name: new RegExp("^" + title + " ") })
-    .click();
-  await reviewer
-    .getByRole("button", { name: "Review & history", exact: true })
-    .click();
-  await expect(reviewer.locator(".version-list > section")).toHaveCount(2);
-  const proposal = reviewer.locator(".version-list > section").filter({
-    has: reviewer.getByRole("button", {
-      name: "Approve & publish",
-      exact: true,
-    }),
-  });
-  await proposal
-    .getByText("View saved stats and changes", { exact: true })
-    .click();
-  const changes = proposal.getByRole("region", {
-    name: "Correction changes",
-    exact: true,
-  });
-  await expect(
-    changes.getByRole("row").filter({
-      has: reviewer.getByRole("cell", { name: "Blocks", exact: true }),
-    }),
-  ).toContainText("0Not entered");
-  await expect(
-    changes.getByRole("row").filter({
-      has: reviewer.getByRole("cell", { name: "Assists", exact: true }),
-    }),
-  ).toContainText("01");
-  await shot(reviewer, "desktop-authorized-correction-comparison");
-  await reviewer.close();
+test("manual game correction preserves historical published stats and distinguishes zero from missing", async ({page}) => {
+  const game=await testGame();
+  const query={p_team_id:fixture.team,p_game_id:game};
+  // A box score published before the new Save workflow can be corrected by another staff member.
+  let v=await rpc("manager","stats_open_draft",{...query,p_dataset_type:"box_scores"});
+  const records=fixture.roster.map((playerID:string)=>({gameID:game,playerID,values:{assists:0,blocks:0}}));
+  const coverage=fixture.roster.map((id:string)=>({id,version:1}));
+  v=await rpc("manager","stats_save_draft",{p_team_id:fixture.team,p_version_id:v.id,p_expected_revision:v.revision,p_records:records,p_covered_roster:coverage});
+  v=await rpc("manager","stats_complete",{p_team_id:fixture.team,p_version_id:v.id,p_expected_revision:v.revision,p_confirm_roster:true});
+  v=await rpc("manager","stats_submit",{p_team_id:fixture.team,p_version_id:v.id,p_expected_revision:v.revision});
+  await rpc("manager","stats_publish",{p_team_id:fixture.team,p_version_id:v.id,p_expected_revision:v.revision});
+  await enterGameStats(page,game,"coach");
+  await page.getByRole("button",{name:"Single player",exact:true}).click();
+  await page.getByLabel("Blocks",{exact:true}).fill("");
+  await page.getByLabel("Assists",{exact:true}).fill("1");
+  await page.getByRole("button",{name:"Save",exact:true}).click();
+  await expect(page.getByText("Saved. The team can see these stats.",{exact:true})).toBeVisible();
+  const current=(await rpc("player","web_results",query)).versions[0];
+  expect(current.id).not.toBe(v.id);
+  expect(current.records.find((r:{values:{assists:number}})=>r.values.assists===1).values).not.toHaveProperty("blocks");
+  await page.getByRole("button",{name:"History",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Request a correction",exact:true})).toHaveCount(0);
+  const changed=page.locator(".version-list section").filter({hasText:"Correction · earlier results kept"});
+  await changed.getByText("View saved stats and changes",{exact:true}).click();
+  const changes=changed.getByRole("region",{name:"Correction changes",exact:true});
+  await expect(changes.getByRole("row").filter({has:page.getByRole("cell",{name:"Blocks",exact:true})})).toContainText("0Not entered");
+  await expect(changes.getByRole("row").filter({has:page.getByRole("cell",{name:"Assists",exact:true})})).toContainText("01");
 });
 
 test("shared Save stays in flow without covering the banner and works in a short viewport", async ({
@@ -1857,79 +1453,38 @@ test("synthetic capability and membership revocation conceal team data and resto
   ).toBeVisible();
 });
 
-test("manual completion confirmation waits for the pending draft save", async ({
-  page,
-}) => {
-  await signed(page, "coach");
-  page.on("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Games", exact: true }).click();
-  await page.getByRole("button", { name: "Record stats", exact: true }).click();
-  await page.getByText("Add game", { exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Opponent", exact: true })
-    .fill("TEST ONLY pending confirmation " + randomUUID().slice(0, 8));
-  const created = page.waitForResponse((response) => response.url().endsWith("/rpc/stats_create_game"));
-  await page.getByRole("button", { name: "Create team game", exact: true }).click();
-  const game = await (await created).json();
-  await page.getByRole("button", { name: "Enter stats", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Open my draft", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Single player", exact: true })
-    .click();
-  await page.getByLabel("Assists", { exact: true }).fill("0");
-  await page.getByText("Finish this stat sheet", { exact: true }).click();
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
+test("manual game Save waits for the server and prevents duplicate staff writes", async ({page}) => {
+  const game=await testGame();
+  await enterGameStats(page,game,"coach");
+  await page.getByRole("button",{name:"Single player",exact:true}).click();
+  const assists=page.getByLabel("Assists",{exact:true});
+  await assists.fill("0");
+  let release!:()=>void;
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  let writes=0;
+  await page.route("**/rpc/web_save_game_stats",async route=>{
+    const response=await route.fetch();
+    expect(response.ok()).toBe(true);
+    writes++;
+    await held;
+    await route.fulfill({response});
   });
-  let committed = false;
-  await page.route(
-    "**/rpc/stats_save_draft",
-    async (route) => {
-      const response = await route.fetch();
-      expect(response.ok()).toBe(true);
-      committed = true;
-      await held;
-      await route.fulfill({ response });
-    },
-    { times: 1 },
-  );
-  await page
-    .getByRole("button", { name: "Save team draft", exact: true })
-    .click();
+  const save=page.getByRole("button",{name:"Save",exact:true});
+  await save.click();
   try {
-    await expect.poll(() => committed).toBe(true);
-    await expect(
-      page.getByRole("checkbox", {
-        name: "I checked the game and the players included.",
-        exact: true,
-      }),
-    ).toBeDisabled();
-  } finally {
-    release();
-  }
-  await expect(
-    page.getByText("Saved to team. Not published yet.", { exact: true }),
-  ).toBeVisible();
-  const confirmation = page.getByRole("checkbox", {
-    name: "I checked the game and the players included.",
-    exact: true,
-  });
-  await expect(confirmation).toBeEnabled();
-  await confirmation.check();
-  const complete = page.getByRole("button", { name: "Complete player box scores", exact: true });
-  await complete.click();
-  await page.getByRole("button", { name: "Send for review", exact: true }).click();
-  await expect(page.getByText("Waiting for review.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Approve & publish", exact: true }).click();
-  await expect(page.getByText("Published to team.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Enter stats", exact: true })).toHaveAttribute("aria-current", "page");
-  const accepted = await rpc("coach", "web_results", { p_team_id: fixture.team, p_game_id: game.id });
-  expect(accepted.versions.some((version: {dataset_type: string}) => version.dataset_type === "box_scores")).toBe(true);
+    await expect.poll(()=>writes).toBe(1);
+    await expect(save).toBeDisabled();
+    await expect(assists).toBeDisabled();
+    await expect(page.getByText("Saved. The team can see these stats.",{exact:true})).toHaveCount(0);
+  } finally { release(); }
+  await expect(page.getByText("Saved. The team can see these stats.",{exact:true})).toBeVisible();
+  await expect(assists).toBeEnabled();
+  await expect(save).toBeDisabled();
+  await expect(page.getByRole("button",{name:"Send for review",exact:true})).toHaveCount(0);
+  const result=await rpc("player","web_results",{p_team_id:fixture.team,p_game_id:game});
+  expect(result.versions).toHaveLength(1);
+  expect(writes).toBe(1);
 });
-
 
 test("recorder holds a bounded chart draft offline and reconciles before sending once", async ({ page, browser }) => {
   await signed(page);
