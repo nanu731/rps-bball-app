@@ -687,7 +687,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     aud: "authenticated",
     role: "authenticated",
   };
-  const capabilities = ["sessions.record", "sessions.manage", "plans.manage"];
+  const capabilities = ["stats.record", "stats.publish", "sessions.record", "sessions.manage", "plans.manage"];
   await page.setViewportSize({ width: 820, height: 1180 });
   await page.addInitScript(
     ({ api, user }) => {
@@ -816,16 +816,13 @@ test("team results, recording, roster and saved plan sharing", async ({
     if (name === "web_results" && resultFails)
       return route.fulfill({ status: 500, json: { code: "500" }, headers });
     const args = request.postDataJSON?.();
-    if (name === "stats_save_draft") {
-      expect(args.p_records).toEqual([
+    if (name === "web_save_game_stats") {
+      const [item] = args.p_items;
+      expect(item.records).toEqual([
         { gameID: game.id, playerID: player.id, values: { assists: 1 } },
       ]);
-      draftBox = {
-        ...draftBox,
-        revision: draftBox.revision + 1,
-        records: args.p_records,
-      };
-      return route.fulfill({ json: draftBox, headers });
+      draftBox = { ...draftBox, id: item.result_id, revision: 2, status: "published", records: item.records };
+      return route.fulfill({ json: [draftBox], headers });
     }
     if (name === "web_session_state" && args?.p_session_id === chart.id)
       return route.fulfill({ json: chartReply(), headers });
@@ -1144,7 +1141,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Enter stats", exact: true }).click();
   await page
-    .getByRole("button", { name: "Open my draft", exact: true })
+    .getByRole("button", { name: "Open stat sheet", exact: true })
     .click();
   const manualShooting = page.getByRole("checkbox", {
     name: "Enter official shooting manually",
@@ -1161,10 +1158,10 @@ test("team results, recording, roster and saved plan sharing", async ({
     .getByRole("button", { name: "Record Assists: Not entered", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Save team draft", exact: true })
+    .getByRole("button", { name: "Save", exact: true })
     .click();
   await expect(
-    page.getByText("Saved to team. Not published yet.", { exact: true }),
+    page.getByText("Saved. The team can see these stats.", { exact: true }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Game shot recording", exact: true })

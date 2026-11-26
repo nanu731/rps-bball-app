@@ -669,6 +669,12 @@ export function operationConfirmed(
       canonical(v.covered_roster) === canonical(coverage ?? [])
     );
   };
+  if (op.name === "web_save_game_stats")
+    return Array.isArray(a.p_items) && a.p_items.length > 0 && a.p_items.every((item) =>
+      versions.some((v) => v.id === item.result_id && v.game_id === a.p_game_id &&
+        v.author_user_id === op.actor && v.status === "published" &&
+        canonical(normalizedRecords(v.records)) === canonical(normalizedRecords(item.records)) &&
+        canonical(v.covered_roster) === canonical(item.covered_roster)));
   if (op.name === "stats_save_draft")
     return saved(
       a.p_version_id,

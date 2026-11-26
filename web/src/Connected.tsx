@@ -2041,6 +2041,7 @@ function SharedGame({
   onDenied: () => void;
   navigationGuard: NavigationGuard;
 }) {
+  const directSave = access.can_propose_stats && (access.is_owner || access.capabilities.includes("stats.publish"));
   const pendingKey = `teamstats-manual-pending:${encodeURIComponent(server.namespace)}:${actor}:${game.team_id}:${game.id}`;
   const [retainedOperation] = useState<PendingOperation | null>(() => {
     try {
@@ -2096,7 +2097,7 @@ function SharedGame({
         server.rows<Version>("stat_versions", "*", {
           team_id: game.team_id,
           game_id: game.id,
-        }),
+        }, "updated_at,id"),
         server.rows<{
           dataset_type: Kind;
           published_version_id: string | null;
@@ -2221,6 +2222,7 @@ function SharedGame({
       sessionStorage.removeItem(pendingKey);
       pendingOp.current = null;
       setMessage(
+        name === "web_save_game_stats" ? "Saved. The team can see these stats." :
         name === "stats_save_drafts" || name === "stats_save_draft"
           ? "Saved to team. Not published yet."
           : name === "stats_complete"
@@ -2382,7 +2384,8 @@ function SharedGame({
       setReconciled(true);
       if (pendingOp.current && operationConfirmed(pendingOp.current, v, r)) {
         const args = pendingOp.current.args;
-        const target =
+        const directItems = pendingOp.current.name === "web_save_game_stats" && Array.isArray(args.p_items) ? args.p_items : [];
+        const target = directItems.find((i) => i.version_id === editing?.id)?.result_id ?? directItems[0]?.result_id ??
           editing?.id ??
           args.p_version_id ??
           (Array.isArray(args.p_items)
@@ -2401,7 +2404,7 @@ function SharedGame({
         if (current)
           begin(
             current,
-            v.filter(
+            directItems.length ? v.filter((x) => directItems.some((i) => i.result_id === x.id)) : v.filter(
               (x) =>
                 x.author_user_id === actor &&
                 ["our_possessions", "opponent_possessions"].includes(
@@ -2440,12 +2443,13 @@ function SharedGame({
           : [target];
       const found: Version[] = [];
       for (const k of chosen) {
-        const existing = versions.find(
-          (v) =>
-            v.author_user_id === actor &&
-            v.dataset_type === k &&
-            ["draft", "completed", "submitted"].includes(v.status),
-        );
+        const current = accepted.find((v) => v.dataset_type === k);
+        const existing = directSave
+          ? [...versions].reverse().find((v) => v.dataset_type === k && v.author_user_id === actor &&
+              ["draft", "completed", "submitted", "rejected"].includes(v.status) &&
+              v.base_published_version_id === (current?.id ?? null)) ?? current
+          : versions.find((v) => v.author_user_id === actor && v.dataset_type === k &&
+              ["draft", "completed", "submitted"].includes(v.status));
         if (existing) {
           found.push(existing);
           continue;
@@ -2484,6 +2488,23 @@ function SharedGame({
   const saveWorking = () => {
     if (!editing) return;
     try {
+      if (directSave) {
+        const selected = paired.length ? paired : [editing];
+        const items = selected.map((v) => ({
+          result_id: id(), version_id: v.id, expected_revision: v.revision,
+          records: encodeRecords(manual, v.dataset_type, game.id, players),
+          covered_roster: paired.length ? [] : players.map((p) => ({ id: p.id, version: p.version })),
+        })).filter((_, i) => selected.length === 1 ||
+          (selected[i].status !== "published" && selected[i].records.length > 0) ||
+          JSON.stringify(decodeManual([selected[i]], game.id)[selected[i].dataset_type === "our_possessions" ? "ours" : "opponent"]) !==
+          JSON.stringify(manual[selected[i].dataset_type === "our_possessions" ? "ours" : "opponent"]));
+        if (!items.length) { setDirty(false); return; }
+        void mutate<Version[]>("web_save_game_stats", {p_game_id: game.id, p_items: items}, (saved) => {
+          const latest = selected.map((v) => saved.find((s) => s.dataset_type === v.dataset_type) ?? v);
+          begin(latest.find((v) => v.dataset_type === kind)!, latest);
+        });
+        return;
+      }
       if (kind === "our_possessions" || kind === "opponent_possessions") {
         const editable = paired.filter((v) => v.status === "draft");
         const items = editable.map((v) => ({
@@ -2568,7 +2589,7 @@ function SharedGame({
           </button>
         )}
       </div>
-      {access.can_propose_stats && <details>
+      {access.can_propose_stats && !directSave && <details>
         <summary>Save, finish and publish</summary>
         <ol>
           <li>Save your draft and confirm the save before leaving.</li>
@@ -2590,6 +2611,7 @@ function SharedGame({
         ]}
         value={view}
         onChange={setView}
+        labels={directSave || (!access.can_propose_stats && !canReview) ? { "Draft entry": "Enter stats", "Review & history": "History", "Accepted summary": "Results" } : undefined}
         label="Team game section"
       />
       {busy && <p role="status">Loading team stats…</p>}
@@ -2660,8 +2682,7 @@ function SharedGame({
           {visibleSheets.length > 0 && (
             <>
               <p>
-                {accepted.length} published stat sheets. Sheets not yet
-                published are not included.
+                {accepted.length} saved {accepted.length === 1 ? "sheet" : "sheets"} available to the team.
               </p>
               <ManualSummary
                 manual={
@@ -2685,9 +2706,8 @@ function SharedGame({
             </Notice>
           )}
           {!visibleSheets.length && !showCombinedBox && !chartError && (
-            <Empty title="No stat sheets published for this game yet">
-              Published box scores and shooting from the linked chart will
-              appear here.
+            <Empty title="No game stats yet">
+              The box score will appear here when staff save stats or a linked shot chart.
             </Empty>
           )}
         </>
@@ -2724,17 +2744,17 @@ function SharedGame({
           {!editing ? (
             <>
               <p>
-                Open your draft to enter stats. Finished entries are locked;
-                request a correction from Review & history.
+                {directSave ? "Save your changes when you’re ready for the team to see them." :
+                  "Open your draft to enter stats. Finished entries are locked. Request a correction from Review & history."}
               </p>
               <button
                 type="button"
                 disabled={busy || uncertain || !access.can_propose_stats}
                 onClick={() => void openWorking()}
               >
-                Open my draft
+                {directSave ? "Open stat sheet" : "Open my draft"}
               </button>
-              {versions
+              {!directSave && versions
                 .filter(
                   (v) =>
                     v.author_user_id === actor &&
@@ -2756,10 +2776,11 @@ function SharedGame({
           ) : (
             <>
               <p className="badge">
-                {statusLabel(editing.status)}
-                {dirty ? " · unsaved changes" : ""}
+                {directSave
+                  ? dirty ? "Unsaved changes" : editing.status === "published" ? "Saved to team" : "Ready to enter stats"
+                  : statusLabel(editing.status) + (dirty ? " · unsaved changes" : "")}
               </p>
-              {editing.status === "draft" ? (
+              {directSave || editing.status === "draft" ? (
                 <>
                   <fieldset
                     disabled={busy || uncertain}
@@ -2790,7 +2811,7 @@ function SharedGame({
                       manual={manual}
                       players={players}
                       onChange={buffer}
-                      disabledTeams={paired
+                      disabledTeams={directSave ? [] : paired
                         .filter((v) => v.status !== "draft")
                         .map((v) =>
                           v.dataset_type === "our_possessions"
@@ -2803,10 +2824,10 @@ function SharedGame({
                     <button
                       type="button"
                       className="primary"
-                      disabled={!dirty || busy || uncertain}
+                      disabled={busy || uncertain || (!dirty && !(directSave && editing.status !== "published" && editing.records.length))}
                       onClick={saveWorking}
                     >
-                      Save team draft
+                      {directSave ? "Save" : "Save team draft"}
                     </button>
                     <button
                       type="button"
@@ -2865,7 +2886,7 @@ function SharedGame({
                       Restore my unsaved entries
                     </button>
                   </div>
-                  <details>
+                  {!directSave && <details>
                     <summary>Finish this stat sheet</summary>
                     <p>
                       Save first. Finishing locks this sheet until a correction
@@ -2923,7 +2944,7 @@ function SharedGame({
                     >
                       Complete {KIND_LABEL[kind].toLowerCase()}
                     </button>
-                  </details>
+                  </details>}
                 </>
               ) : (
                 <Notice>
@@ -2955,7 +2976,13 @@ function SharedGame({
                     : "First submission"}
                 </p>
                 <div className="actions">
-                  {access.can_propose_stats &&
+                  {directSave && (accepted.some((a) => a.id === v.id) ||
+                    (v.author_user_id === actor || (v.status === "submitted" && canReview)) &&
+                    !["published","superseded"].includes(v.status) &&
+                    v.base_published_version_id === (accepted.find((a) => a.dataset_type === v.dataset_type)?.id ?? null)) && (
+                    <button type="button" disabled={busy || uncertain} onClick={() => begin(v, [])}>Edit stats</button>
+                  )}
+                  {!directSave && access.can_propose_stats &&
                     v.author_user_id === actor &&
                     v.status === "draft" && (
                       <button
@@ -2965,8 +2992,8 @@ function SharedGame({
                         Edit this draft
                       </button>
                     )}
-                  {advanceSheet(v)}
-                  {v.status === "submitted" && canReview && (
+                  {!directSave && advanceSheet(v)}
+                  {!directSave && v.status === "submitted" && canReview && (
                         <button
                           type="button"
                           disabled={busy || uncertain}
@@ -2982,7 +3009,7 @@ function SharedGame({
                           Do not approve
                         </button>
                   )}
-                  {v.author_user_id === actor &&
+                  {!directSave && v.author_user_id === actor &&
                     ["completed", "submitted"].includes(v.status) &&
                     (access.is_owner ||
                       access.capabilities.includes("stats.publish")) && (
@@ -3004,7 +3031,7 @@ function SharedGame({
                         Publish my saved stats
                       </button>
                     )}
-                  {access.can_propose_stats &&
+                  {!directSave && access.can_propose_stats &&
                     [
                       "published",
                       "completed",
@@ -3107,7 +3134,7 @@ function SharedGame({
               </section>
             ))}
           </div>
-          {requests.map((r) => (
+          {!directSave && requests.map((r) => (
             <section className="request-row" key={r.id}>
               <h3>Correction request · {statusLabel(r.status)}</h3>
               <p>{r.reason}</p>

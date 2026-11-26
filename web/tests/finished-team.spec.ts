@@ -39,7 +39,6 @@ async function signed(
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Team section" });
   const sections = ["Games", "Practices", "Announcements", "Roster"];
-  if (role !== "player") sections.unshift("Stats");
   await expect(nav.getByRole("button")).toHaveText(sections);
   await expect(
     nav.getByRole("button", { name: sections[0], exact: true }),

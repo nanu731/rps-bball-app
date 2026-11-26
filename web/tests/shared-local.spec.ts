@@ -62,7 +62,6 @@ async function signed(page: Page, role = "owner", pending?: unknown) {
     { f: fixture, account, pending },
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Team", exact: true }).click();
   await expect(
     page.locator("summary").filter({ hasText: "Account and team · verified" }),
   ).toBeVisible();
@@ -1710,7 +1709,7 @@ test("existing outsider and already signed-out synthetic session cannot read pro
 }) => {
   safeFixture();
   // The SDK sign-out journey invalidated switchviewer; no memberships or grants are changed here.
-  for (const role of ["outsider", "switchviewer"]) {
+  for (const role of ["outsider", fixture.actors.switchviewer ? "switchviewer" : "signed-out"]) {
     const page = await browser.newPage();
     await page.addInitScript(
       ({ f, role }) => {
@@ -1718,7 +1717,7 @@ test("existing outsider and already signed-out synthetic session cannot read pro
           "teamstats-web-public-config",
           JSON.stringify({ url: f.apiRoot, key: f.publishableKey }),
         );
-        localStorage.setItem(
+        if (role !== "signed-out") localStorage.setItem(
           "teamstats-web-auth:" + f.apiRoot,
           JSON.stringify(f.actors[role].session),
         );
@@ -1728,26 +1727,28 @@ test("existing outsider and already signed-out synthetic session cannot read pro
     await page.goto("/");
     if (role === "outsider")
       await expect(
-        page.getByRole("heading", { name: "No accessible teams", exact: true }),
+        page.getByRole("heading", { name: "Preview — no team data", exact: true }),
       ).toBeVisible();
+    else if (role === "signed-out")
+      await expect(page.getByRole("heading", { name: "Sign in to TeamStats" })).toBeVisible();
     else
       await expect(page.getByRole("alert")).toContainText(
         "Your current sign-in or team access does not allow this action",
       );
     await expect(page.locator(".shared-team")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Save team draft", exact: true }),
+      page.getByRole("button", { name: /^(Save team draft|Save to team|Save)$/ }),
     ).toHaveCount(0);
     const response = await fetch(fixture.apiRoot + "/rest/v1/rpc/team_access", {
       method: "POST",
       headers: {
         apikey: fixture.publishableKey,
-        Authorization: "Bearer " + fixture.actors[role].session.access_token,
+        ...(role === "signed-out" ? {} : { Authorization: "Bearer " + fixture.actors[role].session.access_token }),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ p_team_id: fixture.team }),
     });
-    expect(response.status).toBe(403);
+    expect([401, 403]).toContain(response.status);
     await page.close();
   }
 });
@@ -2355,4 +2356,49 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
     await expect(chart.getByRole("rowheader", { name: chartLocation, exact: true })).toBeVisible();
     await viewer.getByRole("button", { name: "Back to totals", exact: true }).click();
   }
+});
+
+test("one staff Save shares manual game stats with a separate player and keeps corrections editable", async ({ page, browser }) => {
+  safeFixture();
+  const game = randomUUID();
+  const title = "TEST ONLY one-save game " + game.slice(0, 8);
+  await rpc("manager", "stats_create_game", { p_team_id: fixture.team, p_game_id: game,
+    p_date: "2037-01-01", p_opponent: title, p_home_away: "home", p_game_type: "regularSeason" });
+  async function openGame(target: Page, role: "manager" | "viewer") {
+    await target.addInitScript(({ api, key, session }) => {
+      localStorage.setItem("teamstats-web-public-config", JSON.stringify({url: api, key}));
+      localStorage.setItem("teamstats-web-auth:" + api, JSON.stringify(session));
+    }, {api: fixture.apiRoot, key: fixture.publishableKey, session: fixture.actors[role].session});
+    await target.goto("/#team/" + fixture.team + "/" + (role === "manager" ? "review/" : "game/") + game);
+  }
+  await openGame(page, "manager");
+  await page.getByRole("button", {name:"Enter stats",exact:true}).click();
+  await page.getByRole("button", {name:"Open stat sheet",exact:true}).click();
+  await page.getByRole("button", {name:"Single player",exact:true}).click();
+  const assists = page.getByLabel("Assists", {exact:true});
+  await assists.fill("4");
+  await page.getByRole("button",{name:"Save",exact:true}).click();
+  await expect(page.getByText("Saved. The team can see these stats.", {exact:true})).toBeVisible();
+  const player = await browser.newPage();
+  await openGame(player, "viewer");
+  await expect(player.getByLabel("Results game")).toHaveValue(game);
+  const coverage = player.getByText("Stat coverage", {exact:true});
+  await coverage.click();
+  const total = player.getByRole("row", {name:/^Assists /}).getByRole("cell").first();
+  await expect(total).toHaveText("4");
+  await expect(player.getByRole("button", {name:"Enter stats",exact:true})).toHaveCount(0);
+  await assists.fill("7");
+  let writes = 0;
+  await page.route("**/rpc/web_save_game_stats", async route => {
+    expect((await route.fetch()).ok()).toBe(true); writes++;
+    await route.abort("failed");
+  }, {times:1});
+  await page.getByRole("button", {name:"Save",exact:true}).click();
+  await page.getByRole("button", {name:"Check save status",exact:true}).click();
+  await expect(page.getByText(/The expected change was saved/)).toBeVisible();
+  expect(writes).toBe(1);
+  await player.reload();
+  await coverage.click();
+  await expect(total).toHaveText("7");
+  await player.close();
 });

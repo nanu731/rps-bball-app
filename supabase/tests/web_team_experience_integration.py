@@ -610,6 +610,7 @@ if __name__ == '__main__':
     pg.sql(target, Path(__file__).with_name('web_practice_activity.sql').read_text())
     pg.sql(target, Path(__file__).with_name('web_practice_players.sql').read_text())
     pg.sql(target, Path(__file__).with_name('web_announcements.sql').read_text())
+    pg.sql(target, Path(__file__).with_name('web_game_save.sql').read_text())
     run(sql)
     assert pg.snapshot(source)==before
     print('Synthetic web permission contracts passed; original recovery fixture preserved.')
