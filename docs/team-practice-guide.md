@@ -6,7 +6,7 @@
 |---|---|
 | Before practice | [Create a practice](#create-a-practice) · [Read the shared plan](#find-the-plan-and-results) · [Build a plan](#build-a-plan) · [Share a PDF](#share-an-existing-pdf) |
 | On the floor | [Record a shooting drill](#record-a-shooting-drill-at-your-hoop) · [Log an activity by name](#log-an-activity-by-name) · [Track another drill](#track-another-drill) |
-| After practice | [Publish or correct results](#review-publish-and-correct) · [Read results and shot charts](#find-the-plan-and-results) |
+| After practice | [Save or correct results](#save-or-correct-results) · [Read results and shot charts](#find-the-plan-and-results) |
 
 ## Find the plan and results
 
@@ -17,8 +17,8 @@ Players, managers and coaches can use this view.
 3. Open **Shared practice plan**. Tap **Refresh shared plan** to check for updates.
    - **Built in TeamStats:** read the drills in order. **Print shared plan / Save PDF** opens your device’s print options.
    - **Uploaded PDF:** tap **Open PDF version**. To keep a copy on this device, choose **Download the opened PDF**. **Earlier shared plans** shows previous versions when available.
-   - **Nothing there?** If you see **No shared plan yet**, ask staff to share the plan. If the plan is visible but there are no stats, ask whether results have been published.
-4. In the published practice, look at **Practice timeline** to see which activities took place. A plain activity may have no stats. Find **12 minute shooting** or **25 minute shooting** and tap **View shooting results** for the run you want. Tap **View shot chart** beside the player you want. Each **O** is a make and each **X** is a miss. Marks are grouped by shooting spot. An estimated location counts toward the total. Tap **Back to totals** to compare players or **Close shooting results** to collapse the run.
+   - **Nothing there?** If you see **No shared plan yet**, ask staff to save the plan. Drill results appear once a recorder saves entries.
+4. In the practice, look at **Practice timeline** to see which activities took place. A plain activity may have no stats. Find **12 minute shooting** or **25 minute shooting** and tap **View shooting results** for the run you want. Tap **View shot chart** beside the player you want. Each **O** is a make and each **X** is a miss. Marks are grouped by shooting spot. An estimated location counts toward the total. Tap **Back to totals** to compare players or **Close shooting results** to collapse the run.
 5. Under **Practice observations**, use **Results player** to select one included player or **All included players**. Available rows depend on what staff recorded. Use **Back to practices** to choose another day.
 
 ## Create a practice
@@ -31,8 +31,7 @@ Coaches and managers can create and share plans. Check **Roster** first. Creatin
 ### Build a plan
 
 1. Open the practice plan. Under **Add drill**, choose **12 minute shooting** or **25 minute shooting**. The minutes, shooting spots and their order are already set. If the drill is planned twice, add the template twice so each run has its own results. To plan a different activity, choose **Custom activity** from the same menu and enter its name. Add minutes and instructions if needed.
-2. Repeat for each activity. Use **Move earlier** and **Move later** to put the drills in order. Tap **Save team draft** and wait for confirmation.
-3. Open **Shared practice plan → Share saved builder plan**. Check the current shared version. Players can now read it before practice.
+2. Repeat for each activity. Use **Move earlier** and **Move later** to put the drills in order. Tap **Save to team**. After the confirmation, players can open the updated plan under **Shared practice plan**. To change it, edit the plan and save again.
 
 ### Share an existing PDF
 
@@ -54,7 +53,7 @@ To record stretches, a scrimmage or an impromptu drill, save other practice chan
 4. Check the shooter's name and **Next shot**. Left and right are from the shooter's perspective facing the basket. Tap **Make** or **Miss** once per observed attempt. The count updates and the next location alternates where appropriate. If the player shoots from the other listed spot, tap that spot first. For rotation two, choose the actual starting elbow.
 5. Follow the rotation table below. Use the gym clock. On the coach's call after each 60-second turn, tap **Next shooter**. Once all players at your hoop finish, wait for the coach's call and tap **Next rotation**. Tap **Finish drill** after rotation 4 in 12 minute shooting or rotation 7 in 25 minute shooting.
 6. For the immediately preceding attempt, tap **Undo**. For an older mistake, open **Correct attempts or totals**, select the player and rotation, enter corrected **Makes** or **Misses**, then tap **Apply totals**. Increasing a total assigns the added attempts to the least-used eligible spot and labels their locations as estimated. Decreasing a total removes the latest matching attempts for that player and rotation. To fix the shooter on a particular attempt, choose the **Attempt**, choose the receiving player under **Move to**, and tap **Move shot**.
-7. Tap **Save hoop to practice** and wait for the confirmation before closing the tab, changing recorder or submitting the practice. After an uncertain save, keep the tab open and tap **Check hoop save**. For a backup, open **Recording station → Recover hoop entries**. Download a copy before clearing anything. A total visible on your device alone is insufficient proof the coaches can see it.
+7. Tap **Save hoop to practice** and wait for the confirmation before closing the tab, changing recorders. Players can now reopen the practice to see this hoop’s saved numbers, including a drill still in progress. After an uncertain save, keep the tab open and tap **Check hoop save**. For a backup, open **Recording station → Recover hoop entries**. Download a copy before clearing anything. A total visible on your device alone is insufficient proof the coaches can see it.
 8. Use **Back to practice**. For a planned handoff, ask the outgoing manager to save first. An authorized manager can then open the station, select the correct hoop/run, open **Change hoop recorder → Take over this hoop** and confirm. A handoff changes who can save at that hoop.
 
 | Rotation | Shooting spots, facing the basket |
@@ -73,21 +72,20 @@ An **elbow three** is a perimeter shot on the same side as the elbow. The elbow 
 ## Track another drill
 
 1. To define a tracked drill in this practice, open **Add a tracked drill**. Enter **Name**, select **Type** (Count, Makes / attempts, Timed event in seconds, or Note), enter **What counts?**, and tap **Add tracking rule**. Save the team draft. Pick a simple timeline activity instead if all you need is its name.
-2. Open **Collection**, choose the **Player** and **Template**, and fill the fields for that rule. Add an **Observation note** as appropriate. Tap **Add observation to draft**, then **Save team draft**. Use **Correct observation**, **Save observation correction**, **Withdraw with history**, or **Undo last observation change** for mistakes.
+2. Open **Collection**, choose the **Player** and **Template**, and fill the fields for that rule. Add an **Observation note** as appropriate. Tap **Add observation to draft**, then **Save to team**. Use **Correct observation**, **Save observation correction**, **Withdraw with history**, or **Undo last observation change** for mistakes.
 3. If the plan includes free-throw conditioning, open **FT conditioning**, choose the player, enter **Free-throw makes** and **Free-throw attempts**, and save. An older practice can also show its earlier nine-spot fields. Leave unobserved values blank. Enter zero when you actually observed zero.
 
-## Review, publish and correct
+## Save or correct results
 
-1. Have each recorder finish and save their hoop. Open the practice's **Results** to check player totals, charted shots, and tracked observations. Save outstanding practice edits. On a saved draft, tap **Send for review**. An unfinished hoop can block submission.
-2. With review access, open the submitted practice. Review the entries, tap **Approve & publish**, and confirm the prompt to make the accepted results available to players. Choose **Do not approve** if the submitted version should be rejected. Staff with the review permission can approve their own submitted work.
-3. For an error discovered later, open the practice and tap **Request a correction**. Another authorized reviewer or the owner can **Allow correction**. Open the resulting working draft, make the correction, save, submit, and review the revision. Earlier published history is retained.
-4. If changing assigned staff is necessary and the control is available, open **Assign recording staff**. Choose the eligible recorder and clock operator, then tap **Assign recorder & clock operator**. Check first that ongoing work is saved. Reassignment stops the clock and ends the previous recorder's editing access.
-5. If a save is interrupted, open **Saved and unsaved entries** and read the recovery choices before reloading or leaving. Preserve a backup of work you need. Check the saved team version when the connection returns.
+1. Tap **Save to team** for practice entries or **Save hoop to practice** at your shooting station. Look for the confirmation. A player who opens the practice can now see the saved entries.
+2. To fix a count, open the same practice or assigned hoop, change the entry and save again. Open **Results** to check the updated total or player chart.
+3. If changing assigned staff is necessary and the control is available, open **Assign recording staff**. Choose the eligible recorder and clock operator, then tap **Assign recorder & clock operator**. Check first that ongoing work is saved. Reassignment stops the clock and ends the previous recorder's editing access.
+4. If a save is interrupted, open **Saved and unsaved entries** and read the recovery choices before reloading or leaving. Preserve a backup of work you need. Check the saved team version when the connection returns.
 
-Controls depend on the role, assigned recorder, and practice status. Hosted PDF delivery and activity logging still need verification. The hosted shared-hoop functions are installed. A live save with a manager's account and cross-device review of that save remain unverified.
+Controls depend on your team access and recording assignment. PDF delivery depends on the team’s file setup.
 
 ### Find a practice and copy its plan
 
-Use **Upcoming** or **Past** to filter practices. **Add practice date to calendar** exports an all-day entry. Confirm time and location with your team. Staff can use **Preview builder plan before sharing** before sharing and **Copy plan to a new practice** on a shared builder plan. The copy opens for review before its first save.
+Use **Upcoming** or **Past** to filter practices. **Add practice date to calendar** exports an all-day entry. Confirm time and location with your team. Open a shared builder plan and choose **Copy plan to a new practice** to reuse its drills. Check the date and save the new practice.
 
 If the team assigns you a hoop, the shortcut in **Practices** or under **Team work** opens the correct hoop after checking your assignment. **Check hoop save** checks the saved result and current recorder before resending. Ask the previous recorder to finish saving before handing off the hoop.

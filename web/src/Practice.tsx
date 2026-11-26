@@ -22,6 +22,7 @@ export function Practice({
   tab,
   shared = false,
   canRecord = true,
+  canEditPlan = true,
   onAddActivity,
   onOpenHoop,
   hoopNeedsSave = false,
@@ -33,6 +34,7 @@ export function Practice({
   tab: string;
   shared?: boolean;
   canRecord?: boolean;
+  canEditPlan?: boolean;
   startWithSpotShooting?: boolean;
   onAddActivity?: (name: string) => Promise<boolean>;
   onOpenHoop?: (occurrence?: ShootingOccurrence) => void;
@@ -80,12 +82,6 @@ export function Practice({
     s.plan.some(
       (p) => p.name.trim().toLowerCase() === "free-throw conditioning",
     );
-  const planFrozen =
-    shared &&
-    (!!s.observations.length ||
-      !!s.changes.length ||
-      Object.keys(s.shooting).length > 0 ||
-      Object.keys(s.ft).length > 0);
   const planTemplates = [
     spotShootingDrill,
     longShootingDrill,
@@ -296,11 +292,6 @@ export function Practice({
               Print / Save PDF
             </button>
           </div>
-          {planFrozen && (
-            <p className="muted">
-              Recording has started. Add changes to the practice timeline above.
-            </p>
-          )}
           <div className="print-plan">
             <div className="print-heading">
               <h2>{s.title}</h2>
@@ -315,7 +306,7 @@ export function Practice({
               <section className="plan-row" key={row.id}>
                 <div className="plan-number">{i + 1}</div>
                 <div>
-                  <fieldset disabled={planFrozen} className="entry-fields">
+                  <fieldset disabled={!canEditPlan} className="entry-fields">
                     <label className="field">
                       Drill name
                       <input
@@ -408,7 +399,7 @@ export function Practice({
               </section>
             ))}
           </div>
-          <fieldset disabled={planFrozen} className="entry-fields">
+          <fieldset disabled={!canEditPlan} className="entry-fields">
             <div className="actions">
               <label className="field">
                 Add drill
@@ -495,7 +486,7 @@ export function Practice({
             ) : !shared && canRecord ? <SpotShooting key={s.id} session={s} onChange={onChange} /> : null
           )}
           {shared && !onOpenHoop && <p>{hoopNeedsSave
-            ? "Save the practice draft to record shooting."
+            ? "Save the practice to start recording."
             : "A coach or manager can record shooting."}</p>}
         </>
       )}
@@ -692,7 +683,7 @@ export function Practice({
                       >
                         {editing
                           ? "Save observation correction"
-                          : "Add observation to draft"}
+                          : "Add observation"}
                       </button>
                     </>
                   )}

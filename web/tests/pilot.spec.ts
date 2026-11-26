@@ -658,6 +658,8 @@ test("team results, recording, roster and saved plan sharing", async ({
   const otherGame = { ...game, id: "other-game", opponent: "TEST ONLY B" };
   const practice = {
     id: "test-practice",
+    current_snapshot_id: "initial-snapshot",
+    accepted_snapshot_id: "initial-snapshot",
     team_id: team,
     kind: "practice",
     title: "TEST ONLY plan",
@@ -687,7 +689,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     aud: "authenticated",
     role: "authenticated",
   };
-  const capabilities = ["stats.record", "stats.publish", "sessions.record", "sessions.manage", "plans.manage"];
+  const capabilities = ["stats.record", "stats.publish", "sessions.record", "sessions.manage", "sessions.publish", "plans.manage"];
   await page.setViewportSize({ width: 820, height: 1180 });
   await page.addInitScript(
     ({ api, user }) => {
@@ -827,7 +829,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     if (name === "web_session_state" && args?.p_session_id === chart.id)
       return route.fulfill({ json: chartReply(), headers });
     if (name === "web_session_command" && args?.p_session_id === chart.id) {
-      expect(args.p_action).toBe("save");
+      expect(args.p_action).toBe("save_shared");
       expect(args.p_expected_revision).toBe(chart.revision);
       expect(args.p_document.session.courtBox).toBe(true);
       chart.revision++;
@@ -862,7 +864,7 @@ test("team results, recording, roster and saved plan sharing", async ({
         operation_id: hoopOperation, session: { id: practice.id }, count: entry.observations.length,
       } });
     }
-    if (name === "web_save_spot_hoop") {
+    if (name === "web_save_shared_spot_hoop") {
       hoopRequests++;
       expect(args).toMatchObject({
         p_team_id: team,
@@ -901,7 +903,7 @@ test("team results, recording, roster and saved plan sharing", async ({
       expect(rows[0]).toEqual(entry.observations.at(-1));
       return route.fulfill({ json: receipt(), headers });
     }
-    if (name === "web_append_practice_activity") {
+    if (name === "web_append_shared_practice_activity") {
       activityRequests++;
       expect(args).toMatchObject({
         p_team_id: team,
@@ -932,10 +934,13 @@ test("team results, recording, roster and saved plan sharing", async ({
         headers,
       });
     }
-    if (name === "web_plan_share") {
+    if (name === "web_session_command" && args?.p_session_id === practice.id) {
+      expect(args.p_action).toBe("save_shared");
+      expect(args.p_expected_revision).toBe(practice.revision);
       shareRequests++;
-      expect(args.p_expected_revision).toBe(1);
-      expect(args.p_pdf_version_id).toBeNull();
+      entry.plan = args.p_document.session.plan;
+      practice.revision++;
+      practice.current_snapshot_id = practice.accepted_snapshot_id = args.p_operation_id;
       sharedPlan = [
         {
           id: "test-shared-plan",
@@ -943,10 +948,12 @@ test("team results, recording, roster and saved plan sharing", async ({
           revision: 1,
           is_current: true,
           operation_id: args.p_operation_id,
-          builder: entry,
+          builder: structuredClone(entry),
           shared_at: entry.savedAt,
         },
       ];
+      return route.fulfill({ json: { session: practice, operation_id: args.p_operation_id, document: args.p_document,
+        document_scope: "working", server_time: entry.savedAt }, headers });
     }
     if (name === "web_save_roster_player") {
       rosterWrites++;
@@ -1044,7 +1051,6 @@ test("team results, recording, roster and saved plan sharing", async ({
         server_time: entry.savedAt,
       },
       web_plan_list: sharedPlan,
-      web_plan_share: { id: "test-shared-plan", revision: 1, kind: "builder" },
     };
     return route.fulfill({ json: replies[name] ?? [], headers });
   });
@@ -1193,7 +1199,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     .getByRole("button", { name: "Free throw made", exact: true })
     .click();
   await expect(
-    page.getByText("Saved to team. Not published yet.", { exact: true }),
+    page.getByText("Saved to team.", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Box score from this chart · 1 recorded point", {
@@ -1285,17 +1291,15 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page.setViewportSize({ width: 820, height: 1180 });
   await page.getByRole("button", { name: "Practices", exact: true }).click();
   await page.getByRole("button", { name: /^TEST ONLY plan / }).click();
-  const share = page.getByRole("button", {
-    name: "Share saved builder plan",
-    exact: true,
-  });
-  await expect(share).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Share saved builder plan|Request a correction|Send for review/ })).toHaveCount(0);
+  const savePlan = page.getByRole("button", { name: "Save to team", exact: true });
   await page.getByRole("button", { name: "Shooting", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Shooting", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Plan", exact: true }).click();
-  await share.click();
+  await page.getByRole("textbox", { name: "Drill name", exact: true }).fill("Saved test drill");
+  await savePlan.click();
   await expect(
     page.getByText("Current shared plan", { exact: false }),
   ).toBeVisible();
@@ -1303,12 +1307,9 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("textbox", { name: "Drill name", exact: true })
     .fill("Unsaved test drill");
-  await expect(share).toBeDisabled();
-  await expect(
-    page.getByText("Save the team draft before sharing its plan.", {
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expect(savePlan).toBeEnabled();
+  await expect(page.locator(".shared-practice-plan")).toContainText("Saved test drill");
+  await expect(page.locator(".shared-practice-plan")).not.toContainText("Unsaved test drill");
 
   await page.getByText("Saved and unsaved entries", { exact: true }).click();
   page.once("dialog", (dialog) => dialog.accept());
@@ -1373,6 +1374,10 @@ test("team results, recording, roster and saved plan sharing", async ({
     .click();
   await expect(timeline.getByText("Scrimmage", { exact: true })).toBeVisible();
   expect(activityRequests).toBe(1);
+  const instructions = page.getByRole("textbox", { name: "Coach’s instructions", exact: true });
+  await instructions.fill("Move to the other basket");
+  await savePlan.click();
+  await expect(page.locator(".shared-practice-plan")).toContainText("Move to the other basket");
   recordedByThisUser = false; // A different manager claimed the station before it reopened.
   await page
     .getByRole("button", { name: "Back to practices", exact: true })
@@ -1413,6 +1418,27 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
     .click();
+  // A held batch from an earlier release was a staff draft, even if today's recorder can share.
+  await page.evaluate(() => {
+    const key = Object.keys(sessionStorage).find((k) => k.endsWith(":hoop"))!;
+    const batch = JSON.parse(sessionStorage.getItem(key)!);
+    delete batch.shareOnSave;
+    sessionStorage.setItem(key, JSON.stringify(batch));
+  });
+  let draftSaves = 0;
+  await page.route("**/rpc/web_save_spot_hoop", (route) => {
+    const batch = route.request().postDataJSON();
+    draftSaves++;
+    entry.observations.push(...batch.p_observations);
+    return route.fulfill({ json: { session: { id: practice.id }, operation_id: batch.p_command_id,
+      count: batch.p_expected_count + batch.p_observations.length } });
+  });
+  await recordHoop.click();
+  await saveHoop.click();
+  await expect(page.getByText("Hoop 1 saved to staff draft.", { exact: true })).toBeVisible();
+  expect(draftSaves).toBe(1);
+  await page.getByRole("button", { name: "Miss for Test Player", exact: true }).click();
+  await page.getByRole("button", { name: "Back to practice", exact: true }).click();
   await page.evaluate(() => {
     const key = Object.keys(sessionStorage).find((k) => k.endsWith(":hoop"));
     if (!key) throw Error("Expected a buffered hoop");

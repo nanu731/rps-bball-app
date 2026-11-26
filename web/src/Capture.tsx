@@ -377,7 +377,7 @@ export function CaptureEntry({
           {correct ? "Correct recorded event" : "Record a field goal"}
         </h2>
         <span className="badge">
-          {shared ? "Team draft · not reviewed" : "Draft on this device"}
+          {shared ? "Team shot chart" : "Draft on this device"}
         </span>
       </div>
       <div className="capture-layout" onKeyDown={(event) => {

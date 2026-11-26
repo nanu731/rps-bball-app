@@ -560,6 +560,6 @@ enable owner notifications.
 
 In the dated practice plan, select **12 minute shooting** or **25 minute shooting** from the reusable templates. Each manager opens the same drill, selects their own hoop and checks the players in shooting order. Tap **Start rotation 1**, then **Make** or **Miss** for each attempt. Use **Next shooter** on the coach's call. Save the hoop before handing it to another manager.
 
-After staff publish the practice, approved team members can open the drill in **Practice timeline** for team totals and individual shot charts. Each planned occurrence keeps its own results. The [practice guide](../docs/team-practice-guide.md) lists every rotation and explains how to correct a shot.
+After staff save a hoop, approved team members can open the drill in **Practice timeline** for team totals and individual shot charts. Each planned occurrence keeps its own results. The [practice guide](../docs/team-practice-guide.md) lists every rotation and explains how to correct a shot.
 
 Shared recording uses the existing hoop and activity migrations and the per-drill rules in `202611250001_web_practice_shooting_templates.sql`. Earlier Spot shooting records use the original four-rotation rules. The local PostgreSQL integration exercises two concurrent staff saves, stale writes, duplicate-player prevention, recorder handoff and practice submission. The LAN tablet preview uses sample data in one tab. Hosted acceptance requires the migrations, the matching web build and a two-account test in the approved nonproduction team.

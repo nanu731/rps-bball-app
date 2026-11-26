@@ -18,6 +18,7 @@ type Batch = {
   rows: Observation[];
   operation: string;
   sent: boolean;
+  shareOnSave?: boolean;
 };
 
 export function SharedSpotRecorder({
@@ -25,6 +26,7 @@ export function SharedSpotRecorder({
   server,
   team,
   canManage,
+  shareOnSave,
   claims,
   actor,
   revision,
@@ -38,6 +40,7 @@ export function SharedSpotRecorder({
   server: CoreServer;
   team: string;
   canManage: boolean;
+  shareOnSave: boolean;
   claims?: Record<string, boolean>;
   actor: string;
   revision: number;
@@ -63,6 +66,7 @@ export function SharedSpotRecorder({
         !Number.isSafeInteger(value.expected) ||
         value.expected < 0 ||
         typeof value.sent !== "boolean" ||
+        (value.shareOnSave !== undefined && typeof value.shareOnSave !== "boolean") ||
         !Array.isArray(value.rows) ||
         !value.rows.length || value.rows.length > 100 ||
         value.rows.some(
@@ -129,6 +133,7 @@ export function SharedSpotRecorder({
         hoop: key,
         expected: batch?.expected ?? confirmed.length,
         operation: batch?.operation ?? id(),
+        shareOnSave: batch ? batch.shareOnSave === true : shareOnSave,
         sent: false,
         rows: [...(batch?.rows ?? []), ...added],
       };
@@ -161,12 +166,12 @@ export function SharedSpotRecorder({
         const count = state.document?.session.observations.filter(
           (row) => isSpotObservation(row) && row.note.split(" · ")[0] === pending.hoop).length;
         const owner = state.spot_hoops?.[pending.hoop];
-        if (state.session.id !== session.id || state.session.status !== "draft" ||
+        if (state.session.id !== session.id || (!pending.shareOnSave && state.session.status !== "draft") ||
             state.document_scope !== "working" || count !== pending.expected ||
             (pending.expected === 0 ? owner === false : owner !== true))
           throw Error("This hoop changed or is no longer yours. Entries remain on this tab for recovery.");
         keep({ ...pending, sent: true });
-        receipt = await server.command<Receipt>(team, "web_save_spot_hoop", {
+        receipt = await server.command<Receipt>(team, pending.shareOnSave === true ? "web_save_shared_spot_hoop" : "web_save_spot_hoop", {
           p_session_id: session.id, p_hoop: pending.hoop, p_expected_count: pending.expected,
           p_observations: pending.rows, p_command_id: pending.operation,
         });
@@ -184,7 +189,7 @@ export function SharedSpotRecorder({
       setNotice(
         pending.expected === 0
           ? stationLabel + " is ready. Record shots on the coach’s call."
-          : stationLabel + " saved to practice" + when + ".",
+          : stationLabel + (pending.shareOnSave ? " saved to practice" : " saved to staff draft") + when + ".",
       );
     } catch (e) {
       if (e instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(e.code)) {
@@ -399,7 +404,7 @@ export function SharedSpotRecorder({
       <div className="capture-save capture-recovery">
       <p role="status">
         {busy ? "Checking the hoop with the team…" : notice || (batch?.sent ? "Confirm the last save before recording more shots." :
-          confirmed.length ? `Last confirmed hoop activity ${new Date(confirmed.at(-1)!.at).toLocaleString()}. Saved to the team draft.` : "")}
+          confirmed.length ? `Last confirmed hoop activity ${new Date(confirmed.at(-1)!.at).toLocaleString()}.` : "")}
       </p>
         {batch && <p>{shootingHoopLabel(batch.hoop)} · {batch.rows.length} {batch.rows.length === 1 ? "change" : "changes"} held on this tab.</p>}
       <button

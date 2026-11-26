@@ -44,10 +44,8 @@ export function PracticePlans({
   practice,
   revision,
   editable,
-  dirty,
   sessionBlocked,
-  builderAvailable,
-  builderPreview,
+  staffDraftPlan,
   onCopy,
   onDenied,
 }: {
@@ -57,10 +55,8 @@ export function PracticePlans({
   practice: string;
   revision: number;
   editable: boolean;
-  dirty: boolean;
   sessionBlocked: boolean;
-  builderAvailable?: boolean;
-  builderPreview?: PlanItem[];
+  staffDraftPlan: boolean;
   onCopy?: (plan: NonNullable<SharedPlan["builder"]>) => void;
   onDenied: () => void;
 }) {
@@ -80,6 +76,7 @@ export function PracticePlans({
     [ready, setReady] = useState<FileVersion | null>(null),
     [preview, setPreview] = useState("");
   const active = useRef(true),
+    lastRead = useRef(0),
     gate = useRef(false),
     transfer = useRef<AbortController | null>(null),
     previewRef = useRef("");
@@ -99,12 +96,14 @@ export function PracticePlans({
     else setShare(value as Share | null);
   };
   const load = async () => {
+    const read = ++lastRead.current;
     const epoch = server.epoch;
+    const isCurrent = () => active.current && read === lastRead.current && epoch === server.epoch;
     try {
       const list = await server.command<SharedPlan[]>(team, "web_plan_list", {
         p_practice_id: practice,
       });
-      if (!active.current || epoch !== server.epoch) return;
+      if (!isCurrent()) return;
       if (
         !Array.isArray(list) ||
         list.some(
@@ -135,14 +134,14 @@ export function PracticePlans({
               },
             )
           : [];
-        if (active.current && epoch === server.epoch) setFileDrafts(versions);
+        if (isCurrent()) setFileDrafts(versions);
       }
       if (share && list.some((p) => p.operation_id === share.operation)) {
         remember("share", null);
         setError("");
       }
     } catch (e) {
-      if (active.current && epoch === server.epoch) fail(e);
+      if (isCurrent()) fail(e);
     }
   };
   useEffect(() => {
@@ -315,7 +314,7 @@ export function PracticePlans({
       }
       if (!active.current) return;
       remember("share", null);
-      setShareReceipt("Plan shared with the team. Practice results are separate.");
+      setShareReceipt("Plan shared with the team.");
       await load();
     });
   const reserve = async (ticket: Upload) => {
@@ -511,56 +510,14 @@ export function PracticePlans({
           Refresh shared plan
         </button>
       </div>
-      {builderPreview && <details>
-        <summary>Preview builder plan before sharing</summary>
-        <p>Draft preview. Players see it after you save and share it.</p>
-        {builderPreview.length ? <ol>{builderPreview.map(row=><li key={row.id}>
-          <strong>{shootingPlanName(row)||"Drill name not entered"}</strong>
-          <p>{row.minutes ? row.minutes+" minutes":"Duration not entered"}</p>
-          <p>{row.instructions||"Instructions not entered"}</p>
-        </li>)}</ol>: <p>No drills entered yet.</p>}
-      </details>}
-      {editable && (
-        <>
-          <button
-            type="button"
-            className="primary"
-            disabled={
-              !loaded ||
-              busy ||
-              dirty ||
-              sessionBlocked ||
-              !!share ||
-              !builderAvailable
-            }
-            onClick={() => void sharePlan(null)}
-          >
-            Share saved builder plan
-          </button>
-          {dirty ? (
-            <p>Save the team draft before sharing its plan.</p>
-          ) : sessionBlocked ? (
-            <p>
-              Wait for the current practice change to finish before sharing.
-            </p>
-          ) : builderAvailable === false ? (
-            <p>Add and save a drill before sharing the builder plan.</p>
-          ) : builderAvailable === undefined ? (
-            <p>Open the saved practice draft to share its builder plan.</p>
-          ) : (
-            <p>
-              Share the saved plan with the team. Practice stats stay separate.
-            </p>
-          )}
-        </>
-      )}
+      {editable && staffDraftPlan && <button type="button" disabled={busy || sessionBlocked || !loaded || !!share}
+        onClick={() => void sharePlan(null)}>Share saved plan</button>}
       {shareReceipt && <p role="status">{shareReceipt}</p>}
       {error && <Notice error>{error}</Notice>}
       {busy && <p role="status">Working with the practice plan…</p>}
-      {loaded && !plans.length && (
+      {loaded && !plans.some((plan) => plan.is_current) && (
         <Empty title="No shared plan yet">
-          A coach or manager can save the builder plan or upload a PDF, then
-          explicitly share it with the team.
+          A coach or manager can add drills to the plan or share a practice PDF.
         </Empty>
       )}
       {plans
@@ -605,7 +562,7 @@ export function PracticePlans({
           <details>
             <summary>Upload a practice plan PDF</summary>
             <p>The team’s private PDF service must validate the file before you can share it.
-              If upload is unavailable, use the builder and share the saved plan.</p>
+              If upload is unavailable, enter the drills and save the plan.</p>
             <label className="field">
               PDF plan title
               <input
@@ -710,7 +667,7 @@ export function PracticePlans({
           </details>
         </>
       )}
-      {plans.length > 1 && (
+      {plans.some((plan) => !plan.is_current) && (
         <details>
           <summary>Earlier shared plans</summary>
           {plans

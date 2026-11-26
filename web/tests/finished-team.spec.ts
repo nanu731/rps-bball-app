@@ -282,7 +282,7 @@ test("actual local Edge relay supports browser preflight and verified PDF viewin
     page.locator("iframe[title='Shared practice plan PDF']"),
   ).toHaveAttribute("src", /^blob:/);
 });
-test("definite plan and upload refusals release pending controls without blind writes", async ({
+test("a refused PDF reservation releases pending controls without blind writes", async ({
   page,
 }) => {
   const plan = load("plan-journey.local.json");
@@ -290,26 +290,7 @@ test("definite plan and upload refusals release pending controls without blind w
   await page.getByRole("button", { name: "Practices", exact: true }).click();
   await page.getByRole("button").filter({ hasText: plan.title }).click();
   const section = page.locator(".shared-practice-plan");
-  await page.route("**/rpc/web_plan_share", (r) =>
-    r.fulfill({
-      status: 409,
-      contentType: "application/json",
-      body: JSON.stringify({ code: "PT409" }),
-    }),
-  );
-  await section
-    .getByRole("button", { name: "Share saved builder plan", exact: true })
-    .click();
-  await expect(section.getByText(/changed elsewhere/)).toBeVisible();
-  await expect(
-    section.getByRole("button", {
-      name: "Share saved builder plan",
-      exact: true,
-    }),
-  ).toBeEnabled();
-  await expect(
-    section.getByRole("button", { name: "Retry same plan share", exact: true }),
-  ).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Share saved builder plan" })).toHaveCount(0);
   await page.route("**/rpc/file_reserve", (r) =>
     r.fulfill({
       status: 409,

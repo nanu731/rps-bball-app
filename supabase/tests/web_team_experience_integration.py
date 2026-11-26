@@ -280,6 +280,14 @@ def chart_box_contract(rpc, access, team, owner, coach, manager, viewer, outside
     assert result['versions'][0]['id']==accepted['id'] and result['versions'][0]['records']==records
     assert next(c for c in result['charts'] if c['id']==active)==chart
     print('PASS explicit chart source, accepted-only effective shots, retained independent official publication',flush=True)
+    current=rpc(coach,'web_session_state',p_team_id=team,p_session_id=active)['session']
+    team_save=command(coach,'save_shared',active,current['revision'],linked,{'assignment_revision':current['assignment_revision']})
+    chart=next(c for c in results()['charts'] if c['id']==active)
+    assert chart['snapshot_id']==team_save['session']['current_snapshot_id'] and len(chart['events'])==2
+    assert next(e for e in chart['events'] if e['id']==two['id'])['made'] is True
+    assert results()['versions'][0]['id']==accepted['id']
+    print('PASS team save immediately updates the player chart without duplicating the official box score',flush=True)
+
 
 
 def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, outsider, roster):
@@ -583,6 +591,52 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     assert len(records(state(viewer))) == len(accepted_rows)
     assert records(rpc(owner,'web_session_state',p_team_id=team,p_session_id=legacy_practice)) == records(legacy_snapshot)
     print('PASS planned 12/25 minute occurrences, seven rotations, isolated copy and accepted player readback', flush=True)
+    # A manager corrects a previously published plan without replacing its hoop history.
+    before=state(manager)
+    edited=deepcopy(before['document'])
+    edited['session']['plan'][0]['instructions']='Start on the right'
+    published=command(manager,'save_shared',before['session']['revision'],edited,{'assignment_revision':before['session']['assignment_revision']})
+    assert published['session']['status']=='draft' and published['session']['accepted_snapshot_id']==published['session']['current_snapshot_id']
+    assert state(viewer)['document_scope']=='accepted' and state(viewer)['document']==edited
+    assert rpc(viewer,'web_plan_list',p_team_id=team,p_practice_id=practice)[0]['builder']['plan']==edited['session']['plan']
+    denied('stale team save cannot overwrite plan', 'PT409', lambda: command(coach,'save_shared',before['session']['revision'],plan,{'assignment_revision':1}))
+    denied('player cannot team save','42501',lambda:command(viewer,'save_shared',published['session']['revision'],edited,{'assignment_revision':1}))
+    broken=deepcopy(edited);broken['session']['plan'].pop(0)
+    denied('recorded shooting drill identity survives edits','22023',lambda:command(manager,'save_shared',published['session']['revision'],broken,{'assignment_revision':1}))
+    redefined=deepcopy(edited);redefined['session']['plan'][0]['template']['version']+=1
+    denied('used drill cannot be redefined','22023',lambda:command(manager,'save_shared',published['session']['revision'],redefined,{'assignment_revision':1}))
+    assert records(state(viewer))==accepted_rows
+    activity=dict(p_team_id=team,p_session_id=practice,p_command_id=uid(),p_name='Walk-through')
+    activity_receipt=rpc(manager,'web_append_shared_practice_activity',**activity)
+    assert rpc(manager,'web_append_shared_practice_activity',**activity)==activity_receipt
+    assert records(state(viewer))[-1]['note']=='Walk-through'
+
+    practice=uid()
+    new=deepcopy(plan);new['session']['id']=practice
+    command(coach,'create_shared',0,new)
+    assert state(viewer)['document']==new
+    args=dict(p_team_id=team,p_session_id=practice,p_hoop=long_hoop,p_expected_count=0,
+              p_observations=start_group(long_hoop,roster)+[attempt(long_hoop,roster,'1')],p_command_id=uid())
+    ack=rpc(manager,'web_save_shared_spot_hoop',**args)
+    assert len(records(state(viewer)))==4 and records(state(viewer))[-1]['values']['made']=='1'
+    assert rpc(manager,'web_save_shared_spot_hoop',**args)==ack
+    assert rpc(manager,'web_session_receipt',p_team_id=team,p_operation_id=args['p_command_id'])==ack
+    denied('player cannot add hoop shots','42501',lambda:rpc(viewer,'web_save_shared_spot_hoop',**args))
+    denied('hoop save preserves assignment','42501',lambda:rpc(coach,'web_save_shared_spot_hoop',**(args|{'p_command_id':uid()})))
+    assert len(rpc(viewer,'web_plan_list',p_team_id=team,p_practice_id=practice))==1
+    # A previously submitted plan can be fixed once, and clearing its last row cannot leave stale instructions current.
+    practice=uid()
+    new=deepcopy(plan);new['session']['id']=practice
+    start=command(coach,'create',0,new)
+    command(coach,'submit',start['session']['revision'])
+    before=state(manager)
+    command(manager,'save_shared',before['session']['revision'],new,{'assignment_revision':1})
+    blank=deepcopy(new);blank['session']['plan']=[]
+    command(manager,'save_shared',state(manager)['session']['revision'],blank,{'assignment_revision':1})
+    old_plans=rpc(viewer,'web_plan_list',p_team_id=team,p_practice_id=practice)
+    assert old_plans and not any(p['is_current'] for p in old_plans) and state(viewer)['document']['session']['plan']==[]
+    print('PASS immediate plan/hoop/activity sharing, historical editing, duplicate/stale saves and player restrictions',flush=True)
+
 
 
 if __name__ == '__main__':

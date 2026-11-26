@@ -2,7 +2,7 @@ import { practiceCalendar, readPreference, rememberPreference, teamLink } from "
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
 import { SharedSpotRecorder } from "./SharedSpotRecorder.tsx";
-import { isShootingFinished, parseShootingHoop, shootingFormats, shootingHoopLabel, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
+import { isShootingFinished, parseShootingHoop, shootingFormats, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
 import { PracticePlans } from "./PracticePlans.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Session, Template, Ledger, PlanItem } from "./domain.ts";
@@ -27,7 +27,6 @@ import {
   Empty,
   Notice,
   Tabs,
-  statusLabel,
   download,
   useUnsavedGuard,
 } from "./ui.tsx";
@@ -78,6 +77,9 @@ type Command = {
   held?: boolean;
   game?: string | null;
 };
+const isCreate = (action?: string) => action === "create_shared" || action === "create";
+const isSave = (action?: string) => action === "save_shared" || action === "save";
+
 export function sessionDocument(session: Session): Document {
   const { manual, clock, ...snapshot } = session;
   void manual;
@@ -252,6 +254,8 @@ export function WebSessions({
   }, [reply?.session.clock_started_at]);
   const can = (cap: string) =>
     access.is_owner || access.capabilities.includes(cap);
+  const shareOnSave = can("sessions.publish");
+  const saveAction = shareOnSave ? "save_shared" : "save";
   const fail = (e: unknown) => {
     if (e instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(e.code)) {
       setReply(null);
@@ -328,8 +332,7 @@ export function WebSessions({
         setDirty(false);
         dirtyRef.current = false;
       } else if (
-        r.document_scope === "accepted" ||
-        r.session.status !== "draft" ||
+        r.document_scope === "accepted" || (!shareOnSave && r.session.status !== "draft") ||
         !dirtyRef.current
       ) {
         if (dirtyRef.current)
@@ -381,7 +384,7 @@ export function WebSessions({
     void loadList();
     if (pending?.session) {
       setSelected(pending.session);
-      if (pending.action !== "create") void state(pending.session);
+      if (!isCreate(pending.action)) void state(pending.session);
     }
     if (pending?.action === "recovery_required")
       setError(
@@ -392,7 +395,7 @@ export function WebSessions({
     };
   }, [team]);
   useEffect(() => {
-    if (!selected || pending?.action === "create") return;
+    if (!selected || isCreate(pending?.action)) return;
     const timer = setInterval(() => {
       if (document.visibilityState === "visible" && navigator.onLine && !gate.current)
         void state(selected, false);
@@ -426,7 +429,7 @@ export function WebSessions({
     }
   };
   const resetPracticeCreateForm = (session: WebRow, action: string) => {
-    if (action !== "create" || session.kind !== "practice") return;
+    if (!isCreate(action) || session.kind !== "practice") return;
     setPlanCopy(null);
     setTitle((current) => current.trim() === session.title ? "" : current);
   };
@@ -443,7 +446,7 @@ export function WebSessions({
       dirtyRef.current = false;
     }
     setSelected(r.session.id);
-    if (action === "create")
+    if (isCreate(action))
       setTab(r.session.kind === "game" ? "Court" : "Plan");
     resetPracticeCreateForm(r.session, action);
     setPending(null);
@@ -464,25 +467,14 @@ export function WebSessions({
       );
     }
     setReceipt(
-      action === "create"
-        ? `${r.session.kind === "practice" ? "Practice" : "Shot chart"} created. Not published yet.`
-        : action === "save"
-          ? "Saved to team. Not published yet."
-          : action === "submit"
-            ? "Waiting for review."
-            : action === "review"
-              ? r.session.status === "published"
-                ? "Published to team."
-                : "Not approved. Saved entries are kept in history."
-              : action === "assign"
-                ? "Recorder and clock operator assigned."
-                : action === "request_edit"
-                  ? "Correction request sent."
-                  : action === "reopen"
-                    ? "Correction approved. The requester can now edit."
-                    : action.startsWith("clock")
-                      ? "Team clock updated."
-                      : "Your change was saved.",
+      isCreate(action)
+        ? `${r.session.kind === "practice" ? "Practice" : "Shot chart"} created.`
+        : isSave(action)
+          ? r.session.accepted_snapshot_id && r.session.accepted_snapshot_id === r.session.current_snapshot_id
+            ? "Saved to team." : "Staff draft saved."
+          : action === "assign"
+            ? "Recorder and clock operator assigned."
+            : action.startsWith("clock") ? "Team clock updated." : "Your change was saved.",
     );
   };
   const clearPending = () => {
@@ -588,7 +580,7 @@ export function WebSessions({
     try {
       const db = { ...emptyLedger(), sessions: [s] };
       validateLedger(db);
-      return await command("save", sessionDocument(s), {
+      return await command(saveAction, sessionDocument(s), {
         assignment_revision: rowRef.current?.assignment_revision,
       });
     } catch (e) {
@@ -602,7 +594,7 @@ export function WebSessions({
     if (JSON.stringify(s.changes) !== JSON.stringify(prior)) {
       if (!navigator.onLine) {
         const row = rowRef.current;
-        if (!row || row.kind !== "game" || row.status !== "draft" || row.recorder_user_id !== actor ||
+        if (!row || row.kind !== "game" || (!shareOnSave && row.status !== "draft") || row.recorder_user_id !== actor ||
             !can("sessions.record") || (pending && (!pending.held || pending.session !== row.id ||
               pending.revision !== row.revision || pending.argument.assignment_revision !== row.assignment_revision))) return false;
         const doc = sessionDocument(s);
@@ -612,7 +604,7 @@ export function WebSessions({
           return false;
         }
         const op = pending ? { ...pending, document: doc } : {
-          id: id(), action: "save", session: row.id, revision: row.revision, document: doc,
+          id: id(), action: saveAction, session: row.id, revision: row.revision, document: doc,
           argument: { assignment_revision: row.assignment_revision }, held: true, game: row.game_id,
         };
         try {
@@ -666,7 +658,7 @@ export function WebSessions({
     setBusy(true);
     try {
       if (!navigator.onLine) { setError("Reconnect before checking this change."); return; }
-      if (pending.action === "save" && pending.document?.session.kind === "game") {
+      if (isSave(pending.action) && pending.document?.session.kind === "game") {
         const currentReceipt = await server.command<Reply | null>(team, "web_session_receipt", { p_operation_id: pending.id });
         if (currentReceipt) {
           if (currentReceipt.operation_id !== pending.id || currentReceipt.session.id !== pending.session)
@@ -682,7 +674,8 @@ export function WebSessions({
         }
         const check = await server.command<Reply>(team, "web_session_state", { p_session_id: pending.session });
         if (check.document_scope !== "working" || check.session.id !== pending.session ||
-            check.session.status !== "draft" || check.session.recorder_user_id !== actor ||
+            (pending.action === "save" && check.session.status !== "draft") ||
+            check.session.recorder_user_id !== actor ||
             check.session.revision !== pending.revision || check.session.assignment_revision !== pending.argument.assignment_revision) {
           setError("This chart or its assignment changed. Your held entries are still in recovery for this account.");
           setReceiptMissing(false);
@@ -724,12 +717,15 @@ export function WebSessions({
     isWorking =
       reply?.document_scope !== "accepted" &&
       reply?.document_scope !== "unavailable",
+    editableSession = isWorking && (shareOnSave || current?.status === "draft"),
     canRecord =
       !!current &&
-      current.status === "draft" &&
       current.recorder_user_id === actor &&
       can("sessions.record") &&
-      isWorking;
+      editableSession;
+  const entriesLabel = reply?.document_scope === "accepted" ||
+    (current?.accepted_snapshot_id && current.current_snapshot_id === current.accepted_snapshot_id)
+    ? "Shared with team" : "Staff draft";
   const clockInputSeconds = parseScoreboardTime(clockRemaining);
   useEffect(() => {
     if (!current || current.kind !== "game") return;
@@ -781,8 +777,7 @@ export function WebSessions({
   );
   const canUseHoop =
     withClock?.kind === "practice" &&
-    current?.status === "draft" &&
-    isWorking &&
+    editableSession &&
     can("sessions.record");
   const unfinishedHoops =
     withClock?.kind === "practice"
@@ -812,15 +807,15 @@ export function WebSessions({
     setError("");
     try {
       const raw = sessionStorage.getItem(playerOperationKey);
-      const operation = raw ? JSON.parse(raw) as { id: string; player: string; revision: number }
-        : { id: id(), player: practicePlayer, revision: current.revision };
+      const operation = raw ? JSON.parse(raw) as { id: string; player: string; revision: number; shareOnSave?: boolean }
+        : { id: id(), player: practicePlayer, revision: current.revision, shareOnSave };
       if (!operation.player) return;
       sessionStorage.setItem(playerOperationKey, JSON.stringify(operation));
       setPlayerPending(true);
       try {
         let saved = raw ? await server.command<{ operation_id: string; session_id: string } | null>(
           team, "web_session_receipt", { p_operation_id: operation.id }) : null;
-        if (!saved) saved = await server.command(team, "web_add_practice_player", {
+        if (!saved) saved = await server.command(team, operation.shareOnSave === true ? "web_add_shared_practice_player" : "web_add_practice_player", {
           p_session_id: selected, p_player_id: operation.player,
           p_expected_revision: operation.revision, p_operation_id: operation.id,
         });
@@ -864,15 +859,15 @@ export function WebSessions({
     try {
       const stored = sessionStorage.getItem(key);
       const cmd = stored
-        ? (JSON.parse(stored) as { name: string; operation: string })
-        : { name, operation: id() };
+        ? (JSON.parse(stored) as { name: string; operation: string; shareOnSave?: boolean })
+        : { name, operation: id(), shareOnSave };
       if (cmd.name !== name)
         throw Error("Retry the previous activity first: " + cmd.name);
       sessionStorage.setItem(key, JSON.stringify(cmd));
       const receipt = await server.command<{
         session_id: string;
         operation_id: string;
-      }>(team, "web_append_practice_activity", {
+      }>(team, cmd.shareOnSave === true ? "web_append_shared_practice_activity" : "web_append_practice_activity", {
         p_session_id: selected,
         p_command_id: cmd.operation,
         p_name: name,
@@ -929,7 +924,7 @@ export function WebSessions({
   const lastSaved = reply?.document?.session.savedAt;
   const recovery = pending && (
     <div className={courtStatus ? "capture-recovery" : "notice"}>
-      <p role="status">{busy ? (checkingPending ? "Checking save status…" : "Saving draft…") : pending.held
+      <p role="status">{busy ? (checkingPending ? "Checking save status…" : "Saving…") : pending.held
         ? `Entries held on this tab for your account${pending.document && reply?.document
           ? ` · ${Math.max(0, pending.document.session.changes.length - reply.document.session.changes.length)} changes` : ""}.`
         : "Save unconfirmed."}</p>
@@ -986,6 +981,7 @@ export function WebSessions({
         actor={actor}
         claims={reply?.spot_hoops}
         canManage={can("sessions.manage")}
+        shareOnSave={shareOnSave}
         revision={current!.revision}
         server={server}
         team={team}
@@ -1063,13 +1059,12 @@ export function WebSessions({
                       <span>
                         {row.kind === "practice"
                           ? "Open practice"
-                          : row.status === "draft" &&
-                              row.recorder_user_id === actor &&
+                          : row.recorder_user_id === actor &&
                               can("sessions.record")
                             ? "Record shots"
                             : "Open game"}
                       </span>
-                      <span className="badge">{statusLabel(row.status)}</span>
+                      {row.accepted_snapshot_id && <span className="badge">Shared with team</span>}
                     </button>
                   ))}
                 </div>
@@ -1126,7 +1121,7 @@ export function WebSessions({
                     if (chartGame && useBoxShooting && !existingBoxChart)
                       s.courtBox = true;
                     void command(
-                      "create",
+                      shareOnSave ? "create_shared" : "create",
                       sessionDocument(s),
                       chartGame ? { game_id: chartGame.id } : {},
                       s.id,
@@ -1220,42 +1215,10 @@ export function WebSessions({
                     {current!.session_date} · {current!.kind}
                   </p>
                 </div>
-                <span>
-                  {reply.document_scope === "accepted"
-                    ? "Published to team"
-                    : statusLabel(current!.status)}{" "}
-                </span>
+                {current!.accepted_snapshot_id && <span>Shared with team</span>}
               </div>
               {tab !== "Shooting" && scheduledRecording}
-              {current!.status === "submitted" && can("sessions.review") && (
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy || !!pending}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          "Approve these saved entries and publish them to the team? Earlier published results will be kept.",
-                        )
-                      )
-                        void command("review", null, { approve: true });
-                    }}
-                  >
-                    Approve & publish
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || !!pending}
-                    onClick={() =>
-                      void command("review", null, { approve: false })
-                    }
-                  >
-                    Do not approve
-                  </button>
-                </div>
-              )}
-              {isWorking && current!.status === "draft" && (canRecord || can("sessions.manage")) && (
+              {editableSession && (canRecord || can("sessions.manage")) && (
                 <details>
                   <summary>{current!.kind === "game" ? "Pregame setup" : "Practice setup"}</summary>
                   <ul>
@@ -1267,7 +1230,7 @@ export function WebSessions({
                       <li>{withClock?.plan.length ? "Practice plan has activities" : "Add plan activities if needed"}</li>
                       <li>Confirm the group and recorder at each hoop.</li>
                     </>}
-                    <li>Save the draft before sending it for review. Published results are visible to the team.</li>
+                    <li>{shareOnSave ? "Saving makes your changes visible to the team." : "Your saves are visible to staff."}</li>
                   </ul>
                 </details>
               )}
@@ -1285,7 +1248,6 @@ export function WebSessions({
                 </button>
               )}
               {current!.kind === "game" &&
-                current!.status === "draft" &&
                 !canRecord &&
                 can("sessions.record") && (
                   <p>
@@ -1333,7 +1295,7 @@ export function WebSessions({
                   </button>
                   <button
                     type="button"
-                    disabled={busy || !isWorking || current!.status !== "draft"}
+                    disabled={busy || !editableSession || (!canRecord && !can("sessions.manage"))}
                     onClick={() => {
                       try {
                         const raw = sessionStorage.getItem(bufferKey);
@@ -1464,7 +1426,6 @@ export function WebSessions({
                 <PracticePlans
                   key={current!.id}
                   server={server}
-                  builderPreview={isWorking && can("plans.manage") ? withClock?.plan : undefined}
                   onCopy={can("plans.manage") && can("sessions.manage") ? copied=>{
                     if(busy||pending||!navigationGuard.current())return;
                     const seedTitle = ("Copy of " + current!.title).slice(0, 100);
@@ -1479,17 +1440,14 @@ export function WebSessions({
                   practice={current!.id}
                   revision={current!.revision}
                   editable={can("plans.manage")}
-                  dirty={dirty}
-                  sessionBlocked={busy || !!pending}
-                  builderAvailable={
-                    isWorking ? !!draft?.plan.length : undefined
-                  }
+                  staffDraftPlan={!shareOnSave && isWorking && !!draft?.plan.length}
+                  sessionBlocked={busy || !!pending || dirty}
                   onDenied={onDenied}
                 />
               )}
               {withClock ? (
                 <>
-                  {current!.status === "draft" && isWorking ? (
+                  {editableSession && (canRecord || can("sessions.manage") || canUseHoop || can("sessions.clock")) ? (
                     <>
                       <Tabs
                         items={
@@ -1555,11 +1513,12 @@ export function WebSessions({
                                 : undefined
                             }
                             canRecord={canRecord}
+                            canEditPlan={can("sessions.manage")}
                             session={withClock}
                             onChange={change}
                             templates={templates}
                             tab={tab}
-                            provenance="Team draft · not reviewed"
+                            provenance={dirty ? "Unsaved changes" : entriesLabel}
                           />
                         </fieldset>
                       ) : (
@@ -1572,7 +1531,7 @@ export function WebSessions({
                               saveAttention={courtStatus && !!pending}
                               saveStatus={courtStatus && (
                                 <div className="capture-save" id="chart-save-status" ref={recoveryStatus} tabIndex={-1}>
-                                  {recovery || <p role="status">{receipt || (dirty ? "Unsaved changes" : "Team draft loaded")}</p>}
+                                  {recovery || <p role="status">{receipt || (dirty ? "Unsaved changes" : "Team entries loaded")}</p>}
                                   {lastSaved && <small>Last saved snapshot <time dateTime={lastSaved}>
                                     {new Date(lastSaved).toLocaleTimeString()}
                                   </time></small>}
@@ -1593,7 +1552,7 @@ export function WebSessions({
                           ) : (
                             <ShotResults
                               session={withClock}
-                              provenance="Team draft · not reviewed"
+                              provenance={dirty ? "Unsaved changes" : entriesLabel}
                             />
                           )}
                           {withClock.courtBox && (
@@ -1605,10 +1564,10 @@ export function WebSessions({
                         {!courtStatus && reply.document?.session.savedAt && Number.isFinite(Date.parse(reply.document.session.savedAt)) &&
                           <small>Last saved snapshot <time dateTime={reply.document.session.savedAt}>
                             {new Date(reply.document.session.savedAt).toLocaleTimeString()}
-                          </time> · Team draft</small>}
+                          </time></small>}
                         <span>
-                          {busy && pending?.action === "save"
-                            ? "Saving draft…"
+                          {busy && isSave(pending?.action)
+                            ? "Saving…"
                             : dirty
                               ? "Unsaved changes"
                               : "Saved entries loaded"}
@@ -1617,36 +1576,17 @@ export function WebSessions({
                           type="button"
                           className="primary"
                           disabled={
-                            !dirty ||
+                            (!dirty && (!shareOnSave || current!.current_snapshot_id === current!.accepted_snapshot_id)) ||
                             busy ||
                             !!pending ||
                             (!canRecord && !can("sessions.manage"))
                           }
                           onClick={() => void save(draft!)}
                         >
-                          {busy && pending?.action === "save"
-                            ? "Saving draft…"
-                            : "Save team draft"}
+                          {busy && isSave(pending?.action)
+                            ? "Saving…"
+                            : shareOnSave ? "Save to team" : "Save staff draft"}
                         </button>
-                        <button
-                          type="button"
-                          disabled={
-                            dirty ||
-                            busy ||
-                            !!pending ||
-                            !canRecord ||
-                            !!unfinishedHoops.length
-                          }
-                          onClick={() => void command("submit")}
-                        >
-                          Send for review
-                        </button>
-                        {!!unfinishedHoops.length && (
-                          <p>
-                            Finish and save {unfinishedHoops.map(shootingHoopLabel).join(", ")} before
-                            sending this practice for review.
-                          </p>
-                        )}
                       </div>
                     </>
                   ) : withClock.kind === "practice" ? (
@@ -1656,22 +1596,12 @@ export function WebSessions({
                       onChange={() => {}}
                       templates={templates}
                       tab="Results"
-                      provenance={
-                        reply.document_scope === "accepted" ||
-                        current!.status === "published"
-                          ? "Published to team"
-                          : "Not published"
-                      }
+                      provenance={entriesLabel}
                     />
                   ) : (
                     <ShotResults
                       session={withClock}
-                      provenance={
-                        reply.document_scope === "accepted" ||
-                        current!.status === "published"
-                          ? "Published to team"
-                          : statusLabel(current!.status)
-                      }
+                      provenance={entriesLabel}
                     />
                   )}
                 </>
@@ -1685,31 +1615,7 @@ export function WebSessions({
                 <a href={teamLink(team,"practice",current!.id)}>Link to this practice</a>
                 <button type="button" onClick={()=>calendar(current!)}>Add practice date to calendar</button>
               </div>}
-              {["published", "submitted", "rejected"].includes(
-                current!.status,
-              ) &&
-                can("sessions.record") &&
-                !current!.edit_requested_by && (
-                  <button
-                    type="button"
-                    disabled={busy || !!pending}
-                    onClick={() => void command("request_edit")}
-                  >
-                    Request a correction
-                  </button>
-                )}
-              {current!.edit_requested_by &&
-                can("sessions.reopen") &&
-                (access.is_owner || current!.edit_requested_by !== actor) && (
-                  <button
-                    type="button"
-                    disabled={busy || !!pending}
-                    onClick={() => void command("reopen")}
-                  >
-                    Allow correction
-                  </button>
-                )}
-              {can("sessions.manage") && current!.status === "draft" && (
+              {isWorking && can("sessions.manage") && current!.status === "draft" && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {
                   setRecorder(current!.recorder_user_id);
                   setClockUser(current!.clock_user_id);
@@ -1754,8 +1660,7 @@ export function WebSessions({
                 </details>
               )}
               {can("sessions.manage") &&
-                draft &&
-                current!.status === "draft" && (
+                draft && editableSession && (
                   <details>
                     <summary>
                       {draft.kind === "practice"
