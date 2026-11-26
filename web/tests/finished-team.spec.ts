@@ -12,7 +12,7 @@ test.skip(!fixture, "Requires private signed local synthetic team fixture.");
 async function signed(
   page: Page,
   role: string,
-  filesGateway = "http://127.0.0.1:55878",
+  filesGateway = process.env.TEAMSTATS_LOCAL_FILES_GATEWAY ?? "http://127.0.0.1:55878",
 ) {
   if (
     !fixture?.syntheticOnly ||
@@ -111,9 +111,9 @@ test("player opens independently shared PDF and retained history without editing
   ).toBeVisible();
   await screenshot(page, "player-retained-plan");
 });
-test("manager PDF upload lost reply reconciles after reload, shares once and preserves prior plans", async ({
-  page,
-}) => {
+for (const mode of ["in one click", "after recovering a lost upload reply", "after explicitly sharing an older private upload"]) test(`manager saves PDF to team ${mode} and a player can open it`, async ({ page, browser }) => {
+  const loseReply = mode !== "in one click";
+  test.setTimeout(90000);
   const plan = load("plan-journey.local.json");
   const current = (await plans())[0].revision;
   await signed(page, "manager");
@@ -130,7 +130,7 @@ test("manager PDF upload lost reply reconciles after reload, shares once and pre
     .getByLabel("Practice plan PDF · maximum 5 MB", { exact: true })
     .setInputFiles(join(dirname(path), "../pdf-spike/fixtures/valid.pdf"));
   let intercepted = false;
-  await page.route("http://127.0.0.1:55878/uploads/*", async (route) => {
+  if (loseReply) await page.route("**/uploads/*", async (route) => {
     if (!intercepted && !route.request().url().endsWith("/reconcile")) {
       intercepted = true;
       await route.fetch();
@@ -138,32 +138,37 @@ test("manager PDF upload lost reply reconciles after reload, shares once and pre
     } else await route.continue();
   });
   await section
-    .getByRole("button", { name: "Upload PDF draft", exact: true })
+    .getByRole("button", { name: "Save PDF to team", exact: true }).first()
     .click();
-  await expect(section.getByText(/could not finish/)).toBeVisible();
-  await page.reload();
-  await signed(page, "manager");
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
-  await page.getByRole("button").filter({ hasText: plan.title }).click();
-  section = page.locator(".shared-practice-plan");
-  await section
-    .locator("summary")
-    .filter({ hasText: "Upload a practice plan PDF" })
-    .click();
-  await section
-    .getByRole("button", { name: "Check PDF upload status", exact: true })
-    .click();
-  const recovered = section
-    .getByRole("region", { name: "Validated PDF draft", exact: true })
-    .filter({
-      has: page.getByRole("heading", { name: uploadTitle, exact: true }),
+  if (loseReply) {
+    await expect(section.getByText(/could not finish/)).toBeVisible({ timeout: 30000 });
+    if (mode.includes("private")) await page.evaluate(() => {
+      const key = Object.keys(sessionStorage).find((k) => k.endsWith(":upload"))!;
+      const ticket = JSON.parse(sessionStorage.getItem(key)!);
+      delete ticket.teamSave;
+      sessionStorage.setItem(key, JSON.stringify(ticket));
     });
-  await expect(
-    recovered.getByRole("button", { name: "Share validated PDF", exact: true }),
-  ).toBeVisible();
-  await recovered
-    .getByRole("button", { name: "Share validated PDF", exact: true })
-    .click();
+    await page.reload();
+    await signed(page, "manager");
+    await page.getByRole("button", { name: "Practices", exact: true }).click();
+    await page.getByRole("button").filter({ hasText: plan.title }).click();
+    section = page.locator(".shared-practice-plan");
+    await section
+      .locator("summary")
+      .filter({ hasText: "Upload a practice plan PDF" })
+      .click();
+    await section
+      .getByRole("button", { name: "Check PDF upload status", exact: true })
+      .click();
+  }
+  if (mode.includes("private")) {
+    const recovered = section.getByRole("region", { name: "Validated PDF draft" }).filter({ hasText: uploadTitle });
+    const save = recovered.getByRole("button", { name: "Save PDF to team", exact: true });
+    await expect(save).toBeEnabled();
+    expect((await plans())[0].revision).toBe(current);
+    await save.click();
+  }
+  await expect(section.getByRole("status").filter({ hasText: "Plan saved to team." })).toBeVisible({ timeout: 30000 });
   await expect(
     section.getByRole("button", {
       name: "Open PDF version " + (current + 1),
@@ -180,7 +185,15 @@ test("manager PDF upload lost reply reconciles after reload, shares once and pre
       exact: true,
     }),
   ).toBeVisible();
-  await screenshot(page, "manager-pdf-recovery");
+  expect((await plans())[0].revision).toBe(current + 1);
+  const viewer = await browser.newPage();
+  await signed(viewer, "player");
+  await viewer.getByRole("button", { name: "Practices", exact: true }).click();
+  await viewer.getByRole("button").filter({ hasText: plan.title }).click();
+  await viewer.getByRole("button", { name: "Open PDF version " + (current + 1), exact: true }).click();
+  await expect(viewer.locator("iframe[title='Shared practice plan PDF']")).toHaveAttribute("src", /^blob:/);
+  await viewer.close();
+  if (loseReply) await screenshot(page, "manager-pdf-recovery");
 });
 for (const width of [390, 1024, 1440])
   test(`published season results preserve missingness and weighted ratios at ${width}px`, async ({
@@ -308,13 +321,13 @@ test("a refused PDF reservation releases pending controls without blind writes",
     .getByLabel("Practice plan PDF · maximum 5 MB", { exact: true })
     .setInputFiles(join(dirname(path), "../pdf-spike/fixtures/valid.pdf"));
   await section
-    .getByRole("button", { name: "Upload PDF draft", exact: true })
+    .getByRole("button", { name: "Save PDF to team", exact: true }).first()
     .click();
   await expect(
     section.getByLabel("PDF plan title", { exact: true }),
   ).toBeEnabled();
   await expect(
-    section.getByRole("button", { name: "Upload PDF draft", exact: true }),
+    section.getByRole("button", { name: "Save PDF to team", exact: true }).first(),
   ).toBeEnabled();
   await expect(
     section.getByRole("button", {
@@ -405,7 +418,7 @@ test("confirmed absent pre-storage upload releases controls and starts a fresh o
     } else await route.continue();
   });
   await section
-    .getByRole("button", { name: "Upload PDF draft", exact: true })
+    .getByRole("button", { name: "Save PDF to team", exact: true }).first()
     .click();
   await expect(
     section.getByRole("button", {
@@ -418,10 +431,10 @@ test("confirmed absent pre-storage upload releases controls and starts a fresh o
     .click();
   await expect(section.getByText(/confirmed absent/)).toBeVisible();
   await expect(
-    section.getByRole("button", { name: "Upload PDF draft", exact: true }),
+    section.getByRole("button", { name: "Save PDF to team", exact: true }).first(),
   ).toBeEnabled();
   await section
-    .getByRole("button", { name: "Upload PDF draft", exact: true })
+    .getByRole("button", { name: "Save PDF to team", exact: true }).first()
     .click();
   await expect(
     section

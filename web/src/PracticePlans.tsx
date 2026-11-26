@@ -27,6 +27,7 @@ type Upload = {
   title: string;
   base: string | null;
   version?: string;
+  teamSave?: { operation: string; revision: number };
 };
 type Share = { operation: string; revision: number; pdf: string | null };
 type FileVersion = {
@@ -136,7 +137,7 @@ export function PracticePlans({
           : [];
         if (isCurrent()) setFileDrafts(versions);
       }
-      if (share && list.some((p) => p.operation_id === share.operation)) {
+      if (isCurrent() && share && list.some((p) => p.operation_id === share.operation)) {
         remember("share", null);
         setError("");
       }
@@ -156,7 +157,9 @@ export function PracticePlans({
           !value.resource ||
           !Number.isSafeInteger(value.bytes) ||
           value.bytes < 1 ||
-          value.bytes > 5 * 1024 * 1024
+          value.bytes > 5 * 1024 * 1024 ||
+          (value.teamSave !== undefined &&
+            (!value.teamSave?.operation || !Number.isSafeInteger(value.teamSave.revision)))
         )
           throw Error(
             "Unreadable upload recovery details. Keep this tab and the original PDF, then ask the team owner for help.",
@@ -296,27 +299,48 @@ export function PracticePlans({
       if (active.current) setBusy(false);
     }
   };
-  const sharePlan = async (pdf: string | null, pending = share) =>
-    run(async () => {
-      const op = pending ?? { operation: id(), revision, pdf };
-      remember("share", op);
-      setShareReceipt("");
-      try {
-        await server.command(team, "web_plan_share", {
-          p_practice_id: practice,
-          p_operation_id: op.operation,
-          p_expected_revision: op.revision,
-          p_pdf_version_id: op.pdf,
-        });
-      } catch (e) {
-        if (e instanceof ServerError && !e.uncertain) remember("share", null);
-        throw e;
-      }
-      if (!active.current) return;
-      remember("share", null);
-      setShareReceipt("Plan shared with the team.");
-      await load();
-    });
+  const sharePlan = async (op: Share) => {
+    const epoch = server.epoch;
+    const user = await server.identity();
+    if (!active.current || server.epoch !== epoch || user.id !== actor) throw new ServerError("401");
+    remember("share", op);
+    setShareReceipt("");
+    try {
+      await server.command(team, "web_plan_share", {
+        p_practice_id: practice,
+        p_operation_id: op.operation,
+        p_expected_revision: op.revision,
+        p_pdf_version_id: op.pdf,
+      });
+    } catch (e) {
+      if (e instanceof ServerError && !e.uncertain) remember("share", null);
+      throw e;
+    }
+    if (!active.current) return;
+    remember("share", null);
+    if (op.pdf) {
+      setReady(null);
+      setFileDrafts((versions) => versions.filter((v) => v.id !== op.pdf));
+    }
+    setShareReceipt("Plan saved to team.");
+    await load();
+  };
+  const savePlan = (pdf: string | null) => run(() => sharePlan({ operation: id(), revision, pdf }));
+  const finishUpload = async (ticket: Upload, saved: FileVersion) => {
+    if (saved.id !== ticket.version || saved.status !== "ready" || saved.byte_count !== ticket.bytes ||
+        !/^[a-f0-9]{64}$/.test(saved.sha256 ?? ""))
+      throw Error("PDF validation could not be confirmed. Check upload status.");
+    if (!active.current) return;
+    setReady(saved);
+    setFile(null);
+    setTitle("");
+    const op = ticket.teamSave ? { ...ticket.teamSave, pdf: saved.id } : null;
+    // Persist the original share intent before releasing the upload receipt.
+    if (op) remember("share", op);
+    remember("upload", null);
+    if (op) await sharePlan(op);
+    else await load();
+  };
   const reserve = async (ticket: Upload) => {
     try {
       return await server.command<FileVersion>(team, "file_reserve", {
@@ -329,13 +353,17 @@ export function PracticePlans({
         p_base_published_version_id: ticket.base,
       });
     } catch (e) {
+      if (e instanceof ServerError && e.code === "P0001") {
+        remember("upload", null);
+        throw Error("PDF storage is unavailable. Keep the file or add the drills in the practice plan.");
+      }
       if (e instanceof ServerError && !e.uncertain) remember("upload", null);
       throw e;
     }
   };
   const startUpload = () =>
     run(async () => {
-      if (!file || !title.trim() || upload) return;
+      if (!file || !title.trim() || upload || share || sessionBlocked) return;
       if (
         file.size < 1 ||
         file.size > 5 * 1024 * 1024 ||
@@ -358,50 +386,34 @@ export function PracticePlans({
         base: resources[0]?.published_version_id ?? null,
         bytes: file.size,
         title: title.trim(),
+        teamSave: { operation: id(), revision },
       };
       remember("upload", ticket);
-      let version: FileVersion;
-      try {
-        version = await reserve(ticket);
-      } catch (e) {
-        if (e instanceof ServerError && !e.uncertain) remember("upload", null);
-        throw e;
-      }
+      const version = await reserve(ticket);
       ticket.version = version.id;
       remember("upload", ticket);
       const result = await request("/uploads/" + ticket.operation, file);
       const saved = JSON.parse(
         new TextDecoder().decode(result.bytes),
       ) as FileVersion;
-      if (
-        saved.id !== ticket.version ||
-        saved.status !== "ready" ||
-        saved.byte_count !== ticket.bytes ||
-        !/^[a-f0-9]{64}$/.test(saved.sha256 ?? "")
-      )
-        throw Error(
-          "PDF validation could not be confirmed. Check upload status.",
-        );
-      setReady(saved);
-      remember("upload", null);
-      setFile(null);
-      setTitle("");
-      await load();
+      await finishUpload(ticket, saved);
     });
   const reconcile = () =>
     run(async () => {
       if (!upload) return;
-      if (!upload.version) {
+      let ticket = upload;
+      if (!ticket.version) {
         const versions = await server.rows<FileVersion>(
           "file_resource_versions",
           "id,revision,resource_id,status,sha256,byte_count",
           { team_id: team, operation_id: upload.operation },
         );
-        if (!versions.length)
+        if (versions.length !== 1)
           throw Error(
             "The upload reservation could not be found. Check again before starting a new upload.",
           );
-        remember("upload", { ...upload, version: versions[0].id });
+        ticket = { ...upload, version: versions[0].id };
+        remember("upload", ticket);
       }
       const result = await request(
         "/uploads/" + upload.operation + "/reconcile",
@@ -410,17 +422,7 @@ export function PracticePlans({
       const saved = JSON.parse(
         new TextDecoder().decode(result.bytes),
       ) as FileVersion;
-      if (
-        saved.status !== "ready" ||
-        saved.byte_count !== upload.bytes ||
-        !/^[a-f0-9]{64}$/.test(saved.sha256 ?? "")
-      )
-        throw Error(
-          "PDF validation is still unconfirmed. Keep the original PDF.",
-        );
-      setReady(saved);
-      remember("upload", null);
-      await load();
+      await finishUpload(ticket, saved);
     });
   const openPDF = (plan: SharedPlan) =>
     run(async () => {
@@ -511,7 +513,7 @@ export function PracticePlans({
         </button>
       </div>
       {editable && staffDraftPlan && <button type="button" disabled={busy || sessionBlocked || !loaded || !!share}
-        onClick={() => void sharePlan(null)}>Share saved plan</button>}
+        onClick={() => void savePlan(null)}>Share saved plan</button>}
       {shareReceipt && <p role="status">{shareReceipt}</p>}
       {error && <Notice error>{error}</Notice>}
       {busy && <p role="status">Working with the practice plan…</p>}
@@ -553,7 +555,7 @@ export function PracticePlans({
               <button
                 type="button"
                 disabled={busy || sessionBlocked}
-                onClick={() => void sharePlan(share.pdf, share)}
+                onClick={() => void run(() => sharePlan(share))}
               >
                 Retry same plan share
               </button>
@@ -561,8 +563,7 @@ export function PracticePlans({
           )}
           <details>
             <summary>Upload a practice plan PDF</summary>
-            <p>The team’s private PDF service must validate the file before you can share it.
-              If upload is unavailable, enter the drills and save the plan.</p>
+            <p>Choose a PDF up to 5 MB. Once checked, it will open from this practice for the team.</p>
             <label className="field">
               PDF plan title
               <input
@@ -586,10 +587,10 @@ export function PracticePlans({
             </label>
             <button
               type="button"
-              disabled={busy || !!upload || !file || !title.trim()}
+              disabled={busy || sessionBlocked || !!upload || !!share || !file || !title.trim()}
               onClick={startUpload}
             >
-              Upload PDF draft
+              Save PDF to team
             </button>
             {upload && (
               <Notice>
@@ -610,7 +611,7 @@ export function PracticePlans({
                     Retry same upload reservation
                   </button>
                 )}
-                <button type="button" disabled={busy} onClick={reconcile}>
+                <button type="button" disabled={busy || sessionBlocked} onClick={reconcile}>
                   Check PDF upload status
                 </button>
                 <button
@@ -644,10 +645,10 @@ export function PracticePlans({
                 PDF uploaded and validated. It is not shared yet.
                 <button
                   type="button"
-                  disabled={busy || sessionBlocked || !!share}
-                  onClick={() => void sharePlan(ready.id)}
+                  disabled={busy || sessionBlocked || !!upload || !!share}
+                  onClick={() => void savePlan(ready.id)}
                 >
-                  Share validated PDF
+                  Save PDF to team
                 </button>
               </Notice>
             )}
@@ -657,10 +658,10 @@ export function PracticePlans({
                 <p>Validated PDF draft · not shared</p>
                 <button
                   type="button"
-                  disabled={busy || sessionBlocked || !!share}
-                  onClick={() => void sharePlan(v.id)}
+                  disabled={busy || sessionBlocked || !!upload || !!share}
+                  onClick={() => void savePlan(v.id)}
                 >
-                  Share validated PDF
+                  Save PDF to team
                 </button>
               </section>
             ))}

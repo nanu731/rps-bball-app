@@ -36,8 +36,8 @@ Coaches and managers can create and share plans. Check **Roster** first. Creatin
 ### Share an existing PDF
 
 1. In the practice, open **Shared practice plan → Upload a practice plan PDF** when uploads are enabled.
-2. Enter **PDF plan title**. Under **Practice plan PDF**, choose a file up to 5 MB. Tap **Upload PDF draft**. If the upload is interrupted, use **Check PDF upload status** before retrying.
-3. Wait for validation, tap **Share validated PDF** and check the current shared version.
+2. Enter **PDF plan title**. Under **Practice plan PDF**, choose a file up to 5 MB. Tap **Save PDF to team** once. TeamStats checks the file and shares it when it passes.
+3. Wait for the save confirmation and check the current shared version. If your connection drops, keep the original file and use the status check before retrying.
 
 ### Log an activity by name
 
