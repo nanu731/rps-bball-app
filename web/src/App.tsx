@@ -569,11 +569,7 @@ export default function App() {
                           : `${session.venue === "home" ? "Home" : "Away"} · ${session.season === "playoff" ? "Playoff" : "Regular season"}`}
                       </p>
                     </div>
-                    <span>
-                      Draft on this device
-                      <br />
-                      Not reviewed
-                    </span>
+                    <span>Draft on this device</span>
                   </div>
                   {session.players.length === 0 && (
                     <Notice>

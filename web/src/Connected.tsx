@@ -982,7 +982,10 @@ function SharedTeam({
   const retained = retainedWrite();
   async function loadWork() {
     const result = await server.command<TeamWork[]>(team.id, "web_team_work", {});
-    return Array.isArray(result) ? result : [];
+    if (!Array.isArray(result)) return [];
+    // Staff save straight to the team. Legacy reviewers may still have assignments.
+    return result.filter((item) => isAssignment(item) || !(access?.is_owner ||
+      access?.capabilities.includes(item.kind === "review" ? "stats.publish" : "sessions.publish")));
   }
   const accessRevision = access?.access_revision;
   useEffect(() => {
@@ -1754,7 +1757,7 @@ function SharedTeam({
         <section aria-label="Team work">
           {retained ? <>
             <h2>Check an unconfirmed save</h2>
-            <p>Check the saved version before recording or reviewing other work.</p>
+            <p>Check the saved version before recording again.</p>
             <button type="button" onClick={() => {
               if (!navigationGuard.current()) return;
               if (!retained.session && retained.game) {
@@ -1788,13 +1791,12 @@ function SharedTeam({
               .map((item) => (
                 <li key={[item.kind,item.target,item.reason,item.hoop,item.session].join(":")}>
                   <strong>{item.title}</strong> · {item.date}{item.hoop ? ` · ${shootingHoopLabel(item.hoop)}` : ""}
-                  <p>Last team update <time dateTime={item.saved_at}>{new Date(item.saved_at).toLocaleString()}</time>.
-                    Saved drafts are visible only to authorized staff.</p>
+                  <p>Last team update <time dateTime={item.saved_at}>{new Date(item.saved_at).toLocaleString()}</time>.</p>
                   <button type="button" onClick={() => void openWork(item)}>{workAction(item)}</button>
                 </li>
               ))}</ul>
             {!!work && work.length > 1 && <button type="button" aria-expanded={workExpanded}
-              onClick={() => setWorkExpanded(!workExpanded)}>{workExpanded ? "Show priority work" : "All assignments and reviews"}</button>}
+              onClick={() => setWorkExpanded(!workExpanded)}>{workExpanded ? "Show priority work" : "Show all work"}</button>}
             {!!work?.some(isAssignment) && <label>
               <input type="checkbox" checked={assignmentNotices} onChange={(event) => {
                 setAssignmentNotices(event.target.checked);
@@ -1806,7 +1808,7 @@ function SharedTeam({
       ) : null}
       {gameTools && !chartGame && (section === "Published results" || section === "Game stats") && (
         <Tabs items={["Published results", "Game stats"]} value={section}
-          labels={{"Published results":"Results", "Game stats":"Record & review"}}
+          labels={{"Published results":"Results", "Game stats":"Record stats"}}
           label="Game workspace" onChange={(next) => { if (next !== section && navigationGuard.current()) setSection(next); }} />
       )}
       {section === "Announcements" && access ? (

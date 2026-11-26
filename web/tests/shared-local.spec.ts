@@ -1909,7 +1909,7 @@ test("manual completion confirmation waits for the pending draft save", async ({
   await signed(page, "coach");
   page.on("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Games", exact: true }).click();
-  await page.getByRole("button", { name: "Record & review", exact: true }).click();
+  await page.getByRole("button", { name: "Record stats", exact: true }).click();
   await page.getByText("Add game", { exact: true }).click();
   await page
     .getByRole("textbox", { name: "Opponent", exact: true })

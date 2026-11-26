@@ -164,7 +164,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await page.locator(".account-details summary").click();
 
     await nav.getByRole("button", { name: "Games", exact: true }).click();
-    if (staff) await page.getByRole("button",{name:"Record & review",exact:true}).click();
+    if (staff) await page.getByRole("button",{name:"Record stats",exact:true}).click();
     await expect(page.getByText("Add game", { exact: true })).toHaveCount(
       staff ? 1 : 0,
     );

@@ -146,13 +146,12 @@ they are requirements, not claims that the current app implements them.
   grant access; failures remain visible in the owner's pending-request list.
 - Players can view their own and other team players' statistics and shot charts,
   team statistics and shot charts, practice plans and practice statistics.
-  Include both individual-game views and season totals. Results remain subject
-  to publication; this does not grant players access to unreviewed staff drafts.
+  Include both individual-game views and season totals. Players see the team version as soon as a coach or manager saves. Unsaved device edits stay private.
 - Coaches have those viewing rights, practice-plan uploads and the statistics
-  recording, correction and verification tools.
+  recording and correction tools.
 - Managers and coaches have the SAME practice-plan and statistics permissions:
   both may upload PDFs, create/edit plans in the builder, record/correct stats
-  and verify their own entries. This supersedes the earlier manager upload
+  and share those entries with a single Save. This supersedes the earlier manager upload
   restriction. The owner is also a manager and retains full administration and
   access. Roles must not be mutually exclusive.
 - Every approved team member can view the Roster. Only coaches and the owner
@@ -165,10 +164,7 @@ they are requirements, not claims that the current app implements them.
 - Practice plans support BOTH PDF upload and the editable plan builder. Make
   shared upcoming plans readable before practice, independently of publication
   of collected practice results. Do not promise PDF-to-editable-plan conversion.
-- Coaches and managers may verify their OWN statistics entries. Preserve the
-  author, verifier, version and correction history; do not fabricate independent
-  review or retroactively relabel historical approvals. Authorization is still
-  required to verify; this does not turn every member into a reviewer.
+- A coach or manager’s Save makes the practice plan, practice results or game stats available to approved team members. Staff can edit and save again without requesting a correction. Preserve the author and version history, including earlier reviews. Team admission still requires owner approval.
 
 ### Implementation sequence and acceptance
 
@@ -194,10 +190,8 @@ they are requirements, not claims that the current app implements them.
    data and coverage labels, and never add official box-score points to the same
    points observed in shot-chart capture. Derive percentages from total makes
    and attempts, not averages of percentages. Season boundaries must be explicit.
-5. Update statistics verification for authorized self-review without removing
-   version checks, correction history or current-permission checks. Prove self-
-   review, unauthorized denial and later corrections with signed test accounts.
-6. Rehearse the complete coach-plan/player-view/manager-entry/review/results
+5. Verify direct staff saves, version checks, later corrections and player read-only access with separate signed accounts.
+6. Rehearse the complete coach-plan/player-view/manager-save/results
    journey across separate accounts and devices, including refresh, reconnect,
    access revocation and recovery. Then prepare a reviewed deployment and small
    team pilot; existing source tests alone are not release acceptance.
@@ -227,11 +221,11 @@ Before detailed capture implementation obtain:
 ## Proposed product flow
 
 Create practice/game → choose plan and collection focus → assign recorder(s) →
-record → inspect missing values and corrections → explicit submission/review →
+record → inspect missing values and corrections → save →
 team results. Existing server authorization must be checked for compatibility.
 
 Practice: ordered drill plan → printable page/PDF → player/spot makes and
-attempts → corrected, reviewed session results. Use the same session identity
+attempts → saved session results. Use the same session identity
 between plan and results. Open each shooting drill from its own plan row.
   Approved team members can open each published drill in the dated practice’s results.
 

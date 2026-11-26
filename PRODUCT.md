@@ -8,13 +8,12 @@ questions; it is the current planning source of truth.
 
 ## Team hub
 
-Players open Games for box scores and shot charts, Practices for the plan and drill results, Announcements for team messages, or Roster. Staff open Games for Results or Record & review. Game shot recording opens from the selected game. Coaches and managers can post team announcements; approved players can read them. A player linked by the owner can open Games → My stats to see their own published box scores and shot charts by game or season. Account approval and access recovery stay available to the owner. Practice drills, recording and results belong inside their practice.
+Players open Games for box scores and shot charts, Practices for the plan and drill results, Announcements for team messages, or Roster. Staff open Games for Results or Record stats. Game shot recording opens from the selected game. Coaches and managers can post team announcements; approved players can read them. A player linked by the owner can open Games → My stats to see their own published box scores and shot charts by game or season. Account approval and access recovery stay available to the owner. Practice drills, recording and results belong inside their practice.
 
 ## Operating context
 
 Coaches prepare practices and choose collection priorities. Managers record practice
-shooting and selected game observations; players and coaches view authorized,
-reviewed results. The confirmed primary product is a responsive React/TypeScript
+shooting and selected game observations; players and coaches view the latest saved results. The confirmed primary product is a responsive React/TypeScript
 web app for phone, iPad and desktop with existing Supabase; Swift remains legacy.
 The pilot includes practice plans/PDFs, two reusable shooting templates (12 minute shooting and 25 minute shooting),
 game shots, coach-selected events and player box scores. Possessions and paint touches are historical or game-specific.
@@ -32,8 +31,7 @@ Email/password accounts require email verification and owner-approved team acces
 with password recovery, sign-out and continuing sessions. Players view their own,
 other players' and team statistics/shot charts, practice plans and practice stats.
 Both individual-game views and season totals are required. Coaches and managers
-also record, correct and verify stats, including their own entries; retain who
-entered and verified each version. Coaches and managers have identical plan and
+save practice plans, practice results and game stats directly to their team. A correction takes effect on the next Save. Keep the author and history of each saved version. Coaches and managers have identical plan and
 statistics permissions: both can upload PDFs and use the plan builder. This
 supersedes the earlier manager upload restriction. The owner retains every
 capability while also serving as a manager.
@@ -62,7 +60,7 @@ evidence of completed authentication, uploads, permissions or season views.
 
 Existing source, backend contracts and TESTING.md record native/local/hosted checks
 with scoped limitations. PRD.md and native planning ledgers are historical reference.
-They do not prove browser, handwriting or courtside acceptance. PROJECT_DIRECTION.md defines the four- and seven-rotation shooting protocols. Each run belongs to its dated practice, including repeats. After publication, all approved members can view its totals and player shot charts.
+They do not prove browser, handwriting or courtside acceptance. PROJECT_DIRECTION.md defines the four- and seven-rotation shooting protocols. Each run belongs to its dated practice, including repeats. After staff save, all approved members can view its totals and player shot charts.
 
 ## Product principles
 

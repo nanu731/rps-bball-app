@@ -15,8 +15,8 @@ Open the [Rutgers Prep team hub](https://teamstats-nonproduction.pages.dev/) in 
 
 ## Coach, manager and owner screens
 
-- **Games → Results** shows published stats. **Games → Record & review** opens the staff workspace. [Game entry and review](team-games-guide.md)
-- **Practices** opens practice plans, activities, shooting and results. Coaches and managers can build plans, record, correct and review with the required permissions. Check who is assigned to each hoop before recording. [Practice entry and review](team-practice-guide.md)
+- **Games → Results** shows published stats. **Games → Record stats** opens the staff workspace. [Game entry and results](team-games-guide.md)
+- **Practices** opens practice plans, activities, shooting and results. Coaches and managers can build plans, record, correct and save with the required permissions. Check who is assigned to each hoop before recording. [Practice entry and results](team-practice-guide.md)
 - Coaches and managers can [post announcements](#read-and-post-announcements). Coaches and the owner can [edit the roster](#view-or-update-the-roster). The owner [approves access and links accounts](#owner-actions-that-role-signup-does-not-grant).
 
 The owner can change individual permissions. Use the controls shown for your account.
