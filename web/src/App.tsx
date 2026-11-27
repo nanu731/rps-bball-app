@@ -3,7 +3,7 @@ import {
   chartShooting,
   withCourtShooting,
 } from "./chart-box.ts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Ledger, Session, Template } from "./domain.ts";
 import {
   entryError,
@@ -49,7 +49,7 @@ export default function App() {
     dock = useRef<HTMLDivElement>(null),
     retryRef = useRef<{ candidate: Ledger; retain?: Ledger } | null>(null);
   const key = demo ? DEMO : LOCAL,
-    dirty = JSON.stringify(db) !== JSON.stringify(work),
+    dirty = useMemo(() => localTools && db !== work && JSON.stringify(db) !== JSON.stringify(work), [db, work]),
     session = work.sessions.find((s) => s.id === selected);
   const courtRows = session?.courtBox
     ? chartShooting(currentEvents(session.changes), session.players)
@@ -75,7 +75,7 @@ export default function App() {
     }
   };
   useEffect(() => {
-    load(tabletPreview);
+    if (localTools) load(tabletPreview);
   }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -112,16 +112,16 @@ export default function App() {
   }, [loaded, screen]);
 
   useEffect(() => {
+    if (!dirty) return;
     const unload = (e: BeforeUnloadEvent) => {
-      if (dirty) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
+      e.preventDefault();
+      e.returnValue = "";
     };
     window.addEventListener("beforeunload", unload);
     return () => window.removeEventListener("beforeunload", unload);
   }, [dirty]);
   useEffect(() => {
+    if (!localTools) return;
     const storage = (e: StorageEvent) => {
       if (e.key === key) {
         setError(

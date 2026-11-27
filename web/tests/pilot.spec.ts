@@ -589,6 +589,11 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
     await route.fulfill({ response });
   });
   await page.addInitScript(() => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === "teamstats.web.local.v1") document.documentElement.dataset.readLocalDraft = "yes";
+      return read.call(this, key);
+    };
     localStorage.setItem(
       "teamstats.web.local.v1",
       "{broken TEST ONLY previous draft}",
@@ -607,6 +612,7 @@ test("simulated public pilot origin cannot display legacy browser drafts or acce
   const formBox = (await form.boundingBox())!;
   expect(Math.abs(formBox.x + formBox.width / 2 - 512)).toBeLessThan(3);
   expect(formBox.width).toBeGreaterThanOrEqual(280);
+  expect(await page.locator("html").getAttribute("data-read-local-draft")).toBeNull();
   await expect(
     page.getByRole("navigation", { name: "Workspace navigation", exact: true }),
   ).toHaveCount(0);
