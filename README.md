@@ -1,9 +1,13 @@
-# rps-bball-app
+# TeamStats
 
-> Current direction (2026-11-11): planning a practice-and-game web app while preserving the existing native implementation. Start with [PROJECT_DIRECTION.md](PROJECT_DIRECTION.md) for confirmed direction and open questions. The sections below describe existing native code and historical acceptance; no web implementation or release acceptance is claimed.
+TeamStats is the Rutgers Prep basketball team’s web app for recording practices and games, reading team and player stats, and keeping up with announcements and the roster.
 
+- **Team members** can start with the [team guide](docs/team-member-guide.md), [practice guide](docs/team-practice-guide.md), or [game guide](docs/team-games-guide.md).
+- **Developers** can set up the [web app](web/README.md#run-locally) and check [project direction](PROJECT_DIRECTION.md) and [product requirements](PRODUCT.md) before changing a workflow.
 
-TeamStats is a native SwiftUI app for after-game high-school basketball statistics
+## Native app and historical pilot notes
+
+The original TeamStats client is a SwiftUI app for after-game high-school basketball statistics
 on iPhone and iPad (minimum iOS/iPadOS 26.0). Managers enter box scores,
 team possessions, and individual paint-touch totals; players view accepted shared
 statistics. Device-local saved drafts are separate, incomplete and unreviewed.

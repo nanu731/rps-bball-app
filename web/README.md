@@ -1,14 +1,7 @@
 # TeamStats web pilot
 
-Responsive React/TypeScript workspace using the existing maroon sports-ledger
-visual direction. The native project remains preserved legacy work.
-
-Court locations automatically select two or three points using the displayed arc
-and straight corner lines; on-line selections count as two. The value remains
-manually adjustable, and only Make/Miss records an attempt. Keyboard location
-controls use the same rule. Existing recorded values are not recalculated.
-This follow-up passed 15 unit checks, the build and all seven browser-local pilot
-journeys, including automatic selection at phone/tablet widths and manual override.
+Every approved team member can open **Games**, **Practices**, **Announcements**, and **Roster**.
+Approved players can read team results. Coaches and managers can save practice plans and stats directly to the team. See the [team guide](../docs/team-member-guide.md) for the steps each role can take.
 
 ## Run locally
 
@@ -29,6 +22,15 @@ operator-supplied `.env.local` (loopback fixtures may use private browser config
 private configuration or real records.
 
 ## Boundaries and current evidence
+
+The following notes record earlier pilot behavior and checks. [Project direction](../PROJECT_DIRECTION.md) describes the current workflow.
+
+Court locations automatically select two or three points using the displayed arc
+and straight corner lines; on-line selections count as two. The value remains
+manually adjustable, and only Make/Miss records an attempt. Keyboard location
+controls use the same rule. Existing recorded values are not recalculated.
+This follow-up passed 15 unit checks, the build and all seven browser-local pilot
+journeys, including automatic selection at phone/tablet widths and manual override.
 
 - **Browser-local**: practice plans and print/PDF, configurable nine shooting
   spots, FT conditioning, versioned collection templates, player/team court
