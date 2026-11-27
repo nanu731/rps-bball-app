@@ -31,7 +31,13 @@ export function boxFigures(lines: StatLine[]) {
     ftA = attempts("freeThrows"),
     fg = sum(two, three),
     fga = sum(twoA, threeA);
-  const shotPoints = sum(two, two, three, three, three, ft);
+  const points = sum(...lines.map((line) => {
+    const twos = value(line, "twosMade");
+    const threes = value(line, "threesMade");
+    const freeThrows = value(line, "freeThrowsMade");
+    if (twos === null || threes === null || freeThrows === null) return value(line, "points");
+    return sum(2 * twos, 3 * threes, freeThrows);
+  }));
   const pct = (n: number | null, d: number | null) =>
     n == null || !d ? null : ((100 * n) / d).toFixed(1) + "%";
   const pair = (n: number | null, d: number | null) =>
@@ -39,7 +45,7 @@ export function boxFigures(lines: StatLine[]) {
   const oreb = total("offensiveRebounds"),
     dreb = total("defensiveRebounds");
   return {
-    PTS: shotPoints ?? total("points"),
+    PTS: points,
     REB: sum(oreb, dreb),
     AST: total("assists"),
     STL: total("steals"),
@@ -59,7 +65,7 @@ export function boxFigures(lines: StatLine[]) {
     "FT%": pct(ft, ftA),
     "eFG%": pct(fg == null || three == null ? null : fg + 0.5 * three, fga),
     "TS%": pct(
-      shotPoints,
+      points,
       fga == null || ftA == null ? null : 2 * (fga + 0.44 * ftA),
     ),
   };

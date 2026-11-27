@@ -25,3 +25,14 @@ test("shooting totals use combined attempts, including threes and free throws", 
     null,
   );
 });
+
+test("points use the best available source for each line before aggregation", () => {
+  const attempts = { twosAttempts: 4, threesAttempts: 0, freeThrowsAttempts: 0 };
+  const derived = { ...attempts, twosMade: 2, threesMade: 0, freeThrowsMade: 0 };
+  const entered = { ...attempts, points: 6 };
+  assert.equal(boxFigures([derived, entered]).PTS, 10);
+  assert.equal(boxFigures([{ ...derived, points: 99 }, entered])["TS%"], "62.5%");
+  assert.equal(boxFigures([derived, { points: 0 }]).PTS, 4);
+  assert.equal(boxFigures([derived, {}]).PTS, null);
+  assert.equal(boxFigures([{ ...derived, twosMade: Number.MAX_SAFE_INTEGER, points: 0 }]).PTS, null);
+});
