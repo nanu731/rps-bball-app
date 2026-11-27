@@ -49,8 +49,14 @@ export function Results({
     [preferredScope, setScope] = useState(initialGame ? "Game" : readPreference(prefs+":scope") === "Season" ? "Season" : "Game"),
     [setupLoaded, setSetupLoaded] = useState(false),
     [seasonID, setSeasonID] = useState(""),
-    [gameID, setGameID] = useState(() => games.find(g=>g.id===(initialGame || readPreference(prefs+":game")))?.id ?? ""),
-    [selectedPlayer, setPlayer] = useState(() => roster.find(p=>p.id===readPreference(prefs+":player"))?.id??""),
+    [gameID, setGameID] = useState(() => {
+      const saved = initialGame || readPreference(prefs + ":game");
+      return games.find(game => game.id === saved)?.id ?? "";
+    }),
+    [selectedPlayer, setPlayer] = useState(() => {
+      const saved = readPreference(prefs + ":player");
+      return roster.find(player => player.id === saved)?.id ?? "";
+    }),
     [personal, setPersonal] = useState(!!initialPersonal),
     [side, setSide] = useState<"ours" | "opponent">("ours"),
     [choices, setChoices] = useState<Record<string, string>>({}),
@@ -64,7 +70,8 @@ export function Results({
     [uncertain, setUncertain] = useState(false);
   const myStats = personal && !!ownPlayer;
   const player = myStats ? ownPlayer : selectedPlayer;
-  const scope = !games.length && seasons.length ? "Season" : preferredScope;
+  const scope = setupLoaded && !seasons.length ? "Game" :
+    !games.length && seasons.length ? "Season" : preferredScope;
   const gamesByDate = [...games].sort((a, b) => b.date.localeCompare(a.date));
   const generation = useRef(0),
     active = useRef(true),
@@ -123,11 +130,12 @@ export function Results({
         (game) =>
           game.publication_generation > 0 || publishedCharts.has(game.id),
       );
-      setGameID((current) => current || latest?.id || gamesByDate[0]?.id || "");
-      setSeasonID((current) => current || (s.length === 1 ? s[0].id : ""));
+      setGameID(current => games.some(game => game.id === current) ? current : latest?.id ?? gamesByDate[0]?.id ?? "");
+      const savedSeason = readPreference(prefs + ":season");
+      setSeasonID(current => s.find(season => season.id === current)?.id ??
+        s.find(season => season.id === savedSeason)?.id ?? (s.length === 1 ? s[0].id : ""));
       setSetupLoaded(true);
       setSeasons(s);
-      setSeasonID(current=>current || s.find(season=>season.id===readPreference(prefs+":season"))?.id || "");
       setAssignments(a);
       setOwnPlayer(links[0]?.player_id ?? "");
       const attempt = setupAttempt.current;
@@ -373,11 +381,11 @@ export function Results({
   const earlierGames = selectedGame ? gamesByDate.filter(g=>g.date<selectedGame.date) : [];
   const compareEarlier = myStats && scope === "Game" && earlierGames.length > 0;
   const noPersonalRows = myStats && data && (data.versions.length > 0 || data.charts.length > 0) &&
-    !data.versions.some((version) => version.records.some((row) => row.playerID === ownPlayer)) &&
-    !data.charts.some((chart) => chart.events.some((event) => event.playerID === ownPlayer));
+    !data.versions.some((version) => version.records.some((row) => row.playerID?.toLowerCase() === ownPlayer.toLowerCase())) &&
+    !data.charts.some((chart) => chart.events.some((event) => event.playerID?.toLowerCase() === ownPlayer.toLowerCase()));
   const compareRows = comparison && myStats ? publishedBoxRows(comparison,roster,player).rows : [];
-  const nowFigures=boxFigures(box?.rows.flatMap(r=>r.lines)??[]);
-  const earlierFigures=boxFigures(compareRows.flatMap(r=>r.lines));
+  const nowFigures = compareRows.length ? boxFigures(box?.rows.flatMap(r => r.lines) ?? []) : null;
+  const earlierFigures = compareRows.length ? boxFigures(compareRows.flatMap(r => r.lines)) : null;
   const report = async () => {
     const epoch=server.epoch;
     const captured=data;
@@ -391,7 +399,10 @@ export function Results({
         ["Games",captured.games.map(g=>g.date+" "+g.opponent).join(" | ")],
         ["Sources",`${box.officialGames.length} official sheets; ${box.chartGames.length} linked charts contributing shooting; blanks unavailable`],
         ["Player","Jersey",...metrics],
-        ...box.rows.map(p=>[p.name,p.number,...metrics.map(k=>boxFigures(p.lines)[k])])
+        ...box.rows.map(player => {
+          const figures = boxFigures(player.lines);
+          return [player.name, player.number, ...metrics.map(key => figures[key])];
+        })
       ]),"text/csv;charset=utf-8");
     } catch(e){ if(active.current && epoch===server.epoch) fail(e); }
   };
@@ -517,7 +528,7 @@ export function Results({
           {comparisonNotice && <p role="status">{comparisonNotice}</p>}
           {comparison && (!compareRows.length ? <p>No published personal stats for that game.</p> :
             <table><thead><tr><th>Statistic</th><th>This game</th><th>Earlier game</th></tr></thead>
-              <tbody>{(["PTS","REB","AST","FG","3PT","FT"] as const).map(k=><tr key={k}><th scope="row">{k}</th><td>{nowFigures[k]??"Not entered"}</td><td>{earlierFigures[k]??"Not entered"}</td></tr>)}</tbody>
+              <tbody>{(["PTS","REB","AST","FG","3PT","FT"] as const).map(k=><tr key={k}><th scope="row">{k}</th><td>{nowFigures?.[k]??"Not entered"}</td><td>{earlierFigures?.[k]??"Not entered"}</td></tr>)}</tbody>
             </table>)}
         </section>
       )}
@@ -833,7 +844,7 @@ export function Results({
                       <summary>Read recorded shots ({attempts.length})</summary>
                       <ol>{[...attempts].sort((a,b)=>(a.at ?? "").localeCompare(b.at ?? "")).map(e=><li key={e.id}>
                         {e.kind==="freeThrow" ? "Free throw" : `${e.value}-point shot`} · {e.made ? "Made" : "Missed"} · {
-                          e.team==="opponent" ? "Opponent" : roster.find(p=>p.id===e.playerID)?.name ?? "Recorded player"
+                          e.team==="opponent" ? "Opponent" : roster.find(p=>p.id.toLowerCase()===e.playerID?.toLowerCase())?.name ?? "Recorded player"
                         } · {e.period}, {e.clock} seconds remaining
                       </li>)}</ol>
                     </details>}
@@ -868,7 +879,7 @@ export function Results({
                           {group.events.map((event) => (
                             <li key={event.id}>
                               {event.playerID
-                                ? (roster.find((p) => p.id === event.playerID)
+                                ? (roster.find((p) => p.id.toLowerCase() === event.playerID?.toLowerCase())
                                     ?.name ?? "Player not in current roster")
                                 : "Team"}{" "}
                               · {event.period}, clock {event.clock} seconds.

@@ -13,6 +13,8 @@ test("the printed scorebook contains only the selected published game or season"
     localStorage.setItem("teamstats-web-auth:" + api, JSON.stringify({ access_token: "TEST_ONLY",
       refresh_token: "TEST_ONLY", expires_at: Date.now() / 1000 + 3600, user: account }));
   }, { api, account });
+  let seasons = [season];
+  let linkedPlayer = "test-current-athlete";
   await page.route(api + "/**", async (route) => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
@@ -28,11 +30,11 @@ test("the printed scorebook contains only the selected published game or season"
         { id: player, display_name: "TEST ONLY player", jersey_number: "02", version: 1, archived_at: null },
         { id: "test-current-athlete", display_name: "TEST ONLY athlete with no published row", jersey_number: "03", version: 1, archived_at: null },
       ],
-      roster_entry_revisions: [], web_sessions: [], team_player_accounts: [{ player_id: "test-current-athlete" }], web_team_work: [],
-      web_seasons: [season], web_season_games: [{ game_id: game.id, season_id: season.id }],
+      roster_entry_revisions: [], web_sessions: [], team_player_accounts: [{ player_id: linkedPlayer }], web_team_work: [],
+      web_seasons: seasons, web_season_games: [{ game_id: game.id, season_id: season.id }],
       web_results: { games: [game], charts: [{ id: "test-chart", game_id: game.id, title: "TEST ONLY chart",
         snapshot_id: "test-published-chart", players: [], events: [] }], versions: [{ id: "test-published", game_id: game.id,
-        dataset_type: "box_scores", records: [{ playerID: player, values: { points: 0, assists: null } }] }] },
+        dataset_type: "box_scores", records: [{ playerID: player.toUpperCase(), values: { points: 0, assists: null } }] }] },
     };
     expect(replies, name).toHaveProperty(name);
     return route.fulfill({ headers, json: replies[name] });
@@ -61,4 +63,13 @@ test("the printed scorebook contains only the selected published game or season"
   await print.click();
   await expect(page.locator("body")).toHaveAttribute("data-test-print", /^Published scorebook · TEST ONLY season/);
   await expect(page.locator("body")).not.toHaveAttribute("data-test-print", /opponent|Account and team/);
+
+  // The saved Season preference outlives the team's season list.
+  seasons = [];
+  linkedPlayer = player;
+  await page.reload();
+  await expect(page.getByRole("link", { name: "View shot chart", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "My stats", exact: true }).click();
+  await expect(page.locator("#published-box-score")).toContainText("TEST ONLY player");
+  await expect(page.getByRole("heading", { name: "No personal stats published for this selection" })).toHaveCount(0);
 });
