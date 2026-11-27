@@ -105,6 +105,7 @@ class ProcessSupervisionTests(unittest.TestCase):
     def test_timed_out_native_test_cannot_leave_renderer_running(self):self.run_fault()
     def test_parent_exit_with_renderer_cannot_claim_finished_validation(self):self.run_fault(orphan=True)
 
+@unittest.skipUnless(BINARY, "Set TEAMSTATS_MEDIA_VALIDATOR to run the native validation suite")
 class MediaValidationTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(prefix="teamstats-validator-test-")

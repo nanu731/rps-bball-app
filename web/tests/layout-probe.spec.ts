@@ -1,6 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { writeFileSync } from "node:fs";
-test("diagnose document overflow around roster table", async ({ page }) => {
+test("the roster table fits within a phone viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("button", { name: "My drafts", exact: true }).click();
@@ -12,32 +11,9 @@ test("diagnose document overflow around roster table", async ({ page }) => {
     .getByRole("button", { name: "Record box score", exact: true })
     .click();
   await page.getByRole("button", { name: "Roster table", exact: true }).click();
-  const evidence = await page.evaluate(() => ({
-    html: document.documentElement.scrollWidth,
-    body: document.body.scrollWidth,
-    inner: innerWidth,
-    overflow: [...document.querySelectorAll("*")]
-      .filter(
-        (e) =>
-          e.getBoundingClientRect().right > innerWidth + 2 &&
-          !e.closest(".table-scroll"),
-      )
-      .map((e) => ({
-        tag: e.tagName,
-        classes: e.className,
-        rect: {
-          x: e.getBoundingClientRect().x,
-          right: e.getBoundingClientRect().right,
-          width: e.getBoundingClientRect().width,
-        },
-        overflow: getComputedStyle(e).overflowX,
-        display: getComputedStyle(e).display,
-        minWidth: getComputedStyle(e).minWidth,
-      })),
+  const width = await page.evaluate(() => ({
+    document: document.documentElement.scrollWidth,
+    viewport: innerWidth,
   }));
-  writeFileSync(
-    "../.scratch/teamstats-web/layout-probe.local.json",
-    JSON.stringify(evidence, null, 2),
-  );
-  expect(evidence.html).toBeLessThanOrEqual(evidence.inner);
+  expect(width.document).toBeLessThanOrEqual(width.viewport);
 });

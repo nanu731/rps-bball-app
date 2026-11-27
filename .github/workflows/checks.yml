@@ -2,7 +2,7 @@ name: Synthetic reliability checks
 
 on:
   push:
-    branches: [main, codex/teamstats-completion]
+    branches: [main, codex/teamstats-completion, codex/teamstats-web]
   pull_request:
   workflow_dispatch:
 
@@ -35,6 +35,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, MIT
         with:
           persist-credentials: false
+      - name: Web unit tests and production build
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run build
       - name: Portable worker and recovery tests
         run: |
           python3 -m unittest discover -s supabase/tests -p test_sheets_export.py
