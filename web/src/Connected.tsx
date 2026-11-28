@@ -1032,7 +1032,6 @@ function SharedTeam({
     [section, setSection] = useState("Announcements"),
     [chartGame, setChartGame] = useState<Game | null>(null),
     [chartShortcut, setChartShortcut] = useState(""),
-    [personalShortcut, setPersonalShortcut] = useState(false),
     [practiceLink, setPracticeLink] = useState(""),
     [hoopLink, setHoopLink] = useState<{ practice: string; name: string; recover?: boolean }>(),
     [work, setWork] = useState<TeamWork[] | null>(null),
@@ -1986,7 +1985,7 @@ function SharedTeam({
           onDenied={conceal}
           onSaved={load}
           actor={actor}
-          onPersonal={() => {setPersonalShortcut(true); setGame(null); setSection("Published results");}}
+          onPersonal={() => navigate("Stats")}
           navigationGuard={navigationGuard}
         />
       ) : section === "Published results" && !chartGame && access ? (
@@ -1999,7 +1998,6 @@ function SharedTeam({
           )}
           games={games}
           initialGame={game?.id}
-          initialPersonal={personalShortcut}
           onOpenGameCharts={
             (selectedGame) => {
                   setGame(selectedGame);

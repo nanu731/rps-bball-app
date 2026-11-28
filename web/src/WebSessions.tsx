@@ -744,6 +744,16 @@ export function WebSessions({
       current.recorder_user_id === actor && chartAllowed &&
       can("sessions.record") &&
       editableSession;
+  // Only the owner of a retained edit should see recovery on an otherwise clean page.
+  let savedDraft: { session: Session; base?: WebRow } | null = null;
+  const mayRecover = can("sessions.record") || can("sessions.manage");
+  if (mayRecover) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(bufferKey) ?? "null");
+      if (selected && saved?.actor === actor && saved?.team === team && saved.session?.id === selected) savedDraft = saved;
+    } catch { /* A live edit can still be downloaded when browser storage fails. */ }
+  }
+  const showRecovery = mayRecover && (dirty || pending?.session === selected || savedDraft !== null);
   const entriesLabel = reply?.document_scope === "accepted" ||
     (current?.accepted_snapshot_id && current.current_snapshot_id === current.accepted_snapshot_id)
     ? "Shared with team" : "Staff draft";
@@ -1267,7 +1277,7 @@ export function WebSessions({
                   </p>
                 )}
 
-              <details className="recovery-controls">
+              {showRecovery && <details className="recovery-controls">
                 <summary>Saved and unsaved entries</summary>
                 <p>
                   Reload the last saved version, or restore your unsaved entries
@@ -1296,7 +1306,7 @@ export function WebSessions({
                       download(
                         "teamstats-shared-session-recovery.json",
                         JSON.stringify(
-                          { actor, team, base, draft, pending },
+                          { actor, team, base: savedDraft?.base ?? base, draft: dirty ? draft : savedDraft?.session ?? draft, pending },
                           null,
                           2,
                         ),
@@ -1341,7 +1351,7 @@ export function WebSessions({
                     Restore my unsaved entries
                   </button>
                 </div>
-              </details>
+              </details>}
               {current!.kind === "game" &&
                 (!withClock || !canRecord) &&
                 reply && (

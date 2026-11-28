@@ -220,7 +220,9 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
     await goToTeamPage(page, "Roster");
     if (role === "player") {
       await page.getByRole("button", { name: "My stats", exact: true }).click();
-      await expect(results.getByRole("heading", { name: "My stats" })).toBeVisible();
+      const personal = page.locator(".team-stats");
+      await expect(personal.getByRole("button", {name: "My stats", exact: true})).toHaveAttribute("aria-current", "page");
+      await expect(personal.getByRole("navigation", {name: "My stats category"}).getByRole("button", {name: "Practices"})).toBeVisible();
       await goToTeamPage(page, "Roster");
     } else {
       await expect(page.getByRole("heading", { name: "No players yet" })).toBeVisible();

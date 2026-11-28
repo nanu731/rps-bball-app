@@ -144,7 +144,10 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.getByRole("row",{name:/athlete with no published row/})).toHaveCount(0);
   await expect(stats.getByLabel("Shooter",{exact:true})).toHaveCount(0);
   await expect(stats.locator("figcaption")).toContainText("0 of 1");
+  await stats.getByText("Shot locations in words (1)", {exact: true}).click();
+  await expect(stats.getByText("Center, middle of the half court · 2-point miss", {exact: true})).toBeVisible();
   await stats.getByLabel("Shot type").selectOption("3");
+  await expect(stats.getByText(/Shot locations in words/)).toHaveCount(0);
   await expect(stats.locator("figcaption")).toContainText("No recorded shots");
   const recent = stats.getByRole("button",{name:game.date+" · "+game.opponent});
   await recent.click();

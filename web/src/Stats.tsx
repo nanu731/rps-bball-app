@@ -577,6 +577,16 @@ function StatsCourt({
               <span>● Make · × Miss · {visible.length} shown</span>
             </figcaption>
             <CourtDiagram events={visible} team={team} />
+            {visible.length > 0 && <details>
+              <summary>Shot locations in words ({visible.length})</summary>
+              <ol>{visible.map(shot => {
+                const x = shot.x, y = shot.y;
+                const location = x == null || y == null ? "Location unavailable" :
+                  (x < 1/3 ? "Left" : x > 2/3 ? "Right" : "Center") +
+                  (y < 1/3 ? ", near the baseline" : y > 2/3 ? ", toward half court" : ", middle of the half court");
+                return <li key={shot.id}>{location} · {shot.value}-point {shot.made ? "make" : "miss"}</li>;
+              })}</ol>
+            </details>}
           </figure>
           <p className="muted">
             Recorded shots from {selected.charts.length} of {data.games.length}{" "}
