@@ -479,16 +479,26 @@ export function PracticePlans({
         <>
           <p>{plan.builder?.date}{plan.builder?.protocol && <> · {plan.builder.protocol}</>}</p>
           <ol className="practice-agenda">
-            {plan.builder?.plan.map((row) => {
+            {plan.builder?.plan.map((row, index) => {
+              const name = shootingPlanName(row) || "Untitled activity";
               const record = plan.is_current && recordActivity?.(row);
               return (
                 <li key={row.id}>
                   <div className="agenda-line">
-                    <strong>{shootingPlanName(row) || "Untitled activity"}</strong>
+                    <strong>{name}</strong>
                     {row.minutes && <span>{row.minutes} min</span>}
                   </div>
                   {row.instructions && <p>{row.instructions}</p>}
-                  {record && <button type="button" disabled={busy || sessionBlocked} onClick={record}>Record at this hoop</button>}
+                  {record && (
+                    <button
+                      type="button"
+                      aria-label={`Record at this hoop: ${name}, agenda item ${index + 1}`}
+                      disabled={busy || sessionBlocked}
+                      onClick={record}
+                    >
+                      Record at this hoop
+                    </button>
+                  )}
                 </li>
               );
             })}

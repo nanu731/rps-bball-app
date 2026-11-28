@@ -2347,6 +2347,13 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
 .drill-picker select { width: auto; max-width: 100%; }
 .roster-row > strong { font-size: 1.08rem; }
 @media (max-width: 34rem) {
+  .app:has(.workspace-team-only) .brand-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .workspace-team-only .account-details { margin-block: 0; }
+  .workspace-team-only .shared-team { margin-top: .75rem; }
   .tabs[aria-label="Team section"] {
     display: flex;
     flex-wrap: wrap;

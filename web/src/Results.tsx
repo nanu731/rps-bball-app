@@ -360,6 +360,8 @@ export function Results({
     calculationError = entryError(e);
   }
   const attempts = events.filter((e) => e.kind !== "event");
+  const chartPlayerName = player && side === "ours" ? box?.rows.find(row => row.id.toLowerCase() === player.toLowerCase())?.name
+    ?? roster.find(row => row.id.toLowerCase() === player.toLowerCase())?.name : undefined;
   const courtShots = attempts.filter(e => e.kind === "shot");
   const display = (s: Subtotal) =>
     s.value === null ? "Not entered" : String(s.value);
@@ -813,7 +815,7 @@ export function Results({
                     {courtShots.length ? (
                       <figure className="published-court">
                         <figcaption>
-                          <strong>{courtShots.filter(shot => shot.made).length} of {courtShots.length} field goals made</strong>
+                          <strong>{chartPlayerName && <>{chartPlayerName} · </>}{courtShots.filter(shot => shot.made).length} of {courtShots.length} field goals made</strong>
                           <span><b aria-hidden="true">●</b> Make · <b aria-hidden="true">×</b> Miss</span>
                         </figcaption>
                         <CourtDiagram events={events as Capture[]} team={side} />

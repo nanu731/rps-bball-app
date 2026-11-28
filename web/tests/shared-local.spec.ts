@@ -1723,25 +1723,32 @@ for (const exit of ["cancel", "recover"] as const) {
 
 test("signed planned shooting keeps held work on its occurrence and publishes 12 and 25 minute charts", async ({ page, browser }) => {
   test.setTimeout(120000);
-  await signed(page);
+  await signed(page, "coach");
   const title = "TEST ONLY timed shooting " + randomUUID().slice(0, 8);
   const practiceID = await createShared(page, "practice", title);
   await page.getByRole("button", { name: "12 minute shooting", exact: true }).click();
+  await page.getByRole("button", { name: "25 minute shooting", exact: true }).click();
   await page.getByRole("button", { name: "25 minute shooting", exact: true }).click();
   await page.getByRole("button", { name: "Save to team", exact: true }).click();
   await expect(page.getByText(/Saved to team/)).toBeVisible();
 
   const args = { p_team_id: fixture.team, p_session_id: practiceID };
   const planned = await rpc("owner", "web_session_state", args);
-  const [short, long] = planned.document.session.plan;
-  expect([short, long]).toMatchObject([
+  const [short, long, repeat] = planned.document.session.plan;
+  expect([short, long, repeat]).toMatchObject([
     { name: "12 minute shooting", minutes: "12" },
+    { name: "25 minute shooting", minutes: "25" },
     { name: "25 minute shooting", minutes: "25" },
   ]);
   const player = planned.document.session.players[0];
-  const start = async (name: string) => {
-    const plannedActivity = page.locator("#shared-practice-plan li").filter({ has: page.getByText(name, { exact: true }) });
-    await plannedActivity.getByRole("button", { name: "Record at this hoop" }).click();
+  const agenda = page.locator("#shared-practice-plan .practice-agenda");
+  const recordAtHoop = (name: string, position: number) =>
+    agenda.getByRole("button", {
+      name: `Record at this hoop: ${name}, agenda item ${position}`,
+      exact: true,
+    });
+  const start = async (name: string, position: number) => {
+    await recordAtHoop(name, position).click();
     await page.getByRole("checkbox", { name: new RegExp(player.name) }).check();
     await page.getByRole("button", { name: "Start rotation 1", exact: true }).click();
     await expect(page.getByRole("button", { name: "Make for " + player.name, exact: true })).toBeEnabled();
@@ -1761,8 +1768,15 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
     ["Top of key three", "Left elbow three"],
     ["Left elbow three", "Left corner three"],
   ];
+  await expect(recordAtHoop("25 minute shooting", 2)).toHaveText("Record at this hoop");
+  const repeatControl = recordAtHoop("25 minute shooting", 3);
+  await repeatControl.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("25 minute shooting · Drill 3", { exact: true })).toBeVisible();
+  await back.click();
+
   // The perimeter sequence starts at the right spot even though the left button comes first.
-  await start("25 minute shooting");
+  await start("25 minute shooting", 2);
   await make.click();
   await miss.click();
   await back.click();
@@ -1797,7 +1811,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await expect(save).toHaveAttribute("aria-disabled", "true");
   await back.click();
 
-  await page.getByRole("button", { name: "Record 25 minute shooting", exact: true }).click();
+  await recordAtHoop("25 minute shooting", 2).click();
   await page.getByText("Recording station · Hoop 1 · 25 minute shooting", { exact: true }).click();
   await page.getByRole("combobox", { name: "Hoop", exact: true }).selectOption("Hoop 2");
   const secondPlayer = planned.document.session.players[1];
@@ -1809,7 +1823,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await expect(save).toHaveAttribute("aria-disabled", "true");
   await back.click();
 
-  await start("12 minute shooting");
+  await start("12 minute shooting", 1);
   for (let index = 0; index < 4; index++) {
     if (index === 3) await expect(spots).toHaveText("Top of the key · 3PT");
     await make.click();
@@ -1829,8 +1843,8 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   const copiedResponse = page.waitForResponse((response) => response.url().endsWith("/rpc/web_session_command") && response.request().postDataJSON()?.p_action === "create_shared");
   await page.getByRole("button", { name: "Create team practice", exact: true }).click();
   const copy = (await (await copiedResponse).json()).document.session;
-  expect(copy.plan.map((row: { name: string }) => row.name)).toEqual([short.name, long.name]);
-  expect(copy.plan.map((row: { id: string }) => row.id)).not.toEqual([short.id, long.id]);
+  expect(copy.plan.map((row: { name: string }) => row.name)).toEqual([short.name, long.name, repeat.name]);
+  expect(copy.plan.map((row: { id: string }) => row.id)).not.toEqual([short.id, long.id, repeat.id]);
   expect(copy.observations).toEqual([]);
   await page.getByRole("button", { name: "Back to practices", exact: true }).click();
   await openShared(page, title);
