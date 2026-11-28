@@ -15,6 +15,38 @@ async function demo(page: import("@playwright/test").Page) {
   ).toBeVisible();
 }
 
+test("repair three attempts with unknown makes inline before recording the next shot", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await demo(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
+  await button("Record box score").click();
+  await button("Single player").click();
+  await page.getByLabel("Twos attempted", { exact: true }).fill("3");
+  await button("Quick entry").click();
+  const makes = page.getByLabel("Twos: How many were made?");
+  await expect(makes).toHaveValue("");
+  await makes.fill("4");
+  await expect(button("Set makes")).toBeDisabled();
+  await makes.fill("0");
+  await button("Set makes").click();
+  await expect(page.getByText("0 made · 3 attempted")).toBeVisible();
+  await button("Record 2P make").click();
+  await expect(page.getByText("1 made · 4 attempted")).toBeVisible();
+  await button("Record 2P miss").click();
+  await expect(page.getByText("1 made · 5 attempted")).toBeVisible();
+  await button("Undo last action").click();
+  await button("Save in this browser").click();
+  await expect(page.getByText("Sample data saved in this browser only.")).toBeVisible();
+  await page.reload();
+  await button("My drafts").click();
+  await button("Try sample demo").click();
+  await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
+  await button("Record box score").click();
+  await button("Quick entry").click();
+  await expect(page.getByText("1 made · 4 attempted")).toBeVisible();
+});
+
 test("practice timeline entry, save/reopen and plan PDF", async ({ page }) => {
   await demo(page);
   await page.evaluate(() => window.scrollTo(0, 0));

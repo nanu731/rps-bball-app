@@ -91,10 +91,16 @@ function quickShot(
   shot: BoxShot,
   made: boolean,
 ): Values | null {
-  if (values[shot.attempted] !== undefined) return null;
   try {
-    const m = count(values[shot.made] ?? "");
-    const x = count(values[shot.missed] ?? "");
+    let m = count(values[shot.made] ?? "");
+    let x = count(values[shot.missed] ?? "");
+    const attempted = count(values[shot.attempted] ?? "");
+    if (attempted !== null) {
+      const derivedMisses = enteredBoxMisses(values, shot);
+      if (m === null && x === null && attempted > 0) return null;
+      m ??= attempted - (x ?? 0);
+      x ??= derivedMisses ?? 0;
+    }
     // A first recorded shot has a known outcome. A legacy partial total does not.
     if ((m === null) !== (x === null)) return null;
     const total = BigInt(m ?? 0) + BigInt(x ?? 0) + 1n;
@@ -146,11 +152,37 @@ function pairMessage(values: Values, shot: BoxShot, shared: boolean) {
 function quickShotTotals(values: Values, shot: BoxShot) {
   const made = values[shot.made];
   const total = attempts(values, shot);
-  if (!made && !total) return "Not entered";
-  return [
-    made ? made + " made" : "Makes unentered",
-    total ? total + " attempted" : "Attempts unentered",
-  ].join(" · ");
+  if (made && total) return `${made} made · ${total} attempted`;
+  if (total) return `${total} attempted`;
+  if (made) return `${made} made`;
+  if (values[shot.missed]) return `${values[shot.missed]} missed`;
+  return "Not entered";
+}
+
+function MissingShotCount({ values, shot, onApply }: {
+  values: Values; shot: BoxShot; onApply: (values: Values) => void;
+}) {
+  const [raw, setRaw] = useState("");
+  const total = attempts(values, shot);
+  const missingMakes = !values[shot.made];
+  const label = missingMakes ? "How many were made?" : "How many were attempted?";
+  const withinRange = missingMakes
+    ? !total || Number(raw) <= Number(total)
+    : Number(raw) >= Number(values[shot.made]);
+  const valid = raw !== "" && validCount(raw) && withinRange;
+  return <div className="actions">
+    <label className="field">{label}
+      <input inputMode="numeric" value={raw} onChange={e => setRaw(e.target.value)}
+        aria-label={shot.label + ": " + label} aria-invalid={raw !== "" && !valid}/>
+    </label>
+    <button type="button" disabled={!valid}
+      onClick={() => onApply(editShot(values, shot, missingMakes ? "made" : "attempted", raw))}>
+      {missingMakes ? "Set makes" : "Set attempts"}
+    </button>
+    {raw !== "" && !valid && <small role="status">{missingMakes && total
+      ? `Enter a whole number from 0 to ${total}.`
+      : missingMakes ? "Enter zero or a positive whole number." : `Enter a whole number of at least ${values[shot.made]}.`}</small>}
+  </div>;
 }
 
 function Points({
@@ -447,6 +479,11 @@ export function BoxEntry({
                 shots.map((shot) => {
                   const make = quickShot(values, shot, true);
                   const miss = quickShot(values, shot, false);
+                  const made = values[shot.made] ?? "";
+                  const attempted = attempts(values, shot);
+                  const missed = values[shot.missed] ?? "";
+                  const missingCount = validCount(made) && validCount(attempted) && validCount(missed)
+                    && ((!made && (!!attempted || !!missed)) || (!!made && !attempted));
                   return (
                     <div key={shot.made} className="section-heading">
                       <div>
@@ -455,7 +492,12 @@ export function BoxEntry({
                           {quickShotTotals(values, shot)}
                         </small>
                       </div>
-                      <div className="actions">
+                      {!make && !miss && missingCount ? (
+                        <MissingShotCount key={player.id + quickShotTotals(values, shot)} values={values} shot={shot}
+                          onApply={next => record(player, next, `${shot.label} totals updated`)} />
+                      ) : !make && !miss ? (
+                        <button type="button" onClick={() => setMode("Single player")}>Edit {shot.label.toLowerCase()} totals</button>
+                      ) : <div className="actions">
                         <button
                           type="button"
                           className="primary"
@@ -477,21 +519,10 @@ export function BoxEntry({
                         >
                           Miss
                         </button>
-                      </div>
+                      </div>}
                     </div>
                   );
                 })}
-              {!courtShooting &&
-                shots.some(
-                  (shot) =>
-                    !quickShot(values, shot, true) ||
-                    !quickShot(values, shot, false),
-                ) && (
-                  <p className="muted">
-                    Check missing, invalid or very large shooting totals in
-                    Single player to continue recording.
-                  </p>
-                )}
               <h4>Other stats</h4>
               <div className="actions">
                 {counts.map(([field, abbr, label]) => {
