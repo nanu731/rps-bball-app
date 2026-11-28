@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Observation, Session, Template } from "./domain.ts";
 import { currentObservations, id } from "./domain.ts";
 import "./spot-shooting.css";
@@ -142,6 +142,7 @@ export function SpotShooting({
       return parsed && !parsed.drill ? [parsed.run] : [];
     })]),
   ).sort((a, b) => a - b);
+  const focusNewTurn = useRef(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [editingGroup, setEditingGroup] = useState(false);
   const [override, setSpot] = useState("");
@@ -195,6 +196,7 @@ export function SpotShooting({
   }
   function start() {
     if (!validSelection) return;
+    focusNewTurn.current = true;
     if (round) {
       const kept = group.filter((p) => picked.includes(p.id));
       const added = picked.filter((id) => !kept.some((p) => p.id === id));
@@ -291,9 +293,25 @@ export function SpotShooting({
     return (
       <p>Include players in this practice before starting the shooting drill.</p>
     );
+  const undoButton = (
+    <button
+      type="button"
+      disabled={!last}
+      onClick={() => {
+        const o = records.find((o) => o.id === last?.id);
+        if (o) {
+          append([withdraw(o)]);
+          setSpot("");
+          setMessage("Last attempt removed.");
+        }
+      }}
+    >
+      Undo
+    </button>
+  );
   return (
     <section className="spot-drill" aria-label={title + " drill"}>
-      <div className="section-heading">
+      <div className="section-heading drill-title">
         <h2>{title}</h2>
         {!hoopKey && onChange && (
           <label className="field">
@@ -445,9 +463,9 @@ export function SpotShooting({
         </div>
       ) : (
         <>
-          <div className="section-heading">
+          <div className="drill-meta">
             <strong>
-              {shootingHoopLabel(hoop)} · Rotation {round} of {lastRotation}
+              {explicitHoop?.hoop ?? localHoop} · Rotation {round} of {lastRotation}
             </strong>
             {!hoopKey && (
               <button
@@ -463,8 +481,36 @@ export function SpotShooting({
           </div>
           {shooter ? (
             <div className="drill-station">
+              <div className="drill-shooters">
+                <div className="drill-shooter-heading">
+                  <span className="shooter-number" aria-hidden="true">#{shooter.number}</span>
+                  <div>
+                    <small>Shooter {index + 1} of {group.length} · 60-second turn</small>
+                    <h3
+                      tabIndex={-1}
+                      aria-label={`#${shooter.number} ${shooter.name}`}
+                      ref={(heading) => {
+                        if (heading && focusNewTurn.current) {
+                          focusNewTurn.current = false;
+                          heading.focus({ preventScroll: true });
+                          heading.closest(".drill-station")?.scrollIntoView({ block: "nearest" });
+                        }
+                      }}
+                    >{shooter.name}</h3>
+                  </div>
+                </div>
+                <p className="next-spot">Next shot: <strong>{spot}</strong></p>
+                <div className="spot-actions">
+                  <button type="button" className="primary" aria-label={"Make for " + shooter.name} onClick={() => score(true)}>Make</button>
+                  <button type="button" aria-label={"Miss for " + shooter.name} onClick={() => score(false)}>Miss</button>
+                </div>
+                <div className="turn-controls">
+                  {undoButton}
+                  <button type="button" onClick={advance}>Next shooter</button>
+                </div>
+                <p className="turn-count">{turnShots.filter((a) => a.make).length} made · {turnShots.filter((a) => !a.make).length} missed</p>
+              </div>
               <div className="drill-court">
-                <h3>{spots.join(" to ")}</h3>
                 <SpotLocationCourt spot={spot} spots={spots} />
                 <div
                   className="spot-locations"
@@ -488,39 +534,6 @@ export function SpotShooting({
                   )}
                 </div>
               </div>
-              <div className="drill-shooters">
-                <h3>
-                  #{shooter.number} {shooter.name}
-                </h3>
-                <small>
-                  Shooter {index + 1} of {group.length} · 60-second turn
-                </small>
-                <p>Next shot: {spot}</p>
-                <div className="spot-actions">
-                  <button
-                    type="button"
-                    className="primary"
-                    aria-label={"Make for " + shooter.name}
-                    onClick={() => score(true)}
-                  >
-                    Make
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={"Miss for " + shooter.name}
-                    onClick={() => score(false)}
-                  >
-                    Miss
-                  </button>
-                </div>
-                <p>
-                  {turnShots.filter((a) => a.make).length} made ·{" "}
-                  {turnShots.filter((a) => !a.make).length} missed
-                </p>
-                <button type="button" onClick={advance}>
-                  Next shooter
-                </button>
-              </div>
             </div>
           ) : (
             <div className="spot-wait">
@@ -532,6 +545,7 @@ export function SpotShooting({
               <button type="button" className="primary" onClick={advance}>
                 {round === lastRotation ? "Finish drill" : "Next rotation"}
               </button>
+              {undoButton}
             </div>
           )}
           <div className="drill-last">
@@ -541,20 +555,6 @@ export function SpotShooting({
                   ? `Last: ${s.players.find((p) => p.id === last.playerID)?.name} · ${last.make ? "Make" : "Miss"} · ${last.spot}`
                   : "No attempts at this hoop yet.")}
             </span>
-            <button
-              type="button"
-              disabled={!last}
-              onClick={() => {
-                const o = records.find((o) => o.id === last?.id);
-                if (o) {
-                  append([withdraw(o)]);
-                  setSpot("");
-                  setMessage("Last attempt removed.");
-                }
-              }}
-            >
-              Undo
-            </button>
           </div>
         </>
       )}

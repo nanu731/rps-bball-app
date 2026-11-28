@@ -451,64 +451,74 @@ export function CaptureEntry({
                 <p className="team-only">Opponent · team-only recording</p>
               )}
             </fieldset>
-            <CourtDiagram
-              events={events}
-              team={team}
-              point={point}
-              onPick={(p) => {
-                if (!blocked) choosePoint(p);
-              }}
-            />
-            <div className="court-commit">
-              {shared && <strong>{team === "opponent" ? "Opponent" :
-                selected ? `#${selected.number} ${selected.name}` : "Choose a player"}</strong>}
-              <p className="muted">With the recorder focused and a location selected, press M for Make or X for Miss.</p>
-              <fieldset className="entry-fields segmented" disabled={blocked}>
+            <div className="field-goal-station">
+              <CourtDiagram
+                events={events}
+                team={team}
+                point={point}
+                onPick={(p) => {
+                  if (!blocked) choosePoint(p);
+                }}
+              />
+              <div className="court-commit">
+                {shared && <strong>{team === "opponent" ? "Opponent" :
+                  selected ? `#${selected.number} ${selected.name}` : "Choose a player"}</strong>}
+                <fieldset className="entry-fields segmented" disabled={blocked}>
+                  <button
+                    type="button"
+                    aria-pressed={value === 2}
+                    onClick={() => setValue(2)}
+                  >
+                    2 points
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={value === 3}
+                    onClick={() => setValue(3)}
+                  >
+                    3 points
+                  </button>
+                </fieldset>
+                <div className="make-miss">
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={!shared && shotDisabled}
+                    aria-disabled={shared && shotDisabled ? true : undefined}
+                    onClick={() => { if (!shotDisabled) void push("shot", true); }}
+                  >
+                    Make
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={!shared && shotDisabled}
+                    aria-disabled={shared && shotDisabled ? true : undefined}
+                    onClick={() => { if (!shotDisabled) void push("shot", false); }}
+                  >
+                    Miss
+                  </button>
+                </div>
                 <button
                   type="button"
-                  aria-pressed={value === 2}
-                  onClick={() => setValue(2)}
+                  disabled={blocked || !s.changes.length}
+                  onClick={() => void undoLast()}
                 >
-                  2 points
+                  <Icon name="undo" />
+                  Undo last change
                 </button>
-                <button
-                  type="button"
-                  aria-pressed={value === 3}
-                  onClick={() => setValue(3)}
-                >
-                  3 points
-                </button>
-              </fieldset>
-              <div className="make-miss">
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={!shared && shotDisabled}
-                  aria-disabled={shared && shotDisabled ? true : undefined}
-                  onClick={() => { if (!shotDisabled) void push("shot", true); }}
-                >
-                  Make
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={!shared && shotDisabled}
-                  aria-disabled={shared && shotDisabled ? true : undefined}
-                  onClick={() => { if (!shotDisabled) void push("shot", false); }}
-                >
-                  Miss
-                </button>
+                {saveStatus}
+                {!saveStatus && <p role="status" className="capture-feedback">{captureStatus}</p>}
+                <p className="muted">
+                  {team === "opponent"
+                    ? "Make or Miss updates the opponent shot chart."
+                    : boxFeedback === "linked"
+                      ? "Make or Miss updates the shot chart and this player’s box score."
+                      : boxFeedback === "separate"
+                        ? "This game already has separate shooting records. Court taps update its chart only."
+                        : "Tap the court, then Make or Miss."}
+                </p>
               </div>
-              {saveStatus}
-              <p className="muted">
-                {team === "opponent"
-                  ? "Make or Miss updates the opponent shot chart."
-                  : boxFeedback === "linked"
-                    ? "Make or Miss updates the shot chart and this player’s box score."
-                    : boxFeedback === "separate"
-                      ? "This game already has separate shooting records. Court taps update its chart only."
-                      : "Tap the court, then Make or Miss."}
-              </p>
             </div>
             {scratchKey && <details>
               <summary>Private scratch notes</summary>
@@ -547,22 +557,14 @@ export function CaptureEntry({
                 >
                   Free throw missed
                 </button>
-                <button
-                  type="button"
-                  disabled={blocked || !s.changes.length}
-                  onClick={() => void undoLast()}
-                >
-                  <Icon name="undo" />
-                  Undo last change
-                </button>
               </div>
-              {!saveStatus && <p role="status" className="capture-feedback">{captureStatus}</p>}
               <div className="court-caption">
                 <span>Schematic half court · on the line counts as 2 points</span>
                 <span>{point ? "Location selected" : "Select a location"}</span>
               </div>
               <details>
                 <summary>Choose location without tapping the court</summary>
+                <p>After choosing a location, press M for Make or X for Miss with the recorder focused.</p>
                 <div className="field-grid">
                   {(["x", "y"] as const).map((axis) => (
                     <label className="field" key={axis}>

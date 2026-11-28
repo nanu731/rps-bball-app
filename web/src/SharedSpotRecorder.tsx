@@ -295,14 +295,16 @@ export function SharedSpotRecorder({
     (o) => o.template.id.endsWith("daa02") &&
       o.note === shootingHoop(hoop, latest, drill) && isShootingFinished(o.note, o.values.count),
   );
+  const stationStarted = displayed.observations.some((o) => isSpotObservation(o) && o.note === key);
   return (
-    <section>
+    <section className="shared-shooting">
       <button type="button" className="back" disabled={busy} onClick={back}>
         Back to practice
       </button>
-      <h2>{session.title}</h2>
+      <header className="station-heading"><h2>{session.title}</h2>
       {drill && <p>{shootingFormats[drill.format].title} · Drill {session.plan.findIndex((row) => row.id === drill.id) + 1}</p>}
-      <details open={!confirmed.length || anotherRecorder || Boolean(batch?.sent)}>
+      </header>
+      <details className="station-setup" open={!stationStarted || anotherRecorder || Boolean(batch?.sent)}>
         <summary>Recording station · {stationLabel}</summary>
         <fieldset className="entry-fields" disabled={!!batch || busy}>
           <label>
