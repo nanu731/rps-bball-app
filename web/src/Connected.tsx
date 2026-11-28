@@ -149,6 +149,7 @@ export function Connected({
     return () => window.clearTimeout(timer);
   }, [resendUntil]);
   const authGate = useRef(false);
+  const browserClient = useRef<SupabaseClient | null>(null);
   const server = useMemo(
       () => (client ? new CoreServer(client, url, publicKey) : null),
       [client],
@@ -166,7 +167,11 @@ export function Connected({
         k = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? config?.key ?? "";
       setUrl(u);
       setPublicKey(k);
-      if (u && k) setClient(clientFor(u, k));
+      if (u && k) {
+        // Only one client may exchange the recovery link when effects run twice.
+        browserClient.current ??= clientFor(u, k);
+        setClient(browserClient.current);
+      }
       else setCheckingSession(false);
     } catch {
       setCheckingSession(false);
