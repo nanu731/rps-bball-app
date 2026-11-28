@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-export const teamSections = ["Announcements", "Games", "Practices", "Roster"] as const;
+export const teamSections = ["Announcements", "Games", "Practices", "Stats", "Roster"] as const;
 type TeamDestination = (typeof teamSections)[number] | "Settings" | "My profile";
 
 export async function openTeamMenu(page: Page) {

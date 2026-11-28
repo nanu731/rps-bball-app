@@ -43,6 +43,10 @@ test("the printed scorebook contains only the selected published game or season"
         ] }], versions: [{ id: "test-published", game_id: game.id,
         dataset_type: "box_scores", records: [{ playerID: player.toUpperCase(), values: { points: 0, assists: null } }] }] },
     };
+    if (name === "web_results" && route.request().postDataJSON().p_game_id === earlier.id) {
+      replies.web_results = { games:[earlier], charts:[], versions:[{id:"first-box",game_id:earlier.id,dataset_type:"box_scores",
+        records:[{playerID:player,values:{points:8,assists:2}}]}] };
+    }
     expect(replies, name).toHaveProperty(name);
     return route.fulfill({ headers, json: replies[name] });
   });
@@ -85,4 +89,20 @@ test("the printed scorebook contains only the selected published game or season"
   await page.getByRole("button", { name: "My stats", exact: true }).click();
   await expect(page.locator("#published-box-score")).toContainText("TEST ONLY player");
   await expect(page.getByRole("heading", { name: "No personal stats published for this selection" })).toHaveCount(0);
+  await goToTeamPage(page, "Stats");
+  const stats = page.locator(".team-stats");
+  const row = stats.getByRole("row", { name: /^TEST ONLY player/ });
+  await expect(row.getByRole("cell").nth(0)).toHaveText("2");
+  await expect(row.getByRole("cell").nth(1)).toHaveText("4.0");
+  await expect(row.getByRole("cell").nth(3)).toHaveText("2.0 (1g)");
+  await expect(stats.getByRole("row", { name: /athlete with no published row/ }).getByRole("cell").first()).toHaveText("0");
+  await stats.getByRole("combobox", {name:"Shooter",exact:true}).selectOption("opponent");
+  await expect(stats.locator("figcaption")).toContainText("1 of 1 field goals made");
+  await stats.getByRole("combobox", {name:"Show",exact:true}).selectOption("misses");
+  await expect(stats.locator("figcaption")).toContainText("0 shown");
+  await stats.getByRole("button",{name:"Totals",exact:true}).click();
+  await expect(stats.locator("tfoot td").first()).toHaveText("8");
+  await stats.getByLabel("Games included").selectOption("game:"+game.id);
+  await expect(stats.locator("tfoot td").first()).toHaveText("0");
+
 });

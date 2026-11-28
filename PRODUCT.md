@@ -8,9 +8,9 @@ questions; it is the current planning source of truth.
 
 ## Team hub
 
-Announcements is the signed-in home. The side menu lists Announcements, Games, Practices and Roster, followed by Settings. My profile sits at the bottom. Narrow screens use a Menu button. Settings holds appearance, staff assignment reminders and authorized team management. My profile holds verified account details, team switching and sign-out.
+Announcements is the signed-in home. The side menu lists Announcements, Games, Practices, Stats and Roster, followed by Settings. My profile sits at the bottom. Narrow screens use a Menu button. Settings holds appearance, staff assignment reminders and authorized team management. My profile holds verified account details, team switching and sign-out.
 
-Players open Games for box scores and shot charts, Practices for the plan and drill results, Announcements for team messages, or Roster. Staff open Games for Results or Record stats. Game shot recording opens from the selected game. Coaches and managers can post team announcements; approved players can read them. A player linked by the owner can open Games → My stats to see their own published box scores and shot charts by game or season. Account approval and access recovery stay available to the owner. Practice drills, recording and results belong inside their practice.
+Players open Games for box scores and shot charts, Practices for the plan and drill results, Announcements for team messages, or Roster. Staff open Games for Results or Record stats. Game shot recording opens from the selected game. Coaches and managers can post team announcements; approved players can read them. A player linked by the owner can open Games → My stats to see their own published box scores and shot charts by game or season. Account approval and access recovery stay available to the owner. Stats shows each player’s per-game averages, player and team totals, and filterable game shot charts from published results. Practice drills, recording and results belong inside their practice.
 
 ## Operating context
 

@@ -26,7 +26,7 @@ The operating budget remains strictly $0.
 
 ## Confirmed new direction
 
-- Open the signed-in hub on Announcements. Keep Games, Practices and Roster immediately below it in the side menu, then Settings, with My profile at the bottom. Keep existing game, chart and practice links usable.
+- Open the signed-in hub on Announcements. Keep Games, Practices, Stats and Roster immediately below it in the side menu, then Settings, with My profile at the bottom. Keep existing game, chart and practice links usable.
 
 - Develop the blueprint for a web app with Add Practice beside Add Game.
 - Practices need plans available as PDFs before practice and manager collection

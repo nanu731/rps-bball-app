@@ -13,6 +13,7 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
     back: "m15 5-7 7 7 7",
     check: "m5 12 4 4L19 6",
     info: "M12 11v6M12 7h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+    stats: "M3 3v18h18M7 17v-5M12 17V7M17 17v-8",
     court: "M4 3h16v18H4zM4 12h16M9 3v4h6V3M9 21v-4h6v4",
     calendar: "M5 5h14v16H5zM8 3v4M16 3v4M5 10h14",
     sun: "M12 3v2M12 19v2M3 12h2M19 12h2M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",

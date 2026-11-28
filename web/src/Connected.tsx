@@ -7,6 +7,7 @@ import {
   OwnerApplications,
   type ApplicantDraft,
 } from "./Admission.tsx";
+import { Stats } from "./Stats.tsx";
 import { Results } from "./Results.tsx";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
@@ -98,6 +99,7 @@ const destinations = [
   ["Announcements", "Announcements", "bulletin"],
   ["Published results", "Games", "court"],
   ["Practices & shots", "Practices", "calendar"],
+  ["Stats", "Stats", "stats"],
   ["Roster", "Roster", "players"],
 ];
 
@@ -1877,6 +1879,9 @@ function SharedTeam({
           onDenied={conceal}
           navigationGuard={navigationGuard}
         />
+      ) : section === "Stats" && access ? (
+        <Stats server={server} team={team.id} games={games} activeRoster={roster}
+          roster={Array.from(new Map([...revisions, ...roster].map(p => [p.id, p])).values())} onDenied={conceal} />
       ) : section === "Roster" && access ? (
         <Roster
           server={server}

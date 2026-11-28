@@ -31,7 +31,7 @@ The owner can change individual permissions. Use the controls shown for your acc
 6. Return to TeamStats. If you see the sign-in form, select **Sign in**, enter your email and TeamStats password, and press **Sign in**.
 7. Look for **Awaiting owner approval**. If **Request team access** appears, enter your name and role, then press **Send access request**. Pending users see a short preview explaining the hub. Real team data becomes available after approval.
 8. TeamStats checks approval when you return. After approval, the team hub opens. Tap **Check approval status** to check immediately. An owner notification issue leaves the request saved. Use **Retry owner notification** if offered. If the request was declined or your team access needs attention, contact the team owner privately.
-9. If prompted, choose your team. The hub opens on **Announcements**. Use the left menu for **Games**, **Practices** or **Roster**. On a phone, tap **Menu** first. To switch teams later, open **My profile → Team**.
+9. If prompted, choose your team. The hub opens on **Announcements**. Use the left menu for **Games**, **Practices**, **Stats** or **Roster**. On a phone, tap **Menu** first. To switch teams later, open **My profile → Team**.
 
 ## Return, change devices and sign out
 
@@ -48,6 +48,12 @@ The owner can change individual permissions. Use the controls shown for your acc
 2. Press **Send reset link** (or **Request reset email**) once and read the on-screen confirmation. Check your inbox and spam folder. The same confirmation protects everyone's privacy whether or not an address is registered.
 3. Open the latest reset email in the same browser that started the request. On **Choose a new password**, enter and confirm a fresh password, then press **Save new password**. Wait for the password-updated confirmation.
 4. Sign in with that email and new password if prompted. Team role and approval remain attached to your existing account. If a link expired, was already used or opened under a different session, start a fresh reset for your own email. A shared-device user should check the signed-in identity before continuing.
+
+## Explore game stats
+
+1. Open **Stats** below **Practices**. **Games included** starts with all games. Choose a season or a single game to narrow the page.
+2. **Per game** shows each player’s averages and how many games have recorded entries. **Totals** shows the combined player and team box score. Open **Shooting** there for shooting percentages.
+3. Under **Shot chart**, choose a shooter, shot type and whether to display makes, misses or both. Hiding marks keeps the shooting percentage based on all matching attempts. If a game has multiple published charts, choose the one to include.
 
 ## Read and post announcements
 

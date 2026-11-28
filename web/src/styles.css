@@ -2510,3 +2510,9 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
   color: var(--muted);
   margin: .5rem 0 0;
 }
+
+.team-stats h1 { margin: 0; font: bold clamp(2rem,4vw,3.4rem)/1.1 var(--display); color: var(--accent); }
+.team-stats h2 { margin-block: 1.75rem .75rem; }
+.stats-scope { max-width: 24rem; }
+.stats-filters { grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); }
+.team-stats .published-court { max-width: 42rem; }
