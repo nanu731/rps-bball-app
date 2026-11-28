@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { currentObservations, entryError, type Observation } from "./domain.ts";
+import { currentObservations, entryError, type Observation, type Player } from "./domain.ts";
 import { shootingFormats } from "./practice-shooting.ts";
 import { CoreServer, ServerError } from "./server.ts";
 import { SpotChart } from "./SpotChart.tsx";
@@ -23,12 +23,13 @@ type PracticeRow = {
 };
 type Attempt = ReturnType<typeof readShots>[number] & { date: string };
 
-export function PersonalPracticeStats({ server, team, player, name, onDenied }: {
-  server: CoreServer; team: string; player: string; name: string; onDenied: () => void;
+export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
+  server: CoreServer; team: string; player?: string; roster: Player[]; onDenied: () => void;
 }) {
   const [attempts, setAttempts] = useState<Attempt[] | null>(null);
   const [error, setError] = useState("");
   const [reload, retry] = useState(0);
+  const [shooter, setShooter] = useState("");
   const [format, setFormat] = useState("all");
   const [date, setDate] = useState("all");
 
@@ -52,8 +53,8 @@ export function PersonalPracticeStats({ server, team, player, name, onDenied }: 
           throw Error("These saved practice results could not be matched to this team.");
         }
         return readShots(currentObservations(saved.observations), saved.observations)
-          .filter((shot) => shot.playerID.toLowerCase() === player)
-          .map((shot) => ({ ...shot, date: saved.date }));
+          .filter((shot) => !player || shot.playerID.toLowerCase() === player)
+          .map((shot) => ({ ...shot, playerID: shot.playerID.toLowerCase(), date: saved.date }));
       });
       if (current) setAttempts(shots);
     }
@@ -67,10 +68,14 @@ export function PersonalPracticeStats({ server, team, player, name, onDenied }: 
 
   if (error) return <Notice error>{error} <button onClick={() => retry(n => n + 1)}>Retry practice stats</button></Notice>;
   if (!attempts) return <p role="status">Loading practice shooting…</p>;
-  if (!attempts.length) return <p>No practice shooting attempts have been saved for you yet.</p>;
+  if (!attempts.length) return <p>{player ? "No practice shooting attempts have been saved for you yet." : "No practice shooting attempts have been saved for this team yet."}</p>;
 
+  const labels = new Map(roster.map(p => [p.id.toLowerCase(), p.number ? `#${p.number} ${p.name}` : p.name]));
+  const shooters = [...new Set(attempts.map(shot => shot.playerID))];
+  const playerLabel = (id: string) => labels.get(id) ?? "Former roster player";
+  const name = player || shooter ? playerLabel(player || shooter) : "Team";
   const dates = [...new Set(attempts.map((shot) => shot.date))].sort().reverse();
-  const filtered = attempts.filter((shot) => (format === "all" || String(shot.format) === format)
+  const filtered = attempts.filter((shot) => (!shooter || shot.playerID === shooter) && (format === "all" || String(shot.format) === format)
     && (date === "all" || shot.date === date));
   // The two protocols use different saved labels for the same top-of-key three.
   const chartSpot = (spot: string) => spot === "Top of the key" ? "Top of key three" : spot;
@@ -80,6 +85,13 @@ export function PersonalPracticeStats({ server, team, player, name, onDenied }: 
   const made = filtered.filter((shot) => shot.make).length;
   return <section aria-label="Practice shooting">
     <div className="field-grid stats-filters">
+      {!player && <label className="field">Player
+        <select value={shooter} onChange={e => setShooter(e.target.value)}>
+          <option value="">All players</option>
+          {shooters.sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), undefined, { numeric: true })).map(id =>
+            <option key={id} value={id}>{playerLabel(id)}</option>)}
+        </select>
+      </label>}
       <label className="field">Drill
         <select value={format} onChange={e => setFormat(e.target.value)}>
           <option value="all">All shooting drills</option>
@@ -95,7 +107,7 @@ export function PersonalPracticeStats({ server, team, player, name, onDenied }: 
     </div>
     {filtered.length ? <>
       <p>{made} made · {filtered.length - made} missed · {filtered.length} {filtered.length === 1 ? "attempt" : "attempts"}</p>
-      <SpotChart key={format + date} name={name} locations={locations}
+      <SpotChart key={[shooter, format, date].join(":")} name={name} locations={locations}
         shots={filtered.map(shot => ({ ...shot, spot: chartSpot(shot.spot) }))} />
     </> : <p>No practice shooting attempts for this selection.</p>}
   </section>;

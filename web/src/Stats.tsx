@@ -9,7 +9,7 @@ import {
   summarizeResults,
   type Results,
 } from "./results.ts";
-import { PersonalPracticeStats } from "./PersonalPracticeStats.tsx";
+import { PracticeShotCharts } from "./PersonalPracticeStats.tsx";
 import { CoreServer, ServerError, type Game } from "./server.ts";
 import { Notice, Scroller, Tabs } from "./ui.tsx";
 
@@ -69,7 +69,7 @@ export function Stats({
   onDenied: () => void;
 }) {
   const [view, setView] = useState("");
-  const [category, setCategory] = useState("Games");
+  const [category, setCategory] = useState("Game stats");
   const [scope, setScope] = useState("");
   const [setup, setSetup] = useState<{
     ownPlayer: string;
@@ -78,8 +78,8 @@ export function Stats({
   } | null>(null);
   const ownPlayer = setup?.ownPlayer ?? "";
   const playerView = setup?.playerView ?? false;
-  const personal = playerView && view !== "Team stats";
-  const practice = personal && !!ownPlayer && category === "Practices";
+  const personal = playerView && (view ? view === "My stats" : !!ownPlayer);
+  const practice = category === "Practice shot charts";
   const seasons = setup?.seasons ?? [];
   const latest = personal ? seasons.at(-1) : undefined;
   const selection = scope || (latest ? "season:" + latest.id : "all");
@@ -252,7 +252,6 @@ export function Stats({
                 setDetail("");
                 setScope("");
                 setMode("Per game");
-                setCategory("Games");
                 setView(next);
               }
             }}
@@ -266,8 +265,8 @@ export function Stats({
             {profile.name}
           </h2>
         )}
-        {personal && ownPlayer && (
-          <Tabs items={["Games", "Practices"]} label="My stats category" value={category}
+        {setup && (!personal || !!ownPlayer) && (
+          <Tabs items={["Game stats", "Practice shot charts"]} label="Stats category" value={category}
             onChange={setCategory} />
         )}
         {setup && !practice && (games.length > 0 || seasons.length > 0) && (!personal || !!ownPlayer) && (
@@ -304,9 +303,9 @@ export function Stats({
             </select>
           </label>
         )}
-        {practice ? (
-          <PersonalPracticeStats key={ownPlayer} server={server} team={team} player={ownPlayer}
-            name={profile?.name ?? "My practice shooting"} onDenied={onDenied} />
+        {setup && practice && (!personal || !!ownPlayer) ? (
+          <PracticeShotCharts key={team + ":" + (personal ? ownPlayer : "team")} server={server} team={team}
+            player={personal ? ownPlayer : undefined} roster={roster} onDenied={onDenied} />
         ) : error ? (
           <Notice error>
             {error}{" "}

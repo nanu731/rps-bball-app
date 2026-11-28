@@ -135,6 +135,12 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
         web_sessions: [],
         web_team_work: [],
       };
+      if (name === "web_sessions" && new URL(request.url()).searchParams.get("kind") === "eq.practice" && role !== "reviewer") {
+        replies.web_sessions = [{ id: "practice", team_id: team, kind: "practice", accepted_snapshot_id: "saved",
+          saved: { id: "saved", team_id: team, session_id: "practice", practice_id: "practice", kind: "practice", date: "2037-01-02",
+            observations: [{ id: "shot", playerID: "sample-player", note: "Hoop 1 · 1 · Right elbow",
+              values: { made: "1", attempts: "1" }, template: { id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa03" } }] } }];
+      }
       expect(replies, name).toHaveProperty(name);
       return route.fulfill({ json: replies[name], headers });
     });
@@ -143,6 +149,18 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
     if (role === "player") await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Test announcement" })).toBeVisible();
+    await goToTeamPage(page, "Stats");
+    const stats = page.locator(".team-stats");
+    if (role === "player") await stats.getByRole("button", { name: "Team stats", exact: true }).click();
+    await stats.getByRole("button", { name: "Practice shot charts", exact: true }).click();
+    if (role === "reviewer") {
+      await expect(stats.getByText("No practice shooting attempts have been saved for this team yet.")).toBeVisible();
+    } else {
+      await expect(stats.getByRole("region", { name: "Team shot chart", exact: true })).toBeVisible();
+      await expect(stats.getByText("1 made · 0 missed · 1 attempt")).toBeVisible();
+    }
+    await expect(stats.getByLabel("Games included")).toHaveCount(0);
+    await goToTeamPage(page, "Announcements");
     if (role === "owner") {
       await goToTeamPage(page, "Games");
       const grouping = page.getByRole("button", {name: "Group games by season"});
@@ -222,7 +240,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
       await page.getByRole("button", { name: "My stats", exact: true }).click();
       const personal = page.locator(".team-stats");
       await expect(personal.getByRole("button", {name: "My stats", exact: true})).toHaveAttribute("aria-current", "page");
-      await expect(personal.getByRole("navigation", {name: "My stats category"}).getByRole("button", {name: "Practices"})).toBeVisible();
+      await expect(personal.getByRole("navigation", {name: "Stats category"}).getByRole("button", {name: "Practice shot charts"})).toBeVisible();
       await goToTeamPage(page, "Roster");
     } else {
       await expect(page.getByRole("heading", { name: "No players yet" })).toBeVisible();
