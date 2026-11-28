@@ -161,8 +161,9 @@ they are requirements, not claims that the current app implements them.
   when saving a player. A profile photo is optional and team-only. Keep existing
   roster identities and recorded stat history. Signup never creates a roster entry.
   During Player approval the owner may link an existing player, or leave the account
-  unlinked and link it later. Linked players open My stats within Games for published
-  game and season results. Other approved members retain shared team results.
+  unlinked and link it later. Stats defaults to My stats for players and Team stats for coaches, managers and the owner.
+  Personal results use the owner-confirmed roster link, default to the latest configured season
+  (all games when there is no season), and remain available within Games.
 - Practice plans support BOTH PDF upload and the editable plan builder. Make
   shared upcoming plans readable before practice, independently of publication
   of collected practice results. Do not promise PDF-to-editable-plan conversion.

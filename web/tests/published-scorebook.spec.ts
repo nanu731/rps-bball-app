@@ -33,7 +33,7 @@ test("the printed scorebook contains only the selected published game or season"
         { id: player, display_name: "TEST ONLY player", jersey_number: "02", version: 1, archived_at: null },
         { id: "test-current-athlete", display_name: "TEST ONLY athlete with no published row", jersey_number: "03", version: 1, archived_at: null },
       ],
-      roster_entry_revisions: [], web_sessions: [], team_player_accounts: [{ player_id: linkedPlayer }], web_team_work: [],
+      roster_entry_revisions: [], web_sessions: [], team_player_accounts: linkedPlayer ? [{ player_id: linkedPlayer }] : [], web_team_work: [],
       web_seasons: seasons, web_season_games: [{ game_id: game.id, season_id: season.id }],
       web_results: { games: [game], charts: [{ id: "test-chart", game_id: game.id, title: "TEST ONLY chart",
         snapshot_id: "test-published-chart", players: [], events: [
@@ -95,6 +95,22 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(row.getByRole("cell").nth(0)).toHaveText("2");
   await expect(row.getByRole("cell").nth(1)).toHaveText("4.0");
   await expect(row.getByRole("cell").nth(3)).toHaveText("2.0 (1g)");
+  await expect(stats.getByRole("button",{name:"My stats",exact:true})).toHaveAttribute("aria-current","page");
+  await expect(stats.getByRole("heading",{name:"#02 TEST ONLY player"})).toBeVisible();
+  await expect(stats.getByRole("row",{name:/athlete with no published row/})).toHaveCount(0);
+  await expect(stats.getByLabel("Shooter",{exact:true})).toHaveCount(0);
+  await expect(stats.locator("figcaption")).toContainText("0 of 1");
+  await stats.getByLabel("Shot type").selectOption("3");
+  await expect(stats.locator("figcaption")).toContainText("No recorded shots");
+  const recent = stats.getByRole("button",{name:game.date+" · "+game.opponent});
+  await recent.click();
+  await expect(stats.locator(".game-box:visible tfoot")).toContainText("Player total");
+  await stats.getByRole("button",{name:"Back to My stats",exact:true}).click();
+  await expect(recent).toBeFocused();
+  await expect(stats.getByLabel("Shot type")).toHaveValue("3");
+  await stats.getByRole("button",{name:"Totals",exact:true}).click();
+  await expect(stats.locator("tfoot td").first()).toHaveText("8");
+  await stats.getByRole("button",{name:"Team stats",exact:true}).click();
   await expect(stats.getByRole("row", { name: /athlete with no published row/ }).getByRole("cell").first()).toHaveText("0");
   await stats.getByRole("combobox", {name:"Shooter",exact:true}).selectOption("opponent");
   await expect(stats.locator("figcaption")).toContainText("1 of 1 field goals made");
@@ -105,4 +121,20 @@ test("the printed scorebook contains only the selected published game or season"
   await stats.getByLabel("Games included").selectOption("game:"+game.id);
   await expect(stats.locator("tfoot td").first()).toHaveText("0");
 
+  seasons = [season];
+  linkedPlayer = "test-current-athlete";
+  await goToTeamPage(page, "Announcements");
+  await goToTeamPage(page, "Stats");
+  await expect(stats.getByLabel("Games included")).toHaveValue("season:"+season.id);
+  await expect(stats.getByRole("heading",{name:/#03 TEST ONLY athlete/})).toBeVisible();
+  await expect(stats.getByText("No personal box score recorded for these games yet.")).toBeVisible();
+  await expect(stats.getByText(/Ask the team owner to link/)).toHaveCount(0);
+  await expect(stats.getByRole("heading",{name:"Recent games"})).toHaveCount(0);
+  linkedPlayer = "";
+  await goToTeamPage(page, "Announcements");
+  await goToTeamPage(page, "Stats");
+  await expect(stats.getByText(/Ask the team owner to link/)).toBeVisible();
+  await expect(stats.getByRole("table")).toHaveCount(0);
+  await stats.getByRole("button",{name:"Team stats"}).click();
+  await expect(row).toBeVisible();
 });

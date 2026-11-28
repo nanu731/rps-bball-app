@@ -2515,3 +2515,5 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
 .stats-scope { max-width: 24rem; }
 .stats-filters { grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); }
 .team-stats .published-court { max-width: 42rem; }
+.stats-games { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.stats-games button { text-align: start; }

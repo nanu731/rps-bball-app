@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { boxFigures } from "./box-score.ts";
 import { CourtDiagram } from "./Capture.tsx";
 import { entryError, type Player } from "./domain.ts";
@@ -12,6 +12,13 @@ import {
 import { CoreServer, ServerError, type Game } from "./server.ts";
 import { Notice, Scroller, Tabs } from "./ui.tsx";
 
+function accessDenied(e: unknown) {
+  return (
+    e instanceof ServerError &&
+    ["401", "403", "42501", "account_changed"].includes(e.code)
+  );
+}
+
 const averages = ["PTS", "REB", "AST", "STL", "BLK", "TOV"] as const;
 
 export function Stats({
@@ -20,6 +27,8 @@ export function Stats({
   games,
   roster,
   activeRoster,
+  actor,
+  isOwner,
   onDenied,
 }: {
   server: CoreServer;
@@ -27,30 +36,91 @@ export function Stats({
   games: Game[];
   roster: Player[];
   activeRoster: Player[];
+  actor: string;
+  isOwner: boolean;
   onDenied: () => void;
 }) {
-  const [scope, setScope] = useState("all");
-  const [seasons, setSeasons] = useState<{ id: string; name: string }[]>([]);
+  const [view, setView] = useState("");
+  const [scope, setScope] = useState("");
+  const [setup, setSetup] = useState<{
+    ownPlayer: string;
+    playerView: boolean;
+    seasons: { id: string; name: string }[];
+  } | null>(null);
+  const ownPlayer = setup?.ownPlayer ?? "";
+  const playerView = setup?.playerView ?? false;
+  const personal = playerView && view !== "Team stats";
+  const seasons = setup?.seasons ?? [];
+  const latest = personal ? seasons.at(-1) : undefined;
+  const selection = scope || (latest ? "season:" + latest.id : "all");
+  const [detail, setDetail] = useState("");
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const detailBack = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (detail) detailBack.current?.focus();
+    else opener.current?.focus();
+  }, [detail]);
   const [data, setData] = useState<Results | null>(null);
   const [error, setError] = useState("");
   const [reload, retry] = useState(0);
   const [mode, setMode] = useState("Per game");
   useEffect(() => {
     let current = true;
-    const denied = (e: unknown) =>
-      e instanceof ServerError &&
-      ["401", "403", "42501", "account_changed"].includes(e.code);
+    setSetup(null);
+    setData(null);
+    setError("");
+    async function identify() {
+      const [seasons, links, staff] = await Promise.all([
+        server.rows<{ id: string; name: string }>(
+          "web_seasons",
+          "id,name",
+          { team_id: team },
+          "created_at,id",
+        ),
+        isOwner
+          ? []
+          : server.rows<{ player_id: string }>(
+              "team_player_accounts",
+              "player_id",
+              { team_id: team, user_id: actor },
+              "user_id",
+            ),
+        // This existing read identifies the team's current coach/manager preset, even after a role change.
+        isOwner
+          ? { can_post: true }
+          : server.command<{ can_post: boolean }>(
+              team,
+              "web_announcements",
+              {},
+            ),
+      ]);
+      if (!current) return;
+      if (links.length > 1)
+        throw Error(
+          "Your roster link could not be confirmed. Ask the team owner for help.",
+        );
+      const ownPlayer = links[0]?.player_id.toLowerCase() ?? "";
+      if (typeof staff.can_post !== "boolean")
+        throw Error("Your team role could not be confirmed.");
+      setSetup({ ownPlayer, seasons, playerView: !staff.can_post });
+    }
+    identify().catch((e) => {
+      if (current) {
+        if (accessDenied(e)) onDenied();
+        else setError(entryError(e));
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [server, team, actor, isOwner, reload]);
+  useEffect(() => {
+    let current = true;
+    if (!setup || (personal && !ownPlayer)) return;
     async function load() {
       setData(null);
       setError("");
       try {
-        const options = await server.rows<{ id: string; name: string }>(
-          "web_seasons",
-          "id,name",
-          { team_id: team },
-        );
-        if (!current) return;
-        setSeasons(options);
         const result: Results = { games: [], versions: [], charts: [] };
         const gameIds = new Set(games.map((g) => g.id));
         async function read(gameId: string | null, seasonId: string | null) {
@@ -71,10 +141,10 @@ export function Stats({
           }
           return part;
         }
-        if (scope.startsWith("season:")) {
-          Object.assign(result, await read(null, scope.slice(7)));
+        if (selection.startsWith("season:")) {
+          Object.assign(result, await read(null, selection.slice(7)));
         } else {
-          const ids = scope === "all" ? [...gameIds] : [scope.slice(5)];
+          const ids = selection === "all" ? [...gameIds] : [selection.slice(5)];
           for (let i = 0; current && i < ids.length; i += 4) {
             const batch = await Promise.all(
               ids.slice(i, i + 4).map((id) => read(id, null)),
@@ -91,7 +161,7 @@ export function Stats({
         setData(result);
       } catch (e) {
         if (!current) return;
-        if (denied(e)) onDenied();
+        if (accessDenied(e)) onDenied();
         else setError(entryError(e));
       }
     }
@@ -99,8 +169,15 @@ export function Stats({
     return () => {
       current = false;
     };
-  }, [server, team, games, scope, reload]);
-  const box = data ? publishedBoxRows(data, roster) : null;
+  }, [server, team, setup, personal, ownPlayer, games, selection]);
+  const box =
+    data && setup && (!personal || ownPlayer)
+      ? publishedBoxRows(
+          data,
+          roster,
+          personal ? ownPlayer || undefined : undefined,
+        )
+      : null;
   const rows = (box?.rows ?? [])
     .map((row) => ({
       ...row,
@@ -112,149 +189,282 @@ export function Stats({
   const recorded = new Set(rows.map((row) => row.id));
   const averageRows = [
     ...rows,
-    ...activeRoster
+    ...(personal ? [] : activeRoster)
       .filter((p) => !recorded.has(p.id.toLowerCase()))
       .map((p) => ({ ...p, lines: [] })),
   ];
+  const profile = personal
+    ? roster.find((p) => p.id.toLowerCase() === ownPlayer)
+    : undefined;
+  const personalGames =
+    personal && data && ownPlayer
+      ? data.games
+          .filter(
+            (g) =>
+              data.versions.some(
+                (v) =>
+                  v.game_id === g.id &&
+                  v.dataset_type === "box_scores" &&
+                  v.records.some(
+                    (r) =>
+                      r.playerID?.toLowerCase() === ownPlayer &&
+                      Object.values(r.values ?? {}).some(
+                        (value) => value != null,
+                      ),
+                  ),
+              ) ||
+              data.charts.some(
+                (c) =>
+                  c.game_id === g.id &&
+                  c.events.some(
+                    (e) =>
+                      e.team === "ours" &&
+                      e.playerID?.toLowerCase() === ownPlayer &&
+                      (e.kind === "shot" || e.kind === "freeThrow"),
+                  ),
+              ),
+          )
+          .sort((a, b) => b.date.localeCompare(a.date))
+      : [];
+  const selectedGame = personalGames.find((g) => g.id === detail);
+  const report =
+    data && selectedGame
+      ? {
+          games: [selectedGame],
+          versions: data.versions.filter((v) => v.game_id === detail),
+          charts: data.charts.filter((c) => c.game_id === detail),
+        }
+      : null;
+  const showingGame = !!(report && selectedGame);
   return (
     <section className="team-stats">
       <div className="section-heading">
         <h1>Stats</h1>
       </div>
-      <label className="field stats-scope">
-        Games included
-        <select
-          value={scope}
-          onChange={(e) => {
-            setData(null);
-            setScope(e.target.value);
-          }}
-        >
-          <option value="all">All games</option>
-          {!!seasons.length && (
-            <optgroup label="Seasons">
-              {seasons.map((s) => (
-                <option key={s.id} value={"season:" + s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {!!games.length && (
-            <optgroup label="Games">
-              {[...games]
-                .sort((a, b) => b.date.localeCompare(a.date))
-                .map((g) => (
-                  <option key={g.id} value={"game:" + g.id}>
-                    {g.date} · {g.opponent}
-                  </option>
-                ))}
-            </optgroup>
-          )}
-        </select>
-      </label>
-      {error ? (
-        <Notice error>
-          {error}{" "}
-          <button onClick={() => retry((n) => n + 1)}>Retry stats</button>
-        </Notice>
-      ) : !data ? (
-        <p role="status">Loading stats…</p>
-      ) : (
-        <>
-          <h2>Player and team stats</h2>
-          {averageRows.length ? (
-            <>
-              <Tabs
-                items={["Per game", "Totals"]}
-                label="Stat display"
-                value={mode}
-                onChange={setMode}
-              />
-              {mode === "Totals" ? (
-                rows.length ? (
-                  <GameBoxScore rows={rows} showHeading={false} />
-                ) : (
-                  <p>No recorded totals yet.</p>
-                )
-              ) : (
-                <>
-                  <Scroller label="Player per-game averages">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th scope="col">Player</th>
-                          <th scope="col">Games recorded</th>
-                          {averages.map((k) => (
-                            <th key={k} scope="col">
-                              {k}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {averageRows.map((row) => {
-                          const lines = row.lines.map((line) =>
-                            boxFigures([line]),
-                          );
-                          return (
-                            <tr key={row.id}>
-                              <th scope="row">{row.name}</th>
-                              <td>{lines.length}</td>
-                              {averages.map((k) => {
-                                const known = lines.flatMap((line) =>
-                                  line[k] === null ? [] : [line[k]],
-                                );
-                                return (
-                                  <td key={k}>
-                                    {known.length
-                                      ? (
-                                          known.reduce((a, b) => a + b, 0) /
-                                          known.length
-                                        ).toFixed(1)
-                                      : "–"}
-                                    {known.length > 0 &&
-                                      known.length < lines.length && (
-                                        <small> ({known.length}g)</small>
-                                      )}
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </Scroller>
-                  <p className="muted">
-                    Each average uses games with that stat recorded. A smaller
-                    game count appears beside the average. A dash means no
-                    entry.
-                  </p>
-                </>
+      <div hidden={showingGame}>
+        {playerView ? (
+          <Tabs
+            label="Stats view"
+            items={["My stats", "Team stats"]}
+            value={personal ? "My stats" : "Team stats"}
+            onChange={(next) => {
+              if (next !== (personal ? "My stats" : "Team stats")) {
+                setData(null);
+                setDetail("");
+                setScope("");
+                setMode("Per game");
+                setView(next);
+              }
+            }}
+          />
+        ) : (
+          setup && <h2>Team stats</h2>
+        )}
+        {profile && (
+          <h2>
+            {profile.number && "#" + profile.number + " "}
+            {profile.name}
+          </h2>
+        )}
+        {setup && (!personal || !!ownPlayer) && (
+          <label className="field stats-scope">
+            Games included
+            <select
+              value={selection}
+              onChange={(e) => {
+                setData(null);
+                setScope(e.target.value);
+              }}
+            >
+              <option value="all">All games</option>
+              {!!seasons.length && (
+                <optgroup label="Seasons">
+                  {seasons.map((s) => (
+                    <option key={s.id} value={"season:" + s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
               )}
-            </>
-          ) : (
-            <p>No player box scores for these games yet.</p>
-          )}
-          {!!box?.chartGames.length && (
-            <p className="muted">
-              Recorded court shots supply the shooting totals for{" "}
-              {box.chartGames.length}{" "}
-              {box.chartGames.length === 1 ? "game" : "games"}. Coverage may be
-              partial.
-            </p>
-          )}
-          <StatsCourt key={scope} data={data} roster={roster} />
-        </>
+              {!!games.length && (
+                <optgroup label="Games">
+                  {[...games]
+                    .sort((a, b) => b.date.localeCompare(a.date))
+                    .map((g) => (
+                      <option key={g.id} value={"game:" + g.id}>
+                        {g.date} · {g.opponent}
+                      </option>
+                    ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
+        )}
+        {error ? (
+          <Notice error>
+            {error}{" "}
+            <button onClick={() => retry((n) => n + 1)}>Retry stats</button>
+          </Notice>
+        ) : personal && ownPlayer === "" ? (
+          <p>
+            Your account is approved. Ask the team owner to link it to your
+            roster entry to see your stats here.
+          </p>
+        ) : !data || !setup ? (
+          <p role="status">Loading stats…</p>
+        ) : (
+          <>
+            {!personal && playerView && <h2>Team stats</h2>}
+            {averageRows.length ? (
+              <>
+                <Tabs
+                  items={["Per game", "Totals"]}
+                  label="Stat display"
+                  value={mode}
+                  onChange={setMode}
+                />
+                {mode === "Totals" ? (
+                  rows.length ? (
+                    <GameBoxScore
+                      rows={rows}
+                      teamLabel={personal ? "Player total" : "Team"}
+                      showHeading={false}
+                    />
+                  ) : (
+                    <p>No recorded totals yet.</p>
+                  )
+                ) : (
+                  <>
+                    <Scroller label="Player per-game averages">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th scope="col">Player</th>
+                            <th scope="col">Games recorded</th>
+                            {averages.map((k) => (
+                              <th key={k} scope="col">
+                                {k}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {averageRows.map((row) => {
+                            const lines = row.lines.map((line) =>
+                              boxFigures([line]),
+                            );
+                            return (
+                              <tr key={row.id}>
+                                <th scope="row">{row.name}</th>
+                                <td>{lines.length}</td>
+                                {averages.map((k) => {
+                                  const known = lines.flatMap((line) =>
+                                    line[k] === null ? [] : [line[k]],
+                                  );
+                                  return (
+                                    <td key={k}>
+                                      {known.length
+                                        ? (
+                                            known.reduce((a, b) => a + b, 0) /
+                                            known.length
+                                          ).toFixed(1)
+                                        : "–"}
+                                      {known.length > 0 &&
+                                        known.length < lines.length && (
+                                          <small> ({known.length}g)</small>
+                                        )}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </Scroller>
+                    <p className="muted">
+                      Each average uses games with that stat recorded. A smaller
+                      game count appears beside the average. A dash means no
+                      entry.
+                    </p>
+                  </>
+                )}
+              </>
+            ) : (
+              <p>
+                {personal
+                  ? "No personal box score recorded for these games yet."
+                  : "No player box scores for these games yet."}
+              </p>
+            )}
+            {!!box?.chartGames.length && (
+              <p className="muted">
+                Recorded court shots supply the shooting totals for{" "}
+                {box.chartGames.length}{" "}
+                {box.chartGames.length === 1 ? "game" : "games"}. Coverage may
+                be partial.
+              </p>
+            )}
+            <StatsCourt
+              key={selection + view}
+              data={data}
+              roster={roster}
+              player={personal ? (ownPlayer ?? undefined) : undefined}
+            />
+            {personalGames.length > 0 && (
+              <section>
+                <h2>Recent games</h2>
+                <ul className="stats-games">
+                  {personalGames.map((g) => (
+                    <li key={g.id}>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          opener.current = e.currentTarget;
+                          setDetail(g.id);
+                        }}
+                      >
+                        <time dateTime={g.date}>{g.date}</time> · {g.opponent}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
+      </div>
+      {report && selectedGame && ownPlayer && (
+        <section>
+          <button type="button" ref={detailBack} onClick={() => setDetail("")}>
+            Back to My stats
+          </button>
+          <h2>
+            {selectedGame.date} · {selectedGame.opponent}
+          </h2>
+          <GameBoxScore
+            rows={publishedBoxRows(report, roster, ownPlayer).rows}
+            teamLabel="Player total"
+          />
+          <StatsCourt data={report} roster={roster} player={ownPlayer} />
+        </section>
       )}
     </section>
   );
 }
 
-function StatsCourt({ data, roster }: { data: Results; roster: Player[] }) {
+function StatsCourt({
+  data,
+  roster,
+  player,
+}: {
+  data: Results;
+  roster: Player[];
+  player?: string;
+}) {
   const [choices, setChoices] = useState<Record<string, string>>({});
-  const [who, setWho] = useState("ours");
+  const [shooter, setWho] = useState("ours");
+  const who = player ?? shooter;
   const [value, setValue] = useState("all");
   const [outcome, setOutcome] = useState("all");
   const selected = selectedCharts(data, choices);
@@ -314,18 +524,20 @@ function StatsCourt({ data, roster }: { data: Results; roster: Player[] }) {
             );
           })}
           <div className="field-grid stats-filters">
-            <label className="field">
-              Shooter
-              <select value={who} onChange={(e) => setWho(e.target.value)}>
-                <option value="ours">Our team</option>
-                <option value="opponent">Opponent</option>
-                {Array.from(players, ([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!player && (
+              <label className="field">
+                Shooter
+                <select value={who} onChange={(e) => setWho(e.target.value)}>
+                  <option value="ours">Our team</option>
+                  <option value="opponent">Opponent</option>
+                  {Array.from(players, ([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="field">
               Shot type
               <select value={value} onChange={(e) => setValue(e.target.value)}>
@@ -349,7 +561,9 @@ function StatsCourt({ data, roster }: { data: Results; roster: Player[] }) {
           <figure className="published-court">
             <figcaption aria-live="polite">
               <strong>
-                {made} of {shots.length} field goals made
+                {shots.length
+                  ? made + " of " + shots.length + " field goals made"
+                  : "No recorded shots for this selection"}
                 {shots.length > 0 &&
                   " · " + ((100 * made) / shots.length).toFixed(1) + "%"}
               </strong>

@@ -158,6 +158,11 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       await expect(menu).toBeFocused();
       await expect(menu).toHaveAttribute("aria-expanded", "false");
     }
+    if (staff) {
+      await goToTeamPage(page, "Stats");
+      await expect(page.getByRole("heading", { name: "Team stats", exact:true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "My stats", exact:true })).toHaveCount(0);
+    }
     await goToTeamPage(page, "Settings");
     await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Manage team", exact: true })).toHaveCount(0);

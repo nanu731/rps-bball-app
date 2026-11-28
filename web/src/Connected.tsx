@@ -1881,7 +1881,8 @@ function SharedTeam({
           navigationGuard={navigationGuard}
         />
       ) : section === "Stats" && access ? (
-        <Stats server={server} team={team.id} games={games} activeRoster={roster}
+        <Stats key={access.access_revision} server={server} team={team.id} actor={actor}
+          isOwner={access.is_owner} games={games} activeRoster={roster}
           roster={Array.from(new Map([...revisions, ...roster].map(p => [p.id, p])).values())} onDenied={conceal} />
       ) : section === "Roster" && access ? (
         <Roster
