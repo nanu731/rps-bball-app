@@ -28,7 +28,7 @@ export function GameBoxScore({
   showHeading = true,
   totals = boxFigures(rows.flatMap(p => p.lines)),
 }: {
-  rows: { id: string; name: string; number?: string; lines: StatLine[] }[];
+  rows: { id: string; name: string; number?: string; lines: StatLine[]; didNotPlay?: boolean }[];
   teamLabel?: string;
   showHeading?: boolean;
   totals?: ReturnType<typeof boxFigures>;
@@ -93,7 +93,9 @@ export function GameBoxScore({
                       <span>{p.name}</span>
                     </span>
                   </th>
-                  {keys.map((k) => (
+                  {p.didNotPlay ? (
+                    <td colSpan={keys.length}>Did not play (DNP)</td>
+                  ) : keys.map((k) => (
                     <td key={k}>{s[k] ?? "–"}</td>
                   ))}
                 </tr>

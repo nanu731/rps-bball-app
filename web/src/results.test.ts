@@ -282,3 +282,43 @@ test("linked chart shooting survives nonshooting publication and an official zer
   delete data.charts[1].box_shooting;
   assert.deepEqual(publishedBoxRows(data, []).rows, []);
 });
+
+test("historical DNPs come from saved blank lines and keep appearances and unknown stats distinct", () => {
+  const data = fixture();
+  data.games = data.games.slice(0, 1);
+  data.versions = data.versions.slice(0, 1);
+  data.versions[0].records = [
+    { playerID: "bench", values: { assists: null } },
+    { playerID: "played", values: { points: 0 } },
+    { playerID: "charted", values: {} },
+  ];
+  const player = { id: "today", name: "TEST ONLY current player", version: 1, number: "" };
+  data.charts = [{
+    id: "chart", game_id: "g1", title: "TEST ONLY", snapshot_id: "accepted", players: [player],
+    events: [{ id: "event", kind: "event", team: "ours", playerID: "CHARTED" } as import("./domain.ts").Capture],
+  }];
+  const report = publishedBoxRows(data, [player]);
+  assert.deepEqual(report.rows.map(row => row.id), ["bench", "played", "charted"]);
+  assert.equal(report.rows[0].didNotPlay, true);
+  assert.deepEqual(report.rows[0].lines, []);
+  assert.deepEqual(report.rows[1].lines, [{ points: 0 }]);
+  assert.equal(report.rows[1].gamesPlayed, 1);
+  assert.equal(report.rows[2].gamesPlayed, 1);
+  assert.deepEqual(report.rows[2].lines, [{}]);
+  assert.equal(summarizeResults(data, "bench").fields.assists.missingGames, 0);
+  assert.equal(summarizeResults(data, "charted").fields.assists.missingGames, 1);
+  assert.equal(summarizeResults(data, "today").fields.assists.missingGames, 1);
+  assert.equal(summarizeResults(data).fields.points.missing, 1);
+  assert.equal(summarizeResults(data, "bench").shooting.twos.missing, 0);
+  const season = fixture();
+  season.versions[1].records[0].values = {};
+  const historical = publishedBoxRows(season, []).rows[0];
+  assert.equal(historical.gamesPlayed, 1);
+  assert.equal(historical.lines.length, 1);
+  assert.equal(summarizeResults(season, "p1").fields.points.missingGames, 0);
+  data.games[0].game_roster = [];
+  const pending = publishedBoxRows(data, []).rows[0];
+  assert.equal(pending.didNotPlay, false);
+  assert.equal(pending.gamesPlayed, 0);
+  assert.equal(summarizeResults(data, "bench").fields.assists.missingGames, 1);
+});

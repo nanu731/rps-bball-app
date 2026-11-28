@@ -66,7 +66,7 @@ test("the printed scorebook contains only the selected published game or season"
           { id: "line", kind: "freeThrow", team: "ours", playerID: player, made: true, value: 1 },
           { id: "visitor", kind: "shot", team: "opponent", made: true, value: 2, x: .7, y: .6 },
         ] }], versions: [{ id: "test-published", game_id: game.id,
-        dataset_type: "box_scores", records: [{ playerID: player.toUpperCase(), values: { points: 0, assists: null } }] }] },
+        dataset_type: "box_scores", records: [{ playerID: player.toUpperCase(), values: { points: 0, assists: null } }, { playerID: "test-former-player", values: {} }] }] },
     };
     if (name === "web_results" && route.request().postDataJSON().p_game_id === earlier.id) {
       replies.web_results = { games:[earlier], charts:[], versions:[{id:"first-box",game_id:earlier.id,dataset_type:"box_scores",
@@ -90,6 +90,7 @@ test("the printed scorebook contains only the selected published game or season"
       document.body.dataset.testPrint = scorebook?.textContent ?? "";
     };
   });
+  await expect(page.locator("#published-box-score tbody tr").filter({ hasText: "Former roster player" })).toContainText("Did not play (DNP)");
   const jump = page.getByRole("link", { name: "View shot chart", exact: true });
   await expect(page.locator(".published-court figcaption")).toContainText("0 of 1 field goals made");
   await page.getByRole("button", { name: "Opponent", exact: true }).click();
@@ -174,6 +175,10 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.locator("tfoot td").first()).toHaveText("8");
   await stats.getByLabel("Games included").selectOption("game:"+game.id);
   await expect(stats.locator("tfoot td").first()).toHaveText("0");
+  await expect(stats.locator("tbody tr").filter({ hasText: "Former roster player" })).toContainText("Did not play (DNP)");
+  await stats.getByRole("button", { name: "Per game", exact: true }).click();
+  await expect(stats.getByRole("row", { name: /athlete with no published row/ })).toHaveCount(0);
+  await expect(stats.getByRole("row", { name: /Former roster player/ })).toContainText("DNP");
 
   seasons = [season];
   linkedPlayer = "test-current-athlete";

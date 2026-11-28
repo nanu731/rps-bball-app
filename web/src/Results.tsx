@@ -275,10 +275,10 @@ export function Results({
         ["Game results",scope==="Game"?selectedGame?.opponent:seasons.find(s=>s.id===seasonID)?.name],
         ["Games",captured.games.map(g=>g.date+" "+g.opponent).join(" | ")],
         ["Sources",`${box.officialGames.length} official sheets; ${box.chartGames.length} linked charts contributing shooting; blanks unavailable`],
-        ["Player","Jersey",...metrics],
+        ["Player","Jersey",...(scope === "Game" ? ["Participation"] : []),...metrics],
         ...box.rows.map(player => {
           const figures = boxFigures(player.lines);
-          return [player.name, player.number, ...metrics.map(key => figures[key])];
+          return [player.name, player.number, ...(scope === "Game" ? [player.didNotPlay ? "DNP" : player.gamesPlayed ? "Played" : ""] : []), ...metrics.map(key => figures[key])];
         })
       ]),"text/csv;charset=utf-8");
     } catch(e){ if(active.current && epoch===server.epoch) fail(e); }

@@ -4,7 +4,7 @@ import { safeValue } from "./server.ts";
 import type { StatLine } from "./box-score.ts";
 import { chartShooting } from "./chart-box.ts";
 export type Results = {
-  games: { id: string; opponent: string; date: string }[];
+  games: { id: string; opponent: string; date: string; game_roster?: unknown }[];
   versions: {
     id: string;
     game_id: string;
@@ -33,6 +33,27 @@ export type Subtotal = {
   missing: number;
   missingGames: number;
 };
+function boxParticipation(results: Results) {
+  const status = new Map<string, "played" | "dnp">();
+  const historical = new Set(results.games.filter(g => g.game_roster == null).map(g => g.id));
+  for (const version of results.versions) {
+    if (version.dataset_type !== "box_scores") continue;
+    for (const record of version.records) {
+      if (!record.playerID) continue;
+      const key = version.game_id + ":" + record.playerID.toLowerCase();
+      if (Object.values(record.values ?? {}).some(value => value != null)) status.set(key, "played");
+      else if (historical.has(version.game_id)) status.set(key, "dnp");
+    }
+  }
+  for (const chart of results.charts) {
+    for (const event of chart.events) {
+      if (event.team === "ours" && event.playerID && (event.kind === "event" || event.made != null))
+        status.set(chart.game_id + ":" + event.playerID.toLowerCase(), "played");
+    }
+  }
+  return status;
+}
+
 export function summarizeResults(results: Results, playerID?: string) {
   const versions = new Map<string, Results["versions"][number]>();
   const gameIDs = new Set(results.games.map((g) => g.id));
@@ -48,6 +69,7 @@ export function summarizeResults(results: Results, playerID?: string) {
       );
     versions.set(key, version);
   }
+  const participation = boxParticipation(results);
   const fields: Record<string, Subtotal> = {};
   const shooting = {
     twos: {
@@ -106,6 +128,7 @@ export function summarizeResults(results: Results, playerID?: string) {
       let missingGame = !rows.length;
       if (!rows.length) total.missing++;
       for (const row of rows) {
+        if (field !== "paintTouches" && participation.get(game.id + ":" + row.playerID?.toLowerCase()) === "dnp") continue;
         let value: number | null;
         if (field === "paintTouches") value = numeric(row.total);
         else if (field === "rebounds") {
@@ -137,6 +160,7 @@ export function summarizeResults(results: Results, playerID?: string) {
           ) ?? [];
       if (!rows.length) total.missing++;
       for (const row of rows) {
+        if (participation.get(game.id + ":" + row.playerID?.toLowerCase()) === "dnp") continue;
         const makes = numeric(row.values?.[prefix + "Made"]),
           misses = numeric(row.values?.[prefix + "Missed"]);
         if (makes === null || misses === null) total.missing++;
@@ -284,23 +308,28 @@ export function publishedBoxRows(
       .filter((version) => version.dataset_type === "box_scores")
       .map((version) => [version.game_id, version]),
   );
+  const participation = boxParticipation(results);
   const rows = new Map<
     string,
-    { id: string; name: string; number?: string; lines: StatLine[] }
+    { id: string; name: string; number?: string; lines: StatLine[]; gamesPlayed: number; didNotPlay: boolean }
   >();
   const chartGames: string[] = [];
   const target = playerID?.toLowerCase();
-  function add(id: string, line: StatLine, labels: Player[]) {
+  function add(game: string, id: string, line: StatLine, labels: Player[]) {
     id = id.toLowerCase();
     if (target && id !== target) return;
     const saved = labels.find((player) => player.id.toLowerCase() === id);
+    const status = participation.get(game + ":" + id);
     const row = rows.get(id) ?? {
       id,
       name: saved?.name ?? "Former roster player",
       number: saved?.number,
       lines: [],
+      gamesPlayed: 0,
+      didNotPlay: results.games.length === 1 && status === "dnp",
     };
-    row.lines.push(line);
+    if (status === "played") row.gamesPlayed++;
+    if (status !== "dnp") row.lines.push(line);
     rows.set(id, row);
   }
   for (const game of results.games) {
@@ -320,10 +349,10 @@ export function publishedBoxRows(
     for (const record of box?.records ?? []) {
       if (!record.playerID) continue;
       const id = record.playerID.toLowerCase();
-      add(id, { ...record.values, ...shooting.get(id) }, roster);
+      add(game.id, id, { ...record.values, ...shooting.get(id) }, roster);
       shooting.delete(id);
     }
-    for (const [id, line] of shooting) add(id, line, chart?.players ?? []);
+    for (const [id, line] of shooting) add(game.id, id, line, chart?.players ?? []);
   }
   return {
     rows: [...rows.values()],

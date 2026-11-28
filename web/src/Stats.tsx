@@ -185,20 +185,14 @@ export function Stats({
           personal ? ownPlayer || undefined : undefined,
         )
       : null;
-  const rows = (box?.rows ?? [])
-    .map((row) => ({
-      ...row,
-      lines: row.lines.filter((line) =>
-        Object.values(line).some((v) => v != null && v !== ""),
-      ),
-    }))
-    .filter((row) => row.lines.length);
+  const singleGame = selection.startsWith("game:");
+  const rows = (box?.rows ?? []).filter((row) => row.gamesPlayed > 0 || (singleGame && row.didNotPlay));
   const recorded = new Set(rows.map((row) => row.id));
   const averageRows = [
     ...rows,
-    ...(personal ? [] : activeRoster)
+    ...(personal || singleGame ? [] : activeRoster)
       .filter((p) => !recorded.has(p.id.toLowerCase()))
-      .map((p) => ({ ...p, lines: [] })),
+      .map((p) => ({ ...p, lines: [], gamesPlayed: 0, didNotPlay: false })),
   ];
   const profile = personal
     ? roster.find((p) => p.id.toLowerCase() === ownPlayer)
@@ -215,9 +209,7 @@ export function Stats({
                   v.records.some(
                     (r) =>
                       r.playerID?.toLowerCase() === ownPlayer &&
-                      Object.values(r.values ?? {}).some(
-                        (value) => value != null,
-                      ),
+                      (g.game_roster == null || Object.values(r.values ?? {}).some(value => value != null)),
                   ),
               ) ||
               data.charts.some(
@@ -227,7 +219,7 @@ export function Stats({
                     (e) =>
                       e.team === "ours" &&
                       e.playerID?.toLowerCase() === ownPlayer &&
-                      (e.kind === "shot" || e.kind === "freeThrow"),
+                      (e.kind === "event" || e.made != null),
                   ),
               ),
           )
@@ -355,7 +347,7 @@ export function Stats({
                         <thead>
                           <tr>
                             <th scope="col">Player</th>
-                            <th scope="col">Games recorded</th>
+                            <th scope="col">Games played</th>
                             {averages.map((k) => (
                               <th key={k} scope="col">
                                 {k}
@@ -371,7 +363,7 @@ export function Stats({
                             return (
                               <tr key={row.id}>
                                 <th scope="row">{row.name}</th>
-                                <td>{lines.length}</td>
+                                <td>{row.didNotPlay ? "DNP" : row.gamesPlayed}</td>
                                 {averages.map((k) => {
                                   const known = lines.flatMap((line) =>
                                     line[k] === null ? [] : [line[k]],
@@ -385,7 +377,7 @@ export function Stats({
                                           ).toFixed(1)
                                         : "–"}
                                       {known.length > 0 &&
-                                        known.length < lines.length && (
+                                        known.length < row.gamesPlayed && (
                                           <small> ({known.length}g)</small>
                                         )}
                                     </td>
