@@ -147,6 +147,7 @@ export function Connected({
     [admission, setAdmission] = useState<SignupStatus | null>(null),
     [showPassword, setShowPassword] = useState(false),
     [recovering, setRecovering] = useState(false),
+    [failedEmailLink, setFailedEmailLink] = useState(false),
     [passwordReceiptUser, setPasswordReceiptUser] = useState(""),
     [teams, setTeams] = useState<Team[]>([]),
     [team, setTeam] = useState(""),
@@ -171,6 +172,11 @@ export function Connected({
     generation = useRef(0),
     actorRef = useRef<string | null>(null),
     recoveryRef = useRef<RecoveryIdentity | null>(null);
+  const forgetRecovery = (origin: string) => {
+    recoveryRef.current = null;
+    setRecovering(false);
+    try { sessionStorage.removeItem("teamstats-password-recovery:" + origin); } catch { /* Tab storage is optional. */ }
+  };
   useEffect(() => {
     try {
       const saved = ["127.0.0.1", "localhost"].includes(location.hostname)
@@ -184,7 +190,58 @@ export function Connected({
       if (u && k) {
         // Only one client may exchange the recovery link when effects run twice.
         browserClient.current ??= clientFor(u, k);
-        setClient(browserClient.current);
+        const authClient = browserClient.current;
+        const search = new URLSearchParams(location.search);
+        const fragment = new URLSearchParams(location.hash.slice(1));
+        let callback = search.has("code") || fragment.get("type") === "recovery";
+        const hasLinkError = search.has("error") || fragment.has("error") || search.has("error_code") || fragment.has("error_code");
+        const key = "teamstats-password-recovery:" + u;
+        let disposed = false;
+        // Subscribe before React renders the team client. Only the email tab owns recovery.
+        const { data } = authClient.auth.onAuthStateChange((event, session) => {
+          const incoming = recoveryIdentity(session);
+          let resume = false;
+          if (event === "INITIAL_SESSION" && !callback && !hasLinkError && incoming) {
+            try { resume = sessionStorage.getItem(key) === JSON.stringify(incoming); } catch { /* Tab storage is optional. */ }
+          }
+          if (incoming && ((callback && event === "PASSWORD_RECOVERY") || resume)) {
+            callback = false;
+            recoveryRef.current = incoming;
+            try { sessionStorage.setItem(key, JSON.stringify(incoming)); } catch { /* Continue in memory. */ }
+            setEmail(session?.user.email ?? "");
+            setResetCooldown(false);
+            setFailedEmailLink(false);
+            setRecovering(true);
+            setAuthMode("update");
+            setPassword("");
+            setConfirmation("");
+            setShowPassword(false);
+          } else if (callback && event === "SIGNED_IN" && !new URLSearchParams(location.search).has("code")) {
+            callback = false;
+          } else if (event === "SIGNED_OUT" || (recoveryRef.current &&
+              (incoming?.userID !== recoveryRef.current.userID || incoming?.sessionID !== recoveryRef.current.sessionID))) {
+            forgetRecovery(u);
+            setAuthMode("signin");
+            setPassword("");
+            setConfirmation("");
+          } else if (event === "INITIAL_SESSION" && !resume && !recoveryRef.current) {
+            try { sessionStorage.removeItem(key); } catch { /* No saved step. */ }
+          }
+        });
+        void authClient.auth.initialize().then(result => {
+          if (disposed) return;
+          // A code left in the URL was never exchanged, e.g. mail opened in a different browser.
+          if (hasLinkError || (callback && (result.error || new URLSearchParams(location.search).has("code")))) {
+            callback = false;
+            setFailedEmailLink(true);
+            const clean = new URL(location.href);
+            for (const param of ["code", "error", "error_description", "error_code"]) clean.searchParams.delete(param);
+            if (fragment.has("error") || fragment.has("error_code")) clean.hash = "";
+            history.replaceState(history.state, "", clean);
+          }
+        });
+        setClient(authClient);
+        return () => { disposed = true; data.subscription.unsubscribe(); };
       }
       else setCheckingSession(false);
     } catch {
@@ -294,26 +351,6 @@ export function Connected({
     let disposed = false;
     const { data } = client.auth.onAuthStateChange((_event, session) => {
       if (disposed) return;
-      const incoming = recoveryIdentity(session);
-      if (_event === "PASSWORD_RECOVERY" && incoming) {
-        recoveryRef.current = incoming;
-        setResetCooldown(false);
-        setRecovering(true);
-        setAuthMode("update");
-        setPassword("");
-        setConfirmation("");
-      } else if (
-        recoveryRef.current &&
-        (!incoming ||
-          incoming.userID !== recoveryRef.current.userID ||
-          incoming.sessionID !== recoveryRef.current.sessionID)
-      ) {
-        recoveryRef.current = null;
-        setRecovering(false);
-        setAuthMode("signin");
-        setPassword("");
-        setConfirmation("");
-      }
       const same =
         actorRef.current !== null && actorRef.current === session?.user.id;
       if (!same) {
@@ -336,7 +373,6 @@ export function Connected({
     void verify();
     return () => {
       disposed = true;
-      recoveryRef.current = null;
       generation.current++;
       server!.epoch++;
       data.subscription.unsubscribe();
@@ -354,7 +390,7 @@ export function Connected({
     try {
       if (action === "out") {
         if (!navigationGuard.current()) return;
-        recoveryRef.current = null;
+        forgetRecovery(url);
         generation.current++;
         server!.epoch++;
         setUser(null);
@@ -369,6 +405,7 @@ export function Connected({
           );
         setMessage("Signed out.");
       } else if (action === "signin") {
+        setFailedEmailLink(false);
         setExpiredLink(false);
         const { error } = await client.auth.signInWithPassword({
           email: email.trim(),
@@ -421,7 +458,7 @@ export function Connected({
         setAuthMode("resetSent");
         setResetCooldown(true);
         setMessage(
-          "If this email has an account, you’ll receive a reset link. Open it in this browser.",
+          "If this email has an account, open the newest reset link in the same browser you used here. Then choose and save a new password.",
         );
       } else if (action === "update") {
         if (!recovering || password !== confirmation)
@@ -440,10 +477,9 @@ export function Connected({
           () => recoveryRef.current === binding,
         );
         if (recoveryRef.current !== binding) return;
-        recoveryRef.current = null;
+        forgetRecovery(url);
         setPassword("");
         setConfirmation("");
-        setRecovering(false);
         setAuthMode("signin");
         setPasswordReceiptUser(binding.userID);
       } else if (action === "google") {
@@ -494,7 +530,27 @@ export function Connected({
   if (authAction === "out") return <p role="status">{authProgress.out}</p>;
   if (checkingSession && !recovering)
     return <p role="status">Checking sign-in…</p>;
-  if (!client || !user || recovering)
+  const startReset = () => {
+    setFailedEmailLink(false);
+    setExpiredLink(false);
+    setAuthMode("reset");
+    setMessage("");
+    setError("");
+    setPassword("");
+    setConfirmation("");
+    setShowPassword(false);
+  };
+  if (failedEmailLink && !recovering && (user || !expiredLink)) return (
+    <section className="sign-in-page"><div className="sign-in-form">
+      <h1>This email link couldn’t be opened</h1>
+      <p>Open the newest link in the browser where you requested it. If it has expired, request a new one.</p>
+      <button type="button" className="primary" onClick={startReset}>Request a new password reset</button>
+      <button type="button" onClick={() => { setFailedEmailLink(false); setAuthMode("signin"); }}>
+        {user ? "Continue to TeamStats" : "Back to sign in"}
+      </button>
+    </div></section>
+  );
+  if (!client || !user || recovering || authMode.startsWith("reset"))
     return (
       <section className="sign-in-page" aria-label="TeamStats account access">
         <div className="sign-in-form">
@@ -511,6 +567,7 @@ export function Connected({
                       ? "Sign in with an email link"
                       : "Sign in to TeamStats"}
           </h1>
+          {recovering && <p>Choose a new TeamStats password for <strong>{email}</strong>.</p>}
           {authMode === "signup" && (
             <p>Verify your email, then request team access.</p>
           )}
@@ -672,14 +729,7 @@ export function Connected({
                           <button
                             type="button"
                             className="back"
-                            onClick={() => {
-                              setAuthMode("reset");
-                              setExpiredLink(false);
-                              setError("");
-                              setMessage("");
-                              setPassword("");
-                              setShowPassword(false);
-                            }}
+                            onClick={startReset}
                           >
                             Forgot password?
                           </button>
@@ -778,7 +828,7 @@ export function Connected({
                         setMessage("");
                       }}
                     >
-                      Back to sign in
+                      {user ? "Back to TeamStats" : "Back to sign in"}
                     </button>
                   )}
                   {authMode === "signin" && <details open={!emailEnabled || undefined}>
@@ -823,6 +873,10 @@ export function Connected({
     <div className="account-strip">
       <strong>Account verified</strong>
       <span>{user.email ?? "Verified account"}</span>
+      {emailEnabled && <button type="button" disabled={pending} onClick={() => {
+        setEmail(user.email ?? "");
+        startReset();
+      }}>Reset password</button>}
       <button
         type="button"
         disabled={pending}

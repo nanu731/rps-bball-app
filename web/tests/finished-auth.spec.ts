@@ -310,10 +310,16 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     .getByRole("button", { name: "Send reset link", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("reset link");
+  const requestTab = page;
+  page = await context.newPage();
   await mailLink("Reset");
   await expect(
     page.getByRole("heading", { name: "Choose a new password", exact: true }),
   ).toBeVisible();
+  await expect(requestTab.getByRole("heading", { name: "Choose a new password" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+  await requestTab.close();
   await page.getByLabel("New password", { exact: true }).fill(replacement);
   await page.getByLabel("Confirm password", { exact: true }).fill(replacement);
   let writes = 0;
@@ -376,6 +382,17 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   await expect(page.getByRole("status").filter({ hasText: "Password updated." })).toBeVisible();
   await verifiedAccount();
   expect(writes).toBe(1);
+  await page.getByRole("button", { name: "Reset password", exact: true }).click();
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(email);
+  await page.getByRole("button", { name: "Back to TeamStats" }).click();
+  // A stale callback must offer another email even with an existing signed-in session.
+  await page.goto("/?code=expired-synthetic-code");
+  await expect(page.getByRole("heading", { name: "This email link couldn’t be opened" })).toBeVisible();
+  await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Request a new password reset" }).click();
+  await expect(page.getByRole("button", { name: "Send reset link" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to TeamStats" }).click();
+  await verifiedAccount();
   await page
     .getByRole("button", { name: "Sign out of this browser", exact: true })
     .click();
