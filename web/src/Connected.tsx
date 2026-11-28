@@ -298,7 +298,7 @@ export function Connected({
       const same =
         actorRef.current !== null && actorRef.current === session?.user.id;
       if (!same) {
-        setPasswordReceiptUser("");
+        setPasswordReceiptUser((id) => id === session?.user.id ? id : "");
         setCheckingSession(Boolean(session));
         if (_event === "SIGNED_OUT" || actorRef.current !== null)
           setApplicant({ first_name: "", last_name: "", requested_role: "" });
@@ -317,6 +317,7 @@ export function Connected({
     void verify();
     return () => {
       disposed = true;
+      recoveryRef.current = null;
       generation.current++;
       server!.epoch++;
       data.subscription.unsubscribe();
@@ -334,6 +335,7 @@ export function Connected({
     try {
       if (action === "out") {
         if (!navigationGuard.current()) return;
+        recoveryRef.current = null;
         generation.current++;
         server!.epoch++;
         setUser(null);
@@ -407,8 +409,7 @@ export function Connected({
           throw Error(
             "Enter matching passwords from your password-reset link.",
           );
-        const binding = recoveryRef.current,
-          g = generation.current;
+        const binding = recoveryRef.current;
         if (!binding || !server)
           throw Error(
             "Open a new password-reset link before changing your password.",
@@ -417,9 +418,9 @@ export function Connected({
           password,
           binding,
           publicKey,
-          () => generation.current === g && recoveryRef.current === binding,
+          () => recoveryRef.current === binding,
         );
-        if (generation.current !== g || recoveryRef.current !== binding) return;
+        if (recoveryRef.current !== binding) return;
         recoveryRef.current = null;
         setPassword("");
         setConfirmation("");
