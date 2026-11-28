@@ -48,6 +48,7 @@ export function PracticePlans({
   sessionBlocked,
   staffDraftPlan,
   onCopy,
+  recordActivity,
   onDenied,
 }: {
   server: CoreServer;
@@ -58,6 +59,7 @@ export function PracticePlans({
   editable: boolean;
   sessionBlocked: boolean;
   staffDraftPlan: boolean;
+  recordActivity?: (row: PlanItem) => (() => void) | undefined;
   onCopy?: (plan: NonNullable<SharedPlan["builder"]>) => void;
   onDenied: () => void;
 }) {
@@ -475,22 +477,21 @@ export function PracticePlans({
         </button>
       ) : (
         <>
-          <p>
-            {plan.builder?.date} ·{" "}
-            {plan.builder?.protocol || "Drill instructions not entered"}
-          </p>
-          <ol>
-            {plan.builder?.plan.map((row) => (
-              <li key={row.id}>
-                <strong>{shootingPlanName(row) || "Drill name not entered"}</strong>
-                <p>
-                  {row.minutes
-                    ? row.minutes + " minutes"
-                    : "Duration not entered"}
-                </p>
-                <p>{row.instructions || "Instructions not entered"}</p>
-              </li>
-            ))}
+          <p>{plan.builder?.date}{plan.builder?.protocol && <> · {plan.builder.protocol}</>}</p>
+          <ol className="practice-agenda">
+            {plan.builder?.plan.map((row) => {
+              const record = plan.is_current && recordActivity?.(row);
+              return (
+                <li key={row.id}>
+                  <div className="agenda-line">
+                    <strong>{shootingPlanName(row) || "Untitled activity"}</strong>
+                    {row.minutes && <span>{row.minutes} min</span>}
+                  </div>
+                  {row.instructions && <p>{row.instructions}</p>}
+                  {record && <button type="button" disabled={busy || sessionBlocked} onClick={record}>Record at this hoop</button>}
+                </li>
+              );
+            })}
           </ol>
           <button type="button" onClick={() => window.print()}>
             Print shared plan / Save PDF

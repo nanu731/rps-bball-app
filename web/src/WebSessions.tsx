@@ -1023,7 +1023,7 @@ export function WebSessions({
         <>
           {!chartGame && available && <>
             {!pending && practiceWork}
-            {nextPractice && <section aria-label="Next practice">
+            {nextPractice && <section className="next-practice" aria-label="Next practice">
               <h3>Next practice</h3>
               <p><strong>{nextPractice.title}</strong> · {nextPractice.session_date}</p>
               {nextPlan && <p>{nextPlan}</p>}
@@ -1440,6 +1440,10 @@ export function WebSessions({
                   practice={current!.id}
                   revision={current!.revision}
                   editable={can("plans.manage")}
+                  recordActivity={canUseHoop ? row => {
+                    const match = scheduledDrills.find(({ drill }) => drill.id === row.id && drill.format === shootingOccurrence(row)?.format);
+                    return match ? () => openHoop(match.drill) : undefined;
+                  } : undefined}
                   staffDraftPlan={!shareOnSave && isWorking && !!draft?.plan.length}
                   sessionBlocked={busy || !!pending || dirty}
                   onDenied={onDenied}
@@ -1664,7 +1668,7 @@ export function WebSessions({
                   <details>
                     <summary>
                       {draft.kind === "practice"
-                        ? "Add a tracked drill"
+                        ? "Create a tracked activity"
                         : "Add a game tracking rule"}
                     </summary>
                     <fieldset

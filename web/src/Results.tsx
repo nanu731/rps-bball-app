@@ -430,9 +430,6 @@ export function Results({
         {ownPlayer && <button type="button" className={myStats ? undefined : "primary"} onClick={() => {setPersonal(!myStats); setSide("ours"); setPlayer("");}}>
           {myStats ? "Back to team results" : "My stats"}
         </button>}
-        {!busy && !error && !!box?.rows.length && (
-          <a className="team-action" href="#published-box-score">View box score</a>
-        )}
         <button
           type="button"
           disabled={busy}
@@ -514,32 +511,12 @@ export function Results({
             </>
           )}
       </div>
-      {data?.charts.length ? <a href="#published-shot-charts">View shot chart</a> : null}
-      {(selectedGame || seasonID) && <details>
-        <summary>{compareEarlier ? "More actions · Compare earlier games" : "More actions"}</summary>
-      {compareEarlier && (
-        <section aria-label="Personal game comparison">
-          <label className="field">Compare with an earlier game
-            <select value={comparisonID} onChange={e=>setComparisonID(e.target.value)}>
-              <option value="">Choose an earlier game</option>
-              {earlierGames.map(g=><option key={g.id} value={g.id}>{g.date} · {g.opponent}</option>)}
-            </select>
-          </label>
-          {comparisonNotice && <p role="status">{comparisonNotice}</p>}
-          {comparison && (!compareRows.length ? <p>No published personal stats for that game.</p> :
-            <table><thead><tr><th>Statistic</th><th>This game</th><th>Earlier game</th></tr></thead>
-              <tbody>{(["PTS","REB","AST","FG","3PT","FT"] as const).map(k=><tr key={k}><th scope="row">{k}</th><td>{nowFigures?.[k]??"Not entered"}</td><td>{earlierFigures?.[k]??"Not entered"}</td></tr>)}</tbody>
-            </table>)}
-        </section>
-      )}
-      {selectedGame && scope==="Game" && <a href={teamLink(team,"game",selectedGame.id)}>Link to these game results</a>}
-      {!!box?.rows.length && !busy && !error && (
-        <div className="actions">
-          <button type="button" onClick={()=>void report()}>Download published box score</button>
-          <button type="button" onClick={()=>void printScorebook()}>Print scorebook</button>
+      {!busy && !error && (!!box?.rows.length || !!data?.charts.length) && (
+        <div className="result-jumps">
+          {!!box?.rows.length && <a href="#published-box-score">View box score</a>}
+          {!!data?.charts.length && <a href="#published-shot-charts">View shot chart</a>}
         </div>
       )}
-      </details>}
       {error && (
         <Notice error>
           {error}
@@ -586,13 +563,15 @@ export function Results({
         totals &&
         data && (
           <>
-            <p>
-              {data.games.length} {data.games.length === 1 ? "game" : "games"}{" "}
-              included.
-            </p>
+            {scope === "Season" && <p>{data.games.length} {data.games.length === 1 ? "game" : "games"} included.</p>}
             {box && box.rows.length > 0 && (
               <>
-                <p>
+                <div id="published-box-score"><GameBoxScore
+                  rows={box.rows}
+                  matchup={scope === "Game" ? data.games[0] : undefined}
+                  teamLabel={player ? "Player total" : "Team"}
+                /></div>
+                <p className="muted">
                   {box.officialGames.length > 0 && (
                     <>
                       Official box scores for {box.officialGames.length} of{" "}
@@ -611,10 +590,6 @@ export function Results({
                     <>Other games have no included box-score data.</>
                   )}
                 </p>
-                <div id="published-box-score"><GameBoxScore
-                  rows={box.rows}
-                  teamLabel={player ? "Player total" : "Team"}
-                /></div>
               </>
             )}
             {!box?.rows.length && !noPersonalRows && <p>{myStats ? "No personal box score has been published for this selection." :
@@ -933,6 +908,31 @@ export function Results({
           </>
         )
       )}
+      {(selectedGame || seasonID) && <details>
+        <summary>{compareEarlier ? "More actions · Compare earlier games" : "More actions"}</summary>
+      {compareEarlier && (
+        <section aria-label="Personal game comparison">
+          <label className="field">Compare with an earlier game
+            <select value={comparisonID} onChange={e=>setComparisonID(e.target.value)}>
+              <option value="">Choose an earlier game</option>
+              {earlierGames.map(g=><option key={g.id} value={g.id}>{g.date} · {g.opponent}</option>)}
+            </select>
+          </label>
+          {comparisonNotice && <p role="status">{comparisonNotice}</p>}
+          {comparison && (!compareRows.length ? <p>No published personal stats for that game.</p> :
+            <table><thead><tr><th>Statistic</th><th>This game</th><th>Earlier game</th></tr></thead>
+              <tbody>{(["PTS","REB","AST","FG","3PT","FT"] as const).map(k=><tr key={k}><th scope="row">{k}</th><td>{nowFigures?.[k]??"Not entered"}</td><td>{earlierFigures?.[k]??"Not entered"}</td></tr>)}</tbody>
+            </table>)}
+        </section>
+      )}
+      {selectedGame && scope==="Game" && <a href={teamLink(team,"game",selectedGame.id)}>Link to these game results</a>}
+      {!!box?.rows.length && !busy && !error && (
+        <div className="actions">
+          <button type="button" onClick={()=>void report()}>Download published box score</button>
+          <button type="button" onClick={()=>void printScorebook()}>Print scorebook</button>
+        </div>
+      )}
+      </details>}
       {access.is_owner && (
         <details>
           <summary>Season setup</summary>

@@ -5,9 +5,11 @@ import { Scroller } from "./ui.tsx";
 export function GameBoxScore({
   rows,
   teamLabel = "Team",
+  matchup,
 }: {
   rows: { id: string; name: string; number?: string; lines: StatLine[] }[];
   teamLabel?: string;
+  matchup?: { opponent: string; date: string };
 }) {
   const [shooting, setShooting] = useState(false);
   const totals = boxFigures(rows.flatMap((p) => p.lines));
@@ -17,10 +19,19 @@ export function GameBoxScore({
   const percentages = { FG: totals["FG%"], "3PT": totals["3P%"], FT: totals["FT%"] };
   return (
     <section className="game-box" aria-label="Basketball box score">
-      <h3>Box score</h3>
-      <p className="box-summary-title">{teamLabel === "Team" ? "Team totals" : teamLabel}</p>
+      <header className="box-mast">
+        <div>
+          <h3>Box score</h3>
+          {matchup && <p className="box-opponent">vs. {matchup.opponent}</p>}
+          {matchup && <time dateTime={matchup.date}>{matchup.date}</time>}
+        </div>
+        <div className="box-points">
+          <strong>{totals.PTS ?? "–"}</strong>
+          <span>{teamLabel === "Team" ? "Team points" : "Player points"}</span>
+        </div>
+      </header>
       <dl className="box-strip" aria-label={teamLabel + " totals"}>
-        {(["PTS", "FG", "3PT", "FT", "TOV", "REB", "AST"] as const).map((k) => (
+        {(["FG", "3PT", "FT", "TOV", "REB", "AST"] as const).map((k) => (
           <div key={k}>
             <dt>{k}</dt>
             <dd>
@@ -72,7 +83,7 @@ export function GameBoxScore({
                     </span>
                   </th>
                   {keys.map((k) => (
-                    <td key={k}>{s[k] ?? "–"}<small aria-hidden="true">{k}</small></td>
+                    <td key={k}>{s[k] ?? "–"}</td>
                   ))}
                 </tr>
               );

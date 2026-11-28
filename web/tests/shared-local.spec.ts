@@ -351,7 +351,7 @@ test("one staff save shares the plan and results, and a second save corrects the
   const session = await createShared(page, "practice", title);
   await page
     .getByRole("textbox", {
-      name: "Sets, rotations, baskets and collector responsibility",
+      name: "Practice instructions (optional)",
       exact: true,
     })
     .fill(
@@ -741,7 +741,7 @@ test("committed save with a lost reply reconciles after remount without duplicat
   const session = await createShared(page, "practice", title);
   await page
     .getByRole("textbox", {
-      name: "Sets, rotations, baskets and collector responsibility",
+      name: "Practice instructions (optional)",
       exact: true,
     })
     .fill("TEST ONLY retained protocol");
@@ -886,7 +886,7 @@ test("dirty shared navigation keeps editing when recovery storage is unavailable
   });
   await page
     .getByRole("textbox", {
-      name: "Sets, rotations, baskets and collector responsibility",
+      name: "Practice instructions (optional)",
       exact: true,
     })
     .fill("TEST ONLY only-in-memory input");
@@ -905,14 +905,14 @@ test("dirty shared navigation keeps editing when recovery storage is unavailable
   expect(prompts).toBe(1);
   await expect(
     page.getByRole("textbox", {
-      name: "Sets, rotations, baskets and collector responsibility",
+      name: "Practice instructions (optional)",
       exact: true,
     }),
   ).toHaveValue("TEST ONLY only-in-memory input");
   await page.getByRole("button", { name: "Games", exact: true }).click();
   await expect(
     page.getByRole("textbox", {
-      name: "Sets, rotations, baskets and collector responsibility",
+      name: "Practice instructions (optional)",
       exact: true,
     }),
   ).toHaveValue("TEST ONLY only-in-memory input");
@@ -1008,7 +1008,7 @@ for (const kind of ["practice", "game"] as const)
       const session = await createShared(page, kind, title);
       const settings = page.getByText(
         kind === "practice"
-          ? "Add a tracked drill"
+          ? "Create a tracked activity"
           : "Add a game tracking rule",
         {
           exact: true,
@@ -1185,7 +1185,7 @@ test("shared Save stays in flow without covering the banner and works in a short
   expect(geometry.saveTop).toBeGreaterThanOrEqual(geometry.bannerBottom);
   await page
     .getByRole("textbox", {
-      name: "Sets, rotations, baskets and collector responsibility",
+      name: "Practice instructions (optional)",
       exact: true,
     })
     .fill("TEST ONLY short viewport saved protocol");
@@ -1211,7 +1211,7 @@ test("shared Save stays in flow without covering the banner and works in a short
   await openShared(page, title);
   await expect(
     page.getByRole("textbox", {
-      name: "Sets, rotations, baskets and collector responsibility",
+      name: "Practice instructions (optional)",
       exact: true,
     }),
   ).toHaveValue("TEST ONLY short viewport saved protocol");
@@ -1660,7 +1660,7 @@ for (const exit of ["cancel", "recover"] as const) {
     await signed(page);
     const sourceTitle = "TEST ONLY source plan " + randomUUID().slice(0, 8);
     await createShared(page, "practice", sourceTitle);
-    await page.getByLabel("Sets, rotations, baskets and collector responsibility", { exact: true }).fill("TEST ONLY copied protocol");
+    await page.getByLabel("Practice instructions (optional)", { exact: true }).fill("TEST ONLY copied protocol");
     await page.getByRole("combobox", { name: "Add drill", exact: true }).selectOption("custom");
     await page.getByLabel("Drill name", { exact: true }).fill("TEST ONLY copied drill");
     await page.getByRole("button", { name: "Save to team", exact: true }).click();
@@ -1726,9 +1726,8 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await signed(page);
   const title = "TEST ONLY timed shooting " + randomUUID().slice(0, 8);
   const practiceID = await createShared(page, "practice", title);
-  const template = page.getByRole("combobox", { name: "Add drill", exact: true });
-  await template.selectOption({ label: "12 minute shooting" });
-  await template.selectOption({ label: "25 minute shooting" });
+  await page.getByRole("button", { name: "12 minute shooting", exact: true }).click();
+  await page.getByRole("button", { name: "25 minute shooting", exact: true }).click();
   await page.getByRole("button", { name: "Save to team", exact: true }).click();
   await expect(page.getByText(/Saved to team/)).toBeVisible();
 
@@ -1741,7 +1740,8 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   ]);
   const player = planned.document.session.players[0];
   const start = async (name: string) => {
-    await page.getByRole("button", { name: "Record " + name, exact: true }).click();
+    const plannedActivity = page.locator("#shared-practice-plan li").filter({ has: page.getByText(name, { exact: true }) });
+    await plannedActivity.getByRole("button", { name: "Record at this hoop" }).click();
     await page.getByRole("checkbox", { name: new RegExp(player.name) }).check();
     await page.getByRole("button", { name: "Start rotation 1", exact: true }).click();
     await expect(page.getByRole("button", { name: "Make for " + player.name, exact: true })).toBeEnabled();

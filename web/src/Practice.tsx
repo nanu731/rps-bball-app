@@ -82,11 +82,18 @@ export function Practice({
     s.plan.some(
       (p) => p.name.trim().toLowerCase() === "free-throw conditioning",
     );
-  const planTemplates = [
-    spotShootingDrill,
-    longShootingDrill,
-    ...templates.filter((t) => t.id !== spotShootingDrill.id && t.id !== longShootingDrill.id),
-  ];
+  const shootingTemplates = [spotShootingDrill, longShootingDrill];
+  const otherTemplates = templates.filter(t => !shootingTemplates.some(drill => drill.id === t.id));
+  function appendDrill(template?: Template) {
+    const row = {
+      id: id(), name: template?.name ?? "",
+      minutes: template?.id === spotShootingDrill.id ? "12" : template?.id === longShootingDrill.id ? "25" : "",
+      instructions: template?.definition ?? "",
+      template: template && structuredClone(template),
+    };
+    if (!template) newActivity.current = row.id;
+    onChange({ ...s, plan: [...s.plan, row] });
+  }
   const addActivity = async () => {
     if (!activityName || addingActivity) return;
     setAddingActivity(true);
@@ -400,54 +407,32 @@ export function Practice({
             ))}
           </div>
           <fieldset disabled={!canEditPlan} className="entry-fields">
-            <div className="actions">
-              <label className="field">
-                Add drill
-                <select
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value === "custom") {
-                      const row = { id: id(), name: "", minutes: "", instructions: "" };
-                      newActivity.current = row.id;
-                      onChange({ ...s, plan: [...s.plan, row] });
-                      return;
-                    }
-                    const t = planTemplates.find(
-                      (t) => t.id === e.target.value,
-                    );
-                    if (t)
-                      onChange({
-                        ...s,
-                        plan: [
-                          ...s.plan,
-                          {
-                            id: id(),
-                            name: t.name,
-                            minutes: t.id === spotShootingDrill.id ? "12" : t.id === longShootingDrill.id ? "25" : "",
-                            instructions: t.definition,
-                            template: structuredClone(t),
-                          },
-                        ],
-                      });
-                  }}
-                >
-                  <option value="" disabled>Choose a drill</option>
-                  {planTemplates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
+            <div className="drill-picker" role="group" aria-label="Add a drill">
+              <h3>Add a drill</h3>
+              <div className="actions">
+                {shootingTemplates.map(template => (
+                  <button key={template.id} type="button" onClick={() => appendDrill(template)}>
+                    {template.name}
+                  </button>
+                ))}
+                <select aria-label="Add drill" value="" onChange={event => {
+                  if (event.target.value === "custom") appendDrill();
+                  else {
+                    const template = otherTemplates.find(t => t.id === event.target.value);
+                    if (template) appendDrill(template);
+                  }
+                }}>
+                  <option value="" disabled>Other activity…</option>
+                  {otherTemplates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                   <option value="custom">Custom activity</option>
                 </select>
-              </label>
+              </div>
             </div>
-            <h3>Drill instructions</h3>
             <label className="field">
-              Sets, rotations, baskets and collector responsibility
+              Practice instructions (optional)
               <textarea
                 value={s.protocol}
                 maxLength={4000}
-                placeholder="Enter your coach’s sets, rotations and recording responsibilities"
                 onChange={(e) => onChange({ ...s, protocol: e.target.value })}
               />
             </label>

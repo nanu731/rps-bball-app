@@ -209,34 +209,91 @@ export function Announcements({
   }
 
   return (
-    <section aria-label="Announcements">
+    <section className="team-bulletin" aria-label="Announcements">
       <div className="section-heading">
         <h2>Announcements</h2>
-        <button
-          type="button"
-          disabled={loading || saving}
-          onClick={() => setRefresh(refresh + 1)}
-        >
-          Refresh announcements
-        </button>
+        <div className="actions">
+          {feed?.can_post && !composing && !editing && (
+            <button type="button" className="primary" onClick={() => {
+              setReceipt("");
+              setComposing(true);
+            }}>Post announcement</button>
+          )}
+          <button type="button" disabled={loading || saving} onClick={() => setRefresh(refresh + 1)}>
+            Refresh announcements
+          </button>
+        </div>
       </div>
       {loading && <p role="status">Loading announcements…</p>}
       {issue && <p role="alert">{issue}</p>}
       {receipt && <p role="status">{receipt}</p>}
       {feed && (
         <>
+          {feed.can_post && !editing && composing && (
+            <form className="announcement-composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void post();
+              }}
+            >
+              <label className="field">
+                Title
+                <input
+                  autoFocus
+                  required
+                  maxLength={120}
+                  readOnly={!!pendingID}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                Message
+                <textarea
+                  required
+                  maxLength={3000}
+                  readOnly={!!pendingID}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                />
+              </label>
+              <div className="actions">
+                <button className="primary" disabled={saving}>
+                  {saving
+                    ? "Posting…"
+                    : pendingID
+                      ? "Retry this post"
+                      : "Post to team"}
+                </button>
+                {!pendingID && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTitle("");
+                      setMessage("");
+                      setIssue("");
+                      setComposing(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
           {feed.posts.length === 0 && <p>No team announcements yet.</p>}
           {unread.length > 0 && <small role="status">{unread.length} unread</small>}
           {(expanded ? posts : featured).map((p) => (
             <article key={p.id}>
-              <h3 style={{ overflowWrap: "anywhere" }}>{p.title}</h3>
-              {p.pinned && <p>Pinned</p>}
-              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                {p.message}
-              </p>
-              {p.author_name && <span>{p.author_name} · </span>}<time dateTime={p.posted_at}>
-                {new Date(p.posted_at).toLocaleString()}
-              </time>
+              <header className="post-heading">
+                {p.pinned && <strong className="post-pin">Pinned</strong>}
+                <h3>{p.title}</h3>
+                <div className="post-byline">
+                  {p.author_name && <span>{p.author_name} · </span>}
+                  <time dateTime={p.posted_at}>{new Date(p.posted_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time>
+                </div>
+              </header>
+              <p className="post-body">{p.message}</p>
               {p.remind_on && <p>{p.remind_on <= today && unread.includes(p) ? "Reminder due" : "Reminder"} · <time dateTime={p.remind_on}>{p.remind_on}</time></p>}
               <div className="actions">
                 {unread.includes(p) && <button type="button" onClick={() => {
@@ -284,70 +341,6 @@ export function Announcements({
               </div>
             </fieldset>
           </form>}
-          {feed.can_post && !editing &&
-            (composing ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void post();
-                }}
-              >
-                <label className="field">
-                  Title
-                  <input
-                    autoFocus
-                    required
-                    maxLength={120}
-                    readOnly={!!pendingID}
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                  />
-                </label>
-                <label className="field">
-                  Message
-                  <textarea
-                    required
-                    maxLength={3000}
-                    readOnly={!!pendingID}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                  />
-                </label>
-                <div className="actions">
-                  <button className="primary" disabled={saving}>
-                    {saving
-                      ? "Posting…"
-                      : pendingID
-                        ? "Retry this post"
-                        : "Post to team"}
-                  </button>
-                  {!pendingID && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTitle("");
-                        setMessage("");
-                        setIssue("");
-                        setComposing(false);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </form>
-            ) : (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => {
-                  setReceipt("");
-                  setComposing(true);
-                }}
-              >
-                Post announcement
-              </button>
-            ))}
         </>
       )}
     </section>

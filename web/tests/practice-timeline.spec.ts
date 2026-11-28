@@ -18,8 +18,8 @@ test("planned drills and recorded activities remain separate when the practice i
     "12 minute shooting",
   );
   await page
-    .getByRole("combobox", { name: "Add drill", exact: true })
-    .selectOption({ label: "12 minute shooting" });
+    .getByRole("button", { name: "12 minute shooting", exact: true })
+    .click();
   await expect(page.getByLabel("Drill name", { exact: true })).toHaveCount(2);
   await expect(timeline.getByRole("listitem")).toHaveCount(0);
   const addDrill = page.getByRole("combobox", { name: "Add drill", exact: true });

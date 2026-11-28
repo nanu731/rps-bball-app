@@ -274,6 +274,7 @@ export function Roster({
           throw Error("Retirement could not be confirmed. Refresh the roster before trying again.");
       }
       setRetiring(null);
+      setDraft(null);
       setMessage(`${retiring.display_name} retired from the current roster. Past records are preserved.`);
       await Promise.all([read(), onSaved()]);
     } catch (problem) {
@@ -365,7 +366,7 @@ export function Roster({
           <button type="button" disabled={!!busy} onClick={() => setRetiring(null)}>Cancel</button>
         </div>
       </div>}
-      {draft && data?.can_edit && (
+      {draft && !retiring && data?.can_edit && (
         <form
           className="create-form roster-form"
           onSubmit={(event) => {
@@ -471,6 +472,10 @@ export function Roster({
               >
                 Cancel
               </button>
+              {draft.version !== null && <button type="button" className="quiet-action" onClick={() => {
+                const player = data.players.find(player => player.id === draft.id);
+                if (player) { setRetiring(player); setError(""); setMessage(""); }
+              }}>Retire player</button>}
             </div>
           </fieldset>
         </form>
@@ -509,12 +514,7 @@ export function Roster({
                     onClick={() => edit(player)}
                   >
                     Edit
-                  </button><button
-                    type="button"
-                    aria-label={`Retire ${player.display_name}`}
-                    disabled={!!busy || !!draft || !!batch || !!retiring}
-                    onClick={() => { setRetiring(player); setError(""); setMessage(""); }}
-                  >Retire</button></div>
+                  </button></div>
                 )}
               </li>
             ))}
