@@ -75,6 +75,22 @@ begin
  begin perform pg_temp.finish(t,g,'box',box_review,'{}'); raise exception 'Missing decisions accepted'; exception when invalid_parameter_value then null; end;
  begin perform pg_temp.finish(t,g,'box',box_review,decisions||jsonb_build_object(bench,'played')); raise exception 'Bench decision accepted'; exception when invalid_parameter_value then null; end;
  begin perform pg_temp.finish(t,g,'box',box_review||'{"seat_revision":0}',decisions); raise exception 'Stale seat accepted'; exception when sqlstate 'PT409' then null; end;
+ -- Exercise the owner-only path, then resume the original two-recorder fixture.
+ begin
+   perform pg_temp.sign_in(1);
+   perform public.web_create_assigned_game(t,gen_random_uuid(),current_date,'TEST owner only','home','regularSeason',array[a],auth.uid(),auth.uid());
+   begin
+     perform public.web_assign_game_seat(t,g,'chart',box_actor,1);
+     raise exception 'Owner assigned a nonowner to both stations';
+   exception when sqlstate 'PT409' then null; end;
+   perform public.web_assign_game_seat(t,g,'box',auth.uid(),1);
+   perform public.web_assign_game_seat(t,g,'chart',auth.uid(),1);
+   perform pg_temp.finish(t,g,'chart',public.web_game_end_review(t,g,'chart'));
+   report:=pg_temp.finish(t,g,'box',public.web_game_end_review(t,g,'box'),jsonb_build_object(c,'played'));
+   if report->>'status' is distinct from 'final' or report#>>'{box,actor_id}' is distinct from auth.uid()::text or report#>>'{chart,actor_id}' is distinct from auth.uid()::text then
+     raise exception 'Missing owner confirmations'; end if;
+   raise exception using errcode='ZX001',message='rollback owner scenario';
+ exception when sqlstate 'ZX001' then null; end;
  report:=pg_temp.finish(t,g,'box',box_review,decisions);
  if report#>'{box,opponent_box}' is distinct from item->'opponent_box' then raise exception 'Opponent box not pinned'; end if;
  if report->>'status'<>'partial' or report#>>'{box,version_id}'<>saved->>'id' or report->'chart'<>'null'

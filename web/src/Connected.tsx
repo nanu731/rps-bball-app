@@ -2133,7 +2133,7 @@ function SharedTeam({
                       </label>)}
                     </> : <p>A coach or the team owner needs to add players to the roster first.</p>}
                   </fieldset>
-                  {access.is_owner && <details><summary>Assign managers (optional)</summary><CreateGameAssignments server={server} team={team.id} box={boxUser} chart={chartUser} onBox={setBoxUser} onChart={setChartUser}/></details>}
+                  {access.is_owner && <details><summary>Assign managers (optional)</summary><CreateGameAssignments ownerId={actor} server={server} team={team.id} box={boxUser} chart={chartUser} onBox={setBoxUser} onChart={setChartUser}/></details>}
                   {duplicateGame && <Notice>
                     {duplicateGame.opponent} is already on the schedule for {duplicateGame.date}.
                     <button type="button" disabled={busy || uncertain} onClick={() => {setCreatingGame(false); setGameShortcut(null); setGame(duplicateGame);}}>Open existing game</button>
@@ -2177,7 +2177,8 @@ function SharedTeam({
                 >
                   <span className="session-title">
                     <strong>{g.opponent}</strong>
-                    {g.box_user_id === actor ? <small>Your assignment · Box score stats</small> : g.chart_user_id === actor ? <small>Your assignment · Shot chart</small> : null}
+                    {g.box_user_id === actor && <small>Your assignment · Box score stats</small>}
+                    {g.chart_user_id === actor && <small>Your assignment · Shot chart</small>}
                     <small>
                       {g.date} · {g.home_away === "home" ? "Home" : "Away"}
                     </small>

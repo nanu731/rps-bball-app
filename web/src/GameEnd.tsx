@@ -311,8 +311,8 @@ function GameEndPanel({
                 {report.status === "final"
                   ? differences.length
                     ? "The report uses the shot chart for shooting and points."
-                    : "Both managers have finished."
-                  : "The partial report is available while the other recorder finishes."}
+                    : "Both stations are finished."
+                  : "The partial report is available. The other station is still open."}
               </p>
               {differences.length > 0 && (
                 <ul>
