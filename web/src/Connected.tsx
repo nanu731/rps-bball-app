@@ -471,6 +471,7 @@ export function Connected({
       setPending(false);
     }
   };
+  if (authAction === "out") return <p role="status">{authProgress.out}</p>;
   if (checkingSession && !recovering)
     return <p role="status">Checking sign-in…</p>;
   if (!client || !user || recovering)
@@ -611,6 +612,9 @@ export function Connected({
                         Email
                         <input
                           type="email"
+                          name="email"
+                          spellCheck={false}
+                          autoCapitalize="none"
                           autoComplete="username"
                           required
                           value={email}
@@ -633,6 +637,7 @@ export function Connected({
                           {authMode === "update" ? "New password" : "Password"}
                           <input
                             type={showPassword ? "text" : "password"}
+                            name="password"
                             autoComplete={
                               authMode === "signin"
                                 ? "current-password"
@@ -664,6 +669,7 @@ export function Connected({
                             Confirm password
                             <input
                               type={showPassword ? "text" : "password"}
+                              name="confirm-password"
                               autoComplete="new-password"
                               required
                               value={confirmation}

@@ -451,17 +451,14 @@ export function OwnerApplications({
         </button>
       </div>
       <p>
-        Names and requested roles are supplied by applicants. Verify each person
-        privately using their verified account contact, then confirm or change
-        the role. Email links never approve access.
+        Check the person and their role using their verified email before approving access.
       </p>
       {error && <Notice error>{error}</Notice>}
       {noticeMessage && <p role="status">{noticeMessage}</p>}
       {busy && <p role="status">Loading signup requests…</p>}
       {!busy && !error && !rows.length && (
         <Empty title="No signup requests">
-          Verified requests appear here even when email notification is
-          unavailable.
+          New requests appear here after email verification.
         </Empty>
       )}
       {rows.map((row) => (

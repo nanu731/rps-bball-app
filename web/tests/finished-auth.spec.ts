@@ -299,9 +299,19 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   await page.evaluate(() => (document.documentElement.style.fontSize = "100%"));
   await page.reload();
   await verifiedAccount();
-  await page
-    .getByRole("button", { name: "Sign out of this browser", exact: true })
-    .click();
+  let releaseSignOut!: () => void;
+  const gate = new Promise<void>(resolve => { releaseSignOut = resolve; });
+  await page.route("**/auth/v1/logout*", async route => {
+    await gate;
+    await route.continue();
+  }, { times: 1 });
+  await page.getByRole("button", { name: "Sign out of this browser", exact: true }).click();
+  try {
+    await expect(page.getByRole("status")).toHaveText("Signing out…");
+    await expect(page.getByRole("button", { name: "Forgot password?" })).toHaveCount(0);
+  } finally {
+    releaseSignOut();
+  }
   await expect(
     page.getByRole("heading", { name: "Sign in to TeamStats", exact: true }),
   ).toBeVisible();
