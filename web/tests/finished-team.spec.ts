@@ -200,9 +200,9 @@ for (const width of [390, 1024, 1440])
     await goToTeamPage(page, "Games");
     await page.getByRole("button", { name: "Season", exact: true }).click();
     await page
-      .getByRole("combobox", { name: "Results season", exact: true })
+      .getByRole("combobox", { name: "Season", exact: true })
       .selectOption(season.season);
-    await page.getByText("Stat coverage", { exact: true }).click();
+    await page.getByText("Which stats are included?", { exact: true }).click();
     await expect(
       page
         .getByRole("region", { name: "Published shooting percentages" })
@@ -214,7 +214,7 @@ for (const width of [390, 1024, 1440])
     await expect(row).toContainText("Entered-data subtotal");
     await expect(row).toContainText("1 of 2 games");
     await page
-      .getByRole("combobox", { name: "Results player", exact: true })
+      .getByRole("combobox", { name: "Player", exact: true })
       .selectOption(season.player);
     await expect(
       page
@@ -465,7 +465,8 @@ test("unconfirmed season creation retains its identity across navigation until a
   await signed(page, "owner");
   await goToTeamPage(page, "Settings");
   await expect(page.getByRole("button", { name: "Manage team", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Game seasons", exact: true }).click();
+  await page.getByRole("button", {name: "Manage team", exact: true}).click();
+  await page.getByRole("button", { name: "Group games by season", exact: true }).click();
   await expect(page.getByLabel("Season name")).toBeAttached();
   const newSeason = page.locator("summary").filter({hasText: /^New season$/});
   if (await newSeason.count()) await newSeason.click();
@@ -496,7 +497,8 @@ test("unconfirmed season creation retains its identity across navigation until a
   );
   await goToTeamPage(page, "Practices");
   await goToTeamPage(page, "Settings");
-  await page.getByRole("button", { name: "Game seasons", exact: true }).click();
+  await page.getByRole("button", {name: "Manage team", exact: true}).click();
+  await page.getByRole("button", { name: "Group games by season", exact: true }).click();
   await page.getByLabel("Season name", { exact: true }).fill(name);
   await expect(
     page.getByRole("button", { name: "Create season", exact: true }),
@@ -512,7 +514,7 @@ test("unconfirmed season creation retains its identity across navigation until a
   ).toBeDisabled();
   await page.unroute("**/web_seasons?*");
   await page
-    .getByRole("button", { name: "Check season setup", exact: true })
+    .getByRole("button", { name: "Check whether the season change was saved", exact: true })
     .click();
   await expect(page.getByLabel("Season name", { exact: true })).toHaveValue("");
   expect(writes).toBe(2);
@@ -558,7 +560,8 @@ test("an owner can create an away playoff game and safely group it by season on 
     await expect(page.getByRole("heading", {name: opponent})).toBeVisible();
 
     await goToTeamPage(page, "Settings");
-    await page.getByRole("button", {name: "Game seasons", exact:true}).tap();
+    await page.getByRole("button", {name: "Manage team", exact: true}).tap();
+    await page.getByRole("button", {name: "Group games by season", exact:true}).tap();
     const seasons = page.getByRole("region", {name: "Game seasons"});
     const names = ["A", "B"].map(suffix => opponent + " " + suffix);
     for (const name of names) {

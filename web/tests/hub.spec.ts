@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { goToTeamPage, openTeamMenu, teamSections } from "./team-navigation";
 
-for (const role of ["player", "coach", "manager", "reviewer"] as const) {
+for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const) {
   test(`${role} opens the single team and sees role-appropriate actions`, async ({
     page,
   }) => {
@@ -120,7 +120,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
           user_id: user.id,
           capabilities,
           can_propose_stats: staff,
-          is_owner: false,
+          is_owner: role === "owner",
           access_revision: 1,
         },
         web_roster: { can_edit: role === "coach", players },
@@ -128,6 +128,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
         games: [],
         roster_entries: [],
         roster_entry_revisions: [],
+        team_administrator_identities: [], team_memberships: [], web_list_join_requests: [],
         web_seasons: [],
         web_season_games: [],
         team_player_accounts: hasRosterLink ? [{player_id:"sample-player"}] : [],
@@ -142,6 +143,17 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     if (role === "player") await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Test announcement" })).toBeVisible();
+    if (role === "owner") {
+      await goToTeamPage(page, "Games");
+      const grouping = page.getByRole("button", {name: "Group games by season"});
+      await expect(grouping).toHaveCount(0);
+      await goToTeamPage(page, "Settings");
+      await expect(grouping).toHaveCount(0);
+      await page.getByRole("button", {name: "Manage team", exact: true}).click();
+      await grouping.click();
+      await expect(page.getByLabel("Season name")).toBeVisible();
+      return;
+    }
     if (staff) {
       const heading = await page.getByRole("heading", { name: "Announcements", exact: true }).boundingBox();
       const post = await page.getByRole("button", { name: "Post announcement", exact: true }).boundingBox();
@@ -190,7 +202,11 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     } else {
       await expect(mine).toHaveCount(0);
     }
-    if (staff) await page.getByRole("button",{name:"Record stats",exact:true}).click();
+    if (staff) {
+      await page.getByRole("button",{name:"Add game",exact:true}).click();
+      await expect(page.getByLabel("Opponent", {exact: true})).toBeVisible();
+      await page.getByRole("button",{name:"Back to games",exact:true}).click();
+    }
     await expect(page.getByText("Add game", { exact: true })).toHaveCount(
       staff ? 1 : 0,
     );
@@ -213,7 +229,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       role === "coach" ? 1 : 0,
     );
     if (role === "coach") {
-      await page.getByText("Import roster CSV", { exact: true }).click();
+      await page.getByText("Add players from a CSV file", { exact: true }).click();
       await page.getByLabel("Choose roster CSV").setInputFiles({ name: "test-only.csv", mimeType: "text/csv",
         buffer: Buffer.from("first_name,last_name,jersey_number\nTest,One,00\nTest,Two,00\nTest,Discard,00") });
       await expect(page.getByText(/Possible duplicate name or jersey/)).toHaveCount(3);
@@ -223,7 +239,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       await expect(page.getByText("2 players imported.")).toBeVisible();
       expect(players).toHaveLength(2);
     } else {
-      await expect(page.getByText("Import roster CSV", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Add players from a CSV file", { exact: true })).toHaveCount(0);
     }
     await goToTeamPage(page, "Announcements");
     const feed = page.getByRole("region", {
@@ -243,7 +259,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await expect(feed.getByText("1 unread")).toHaveCount(0);
     if (!staff) {
       await expect(compose).toHaveCount(0);
-      await expect(feed.getByText("Post actions", { exact: true })).toHaveCount(0);
+      await expect(feed.getByText("Manage announcement", { exact: true })).toHaveCount(0);
       await expect(feed.getByRole("button", { name: "Edit announcement" })).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Manage team" }),
@@ -270,12 +286,12 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       feed.getByText("Synthetic post body.", { exact: true }),
     ).toBeVisible();
     expect(posts).toHaveLength(2);
-    await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Post actions", { exact: true }).click();
+    await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Manage announcement", { exact: true }).click();
     await feed.getByRole("button", { name: "Edit announcement" }).click();
     await feed.getByLabel("Title", { exact: true }).fill("Corrected synthetic announcement");
     await feed.getByRole("button", { name: "Save announcement" }).click();
     await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toBeVisible();
-    await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Post actions", { exact: true }).click();
+    await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Manage announcement", { exact: true }).click();
     await feed.getByRole("button", { name: "Pin", exact: true }).click();
     await feed.getByRole("button", { name: "Confirm pin" }).click();
     await expect(feed.getByText("Announcement pinned.")).toBeVisible();
@@ -286,9 +302,9 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       await expect(feed.getByRole("heading", { name: "Newest synthetic announcement" })).toBeVisible();
       await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toBeVisible();
     }
-    await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Post actions", { exact: true }).click();
-    await feed.getByRole("button", { name: "Withdraw", exact: true }).click();
-    await feed.getByRole("button", { name: "Confirm withdraw" }).click();
+    await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Manage announcement", { exact: true }).click();
+    await feed.getByRole("button", { name: "Remove from team feed", exact: true }).click();
+    await feed.getByRole("button", { name: "Confirm removal" }).click();
     await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toHaveCount(0);
     expect(posts).toHaveLength(role === "manager" ? 2 : 1);
     // A coach or manager may retain a roster link from a previous role.

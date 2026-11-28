@@ -188,12 +188,21 @@ test("game managers review zero-stat players, see the partial receipt and reconc
   const dialog = page.getByRole("dialog", { name: "Confirm end game" });
   const confirm = dialog.getByRole("button", { name: "Confirm end game" });
   await expect(confirm).toBeDisabled();
-  await dialog.getByLabel(bench.name).selectOption("dnp");
+  const participation = dialog.getByRole("group", { name: bench.name });
+  const played = participation.getByRole("radio", { name: "Played", exact: true });
+  const dnp = participation.getByRole("radio", { name: "Did not play (DNP)" });
+  await expect(played).not.toBeChecked();
+  await expect(dnp).not.toBeChecked();
+  await played.check();
+  await expect(confirm).toBeEnabled();
+  await played.press("ArrowRight");
+  await expect(dnp).toBeChecked();
   await confirm.click();
   await expect(region.getByRole("alert")).toContainText("changed elsewhere");
   await end.click();
   await expect(confirm).toBeDisabled();
-  await dialog.getByLabel(bench.name).selectOption("dnp");
+  await expect(dnp).not.toBeChecked();
+  await dnp.check();
   await confirm.click();
   await expect(page.getByRole("dialog")).toContainText(
     "Your stats are finished",

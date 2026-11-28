@@ -787,7 +787,7 @@ export function Practice({
           <div className="section-heading">
             <h2>Practice observations</h2>
             <label className="field">
-              Results player
+              Player
               <select
                 value={resultPlayer}
                 onChange={(e) => setResultPlayer(e.target.value)}

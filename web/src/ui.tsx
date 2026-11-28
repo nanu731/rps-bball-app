@@ -3,6 +3,32 @@ import type { ReactNode } from "react";
 import { count, validCount } from "./domain.ts";
 import teamLogo from "./rutgers-prep-helmet.png";
 
+export function CopyTeamLink({href, subject}: {href: string; subject: string}) {
+  // The shared address opens the normal team page with its usual sign-in checks.
+  const address = window.location.origin + window.location.pathname + href;
+  return <CopyAddress key={address} address={address} subject={subject} />;
+}
+
+function CopyAddress({address, subject}: {address: string; subject: string}) {
+  const [result, setResult] = useState<"copied" | "manual" | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (result === "manual") { field.current?.focus(); field.current?.select(); }
+  }, [result]);
+  return <div className="copy-team-link">
+    <button type="button" onClick={async () => {
+      try {
+        await navigator.clipboard.writeText(address);
+        setResult("copied");
+      } catch { setResult("manual"); }
+    }}>Copy {subject} link</button>
+    <span role="status">{result === "copied" ? "Link copied. Paste it in a team message." : ""}</span>
+    {result === "manual" && <label className="field">Copy this address to share with a teammate
+      <input ref={field} readOnly value={address} onFocus={e => e.target.select()} />
+    </label>}
+  </div>;
+}
+
 export function TeamLogo() {
   return <img className="team-logo" src={teamLogo} width={600} height={569} alt="" />;
 }

@@ -26,6 +26,7 @@ import type { Access, Game } from "./server.ts";
 import { Practice } from "./Practice.tsx";
 import { CaptureEntry, ShotResults } from "./Capture.tsx";
 import {
+  CopyTeamLink,
   Empty,
   Notice,
   Tabs,
@@ -114,7 +115,7 @@ function sessionFor(r: Reply): Session | null {
   validateLedger(db);
   return s;
 }
-function RecordedBox({ session }: { session: Session }) {
+function RecordedBox({ session, reconciled }: { session: Session; reconciled: boolean }) {
   const shooting = chartShooting(currentEvents(session.changes));
   const rows = session.players.flatMap((player) => {
     const values = shooting[player.id];
@@ -133,8 +134,9 @@ function RecordedBox({ session }: { session: Session }) {
           : ""}
       </summary>
       <p>
-        Team chart draft. This shows recorded shooting only. Published game
-        totals use an official box score when one exists.
+        {reconciled
+          ? "These are the shots recorded on this chart. After both managers finish, the game report uses these shooting totals."
+          : "These totals come from recorded shots. A saved box score takes priority in game results."}
       </p>
       {rows.length ? (
         <GameBoxScore rows={rows} />
@@ -179,6 +181,8 @@ export function WebSessions({
   const filterKey=`teamstats-practices:${server.namespace}:${team}:${actor}`;
   const [upcomingMode,setUpcomingMode]=useState(()=>["Upcoming","Past"].includes(readPreference(filterKey))?readPreference(filterKey):"All");
   const [nextPlan,setNextPlan]=useState("");
+  const [creating, setCreating] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [planCopy, setPlanCopy] = useState<(Pick<Session, "plan" | "spots" | "protocol"> & { seedTitle: string }) | null>(null);
   const followedSession=useRef("");
   const [chartSeat, setChartSeat] = useState<GameSeats["chart"] | null>(null);
@@ -444,8 +448,10 @@ export function WebSessions({
       );
     }
   };
-  const resetPracticeCreateForm = (session: WebRow, action: string) => {
-    if (!isCreate(action) || session.kind !== "practice") return;
+  const resetCreateForm = (session: WebRow, action: string) => {
+    if (!isCreate(action)) return;
+    setCreating(false);
+    if (session.kind !== "practice") return;
     setPlanCopy(null);
     setTitle((current) => current.trim() === session.title ? "" : current);
   };
@@ -462,9 +468,8 @@ export function WebSessions({
       dirtyRef.current = false;
     }
     setSelected(r.session.id);
-    if (isCreate(action))
-      setTab(r.session.kind === "game" ? "Court" : "Plan");
-    resetPracticeCreateForm(r.session, action);
+    if (isCreate(action)) setTab(r.session.kind === "game" ? "Court" : "Plan");
+    resetCreateForm(r.session, action);
     setPending(null);
     setReceiptMissing(false);
     try {
@@ -574,7 +579,7 @@ export function WebSessions({
           "The saved result could not be matched to this change. Keep your backup and check again.",
         );
       if (r.visibility === "metadata_only") {
-        resetPracticeCreateForm(r.session, pending.action);
+        resetCreateForm(r.session, pending.action);
         clearPending();
         setDraft(null);
         setBase(null);
@@ -1005,6 +1010,16 @@ export function WebSessions({
         back={() => setStation(null)}
       />
     );
+  const canCreate = available && can("sessions.manage") && chartAllowed && !(chartGame?.game_roster && existingBoxChart);
+  const showCreate = canCreate && (creating || !!planCopy || (!!chartGame && !listedRows.length));
+  function cancelCreate() {
+    if (gate.current || pending) return;
+    if (!chartGame && (!planCopy || title === planCopy.seedTitle)) setTitle("");
+    setPlanCopy(null);
+    setCreating(false);
+    requestAnimationFrame(() => addButton.current?.focus());
+  }
+  const refreshList = () => { void loadList(); if (!chartGame) onPracticeList(false); };
   return (
     <section className="web-sessions">
       {chartGame && !selected && (
@@ -1015,14 +1030,12 @@ export function WebSessions({
       {!selected && (
         <div className="section-heading">
           <h2>
-            {chartGame ? `Shot recording · ${chartGame.opponent}` : "Practices"}
+            {chartGame ? `Shot recording · ${chartGame.opponent}` : showCreate ? "New practice" : "Practices"}
           </h2>
-          <button type="button" disabled={busy} onClick={() => {
-            void loadList();
-            if (!chartGame) onPracticeList(false);
-          }}>
-            Refresh
-          </button>
+          {canCreate && !showCreate && <button type="button" className="primary" ref={addButton}
+            disabled={busy || !!pending} onClick={() => setCreating(true)}>
+            {chartGame ? "Add another shot chart" : "Add practice"}
+          </button>}
         </div>
       )}
       {error && <Notice error>{error}</Notice>}
@@ -1034,31 +1047,9 @@ export function WebSessions({
       {!courtStatus && recovery}
       {!selected ? (
         <>
-          {available && can("sessions.manage") && chartAllowed && !(chartGame?.game_roster && existingBoxChart) && (
-            <details
-              key={chartGame?.id ?? "practice"}
-              open={planCopy || (chartGame && !listedRows.length) ? true : undefined}
-            >
-              <summary>
-                {chartGame
-                  ? listedRows.length
-                    ? "Add another shot chart"
-                    : "Set up shot recording"
-                  : "Add practice"}
-              </summary>
-              {planCopy && (
-                <Notice>
-                  <p>Copied builder drills and instructions. Choose the new date and save this draft. No results or PDFs are copied.</p>
-                  <button type="button" disabled={busy || !!pending} onClick={(event) => {
-                    if (gate.current || pending) return;
-                    event.currentTarget.closest("details")?.querySelector("summary")?.focus();
-                    setTitle((current) => current === planCopy.seedTitle ? "" : current);
-                    setPlanCopy(null);
-                  }}>
-                    Cancel copy
-                  </button>
-                </Notice>
-              )}
+          {showCreate && (
+            <section aria-label={chartGame ? "Set up shot recording" : "New practice"}>
+              {planCopy && <p>Choose a date for this copy of the practice plan. Results and PDFs stay with the original practice.</p>}
               <form
                 className="create-form"
                 onSubmit={(e) => {
@@ -1092,6 +1083,18 @@ export function WebSessions({
                 }}
               >
                 <div className="field-grid">
+                  {!chartGame && (
+                    <label className="field">
+                      Date
+                      <input
+                        required
+                        type="date"
+                        autoFocus
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                      />
+                    </label>
+                  )}
                   <label className="field">
                     {chartGame ? "Chart name" : "Practice name (optional)"}
                     <input
@@ -1101,17 +1104,6 @@ export function WebSessions({
                       onChange={(e) => setTitle(e.target.value)}
                     />
                   </label>
-                  {!chartGame && (
-                    <label className="field">
-                      Date
-                      <input
-                        required
-                        type="date"
-                        value={date}
-                        onChange={(e) => setDate(e.target.value)}
-                      />
-                    </label>
-                  )}
                 </div>
                 {chartGame && !chartGame.game_roster &&
                   (existingBoxChart ? (
@@ -1130,31 +1122,30 @@ export function WebSessions({
                   ))}
                 {samePractice && <Notice>
                   This practice is already listed for {date}.
-                  <button type="button" disabled={busy || !!pending} onClick={() => {setSelected(samePractice.id); void state(samePractice.id);}}>Open existing practice</button>
+                  <button type="button" disabled={busy || !!pending} onClick={() => {cancelCreate(); setSelected(samePractice.id); void state(samePractice.id);}}>Open existing practice</button>
                 </Notice>}
-                <button
-                  type="submit"
-                  className="primary"
-                  disabled={busy || !!pending}
-                >
-                  Create {chartGame ? "team shot chart" : "team practice"}
-                </button>
+                <div className="actions">
+                  <button type="submit" className="primary" disabled={busy || !!pending}>
+                    {chartGame ? "Create team shot chart" : "Create practice"}
+                  </button>
+                  {(!chartGame || listedRows.length > 0) && <button type="button" disabled={busy || !!pending} onClick={cancelCreate}>
+                    {planCopy ? "Cancel copy" : "Cancel"}
+                  </button>}
+                </div>
               </form>
-            </details>
+            </section>
           )}
-          {!chartGame && available && <>
+          {!chartGame && available && !showCreate && <>
             {!pending && practiceWork}
             {nextPractice && <section className="next-practice" aria-label="Next practice">
               <h3>Next practice</h3>
               <p><strong>{nextPractice.title}</strong> · {nextPractice.session_date}</p>
               {nextPlan && <p>{nextPlan}</p>}
-              <div className="actions"><button type="button" onClick={()=>{setSelected(nextPractice.id);void state(nextPractice.id);}}>Open next practice</button>
-                <button type="button" onClick={()=>calendar(nextPractice)}>Add practice date to calendar</button></div>
-              <small>Calendar export has the date only. Confirm the time and location with your team.</small>
+              <button type="button" onClick={()=>{setSelected(nextPractice.id);void state(nextPractice.id);}}>Open next practice</button>
             </section>}
-            <Tabs items={["All","Upcoming","Past"]} value={upcomingMode} label="Practice date filter" onChange={next=>{setUpcomingMode(next);rememberPreference(filterKey,next);}}/>
+            {listedRows.length > 0 && <Tabs items={["All","Upcoming","Past"]} value={upcomingMode} label="Practice date filter" onChange={next=>{setUpcomingMode(next);rememberPreference(filterKey,next);}}/>}
           </>}
-          {available && (
+          {available && !showCreate && (
             <section
               aria-label={chartGame ? "Game shot charts" : "Team practices"}
             >
@@ -1198,6 +1189,9 @@ export function WebSessions({
               )}
             </section>
           )}
+          {!showCreate && <button type="button" disabled={busy} onClick={refreshList}>
+            {chartGame ? "Refresh shot charts" : "Refresh practices"}
+          </button>}
         </>
       ) : (
         <>
@@ -1504,7 +1498,7 @@ export function WebSessions({
                           {tab === "Plan" && can("sessions.manage") && (missingPlayers.length > 0 || playerPending) &&
                             <details>
                               <summary>Add a roster player to this practice</summary>
-                              <p>Existing players and recorded activity keep their original references. Save other edits first.</p>
+                              <p>Save any changes before adding a player.</p>
                               <label className="field">Roster player
                                 <select value={practicePlayer} disabled={playerPending}
                                   onChange={(event) => setPracticePlayer(event.target.value)}>
@@ -1550,7 +1544,7 @@ export function WebSessions({
                               saveStatus={courtStatus && (
                                 <div className="capture-save" id="chart-save-status" ref={recoveryStatus} tabIndex={-1}>
                                   {recovery || <p role="status">{receipt || (dirty ? "Unsaved changes" : "Team entries loaded")}</p>}
-                                  {lastSaved && <small>Last saved snapshot <time dateTime={lastSaved}>
+                                  {lastSaved && <small>Last saved <time dateTime={lastSaved}>
                                     {new Date(lastSaved).toLocaleTimeString()}
                                   </time></small>}
                                 </div>
@@ -1575,13 +1569,13 @@ export function WebSessions({
                             />
                           )}
                           {withClock.courtBox && (
-                            <RecordedBox session={withClock} />
+                            <RecordedBox session={withClock} reconciled={!!chartGame?.game_roster} />
                           )}
                         </>
                       )}
                       <div className="shared-save">
                         {!courtStatus && reply.document?.session.savedAt && Number.isFinite(Date.parse(reply.document.session.savedAt)) &&
-                          <small>Last saved snapshot <time dateTime={reply.document.session.savedAt}>
+                          <small>Last saved <time dateTime={reply.document.session.savedAt}>
                             {new Date(reply.document.session.savedAt).toLocaleTimeString()}
                           </time></small>}
                         <span>
@@ -1589,7 +1583,7 @@ export function WebSessions({
                             ? "Saving…"
                             : dirty
                               ? "Unsaved changes"
-                              : "Saved entries loaded"}
+                              : "Up to date"}
                         </span>
                         <button
                           type="button"
@@ -1633,8 +1627,8 @@ export function WebSessions({
               {chartGame?.game_roster && current?.box_shooting && <GameEnd server={server} team={team} game={chartGame}
                 role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>}
               {current!.kind === "practice" && <div className="actions">
-                <a href={teamLink(team,"practice",current!.id)}>Link to this practice</a>
-                <button type="button" onClick={()=>calendar(current!)}>Add practice date to calendar</button>
+                <CopyTeamLink href={teamLink(team,"practice",current!.id)} subject="practice" />
+                <button type="button" onClick={()=>calendar(current!)}>Add date to calendar</button>
               </div>}
               {isWorking && can("sessions.manage") && (chartGame?.game_roster || current!.status === "draft") && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {

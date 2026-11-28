@@ -262,24 +262,19 @@ function GameEndPanel({
               </p>
             )}
             {review.zero_player_ids.map((id) => (
-              <label key={id} className="field">
-                {review.game_roster.find(
+              <fieldset key={id} className="game-options participation-choice" disabled={busy}>
+                <legend>{review.game_roster.find(
                   (p) => p.id.toLowerCase() === id.toLowerCase(),
-                )?.name ?? "Roster player"}
-                <select
-                  value={choices[id] ?? ""}
-                  onChange={(e) => {
-                    const next = e.target.value as "played" | "dnp";
-                    setChoices((current) => ({ ...current, [id]: next }));
-                  }}
-                >
-                  <option value="" disabled>
-                    Choose participation
-                  </option>
-                  <option value="played">Played</option>
-                  <option value="dnp">Did not play (DNP)</option>
-                </select>
-              </label>
+                )?.name ?? "Roster player"}</legend>
+                {(["played", "dnp"] as const).map((answer) => (
+                  <label key={answer}>
+                    <input type="radio" name={`participation-${id}`} value={answer}
+                      checked={choices[id] === answer}
+                      onChange={() => setChoices((current) => ({ ...current, [id]: answer }))} />
+                    {answer === "played" ? "Played" : "Did not play (DNP)"}
+                  </label>
+                ))}
+              </fieldset>
             ))}
             <div className="actions">
               <button type="button" disabled={busy} onClick={close}>

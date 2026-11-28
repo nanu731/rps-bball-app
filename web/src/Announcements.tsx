@@ -200,7 +200,7 @@ export function Announcements({
           "Only five announcements can be pinned. Unpin one before pinning another." : problem.message);
       } else {
         setUnconfirmed(true);
-        setIssue("The change is unconfirmed. Check the same request before making another change.");
+        setIssue("The change is unconfirmed. Check whether your change was saved before trying again.");
       }
     } finally {
       writing.current = false;
@@ -227,10 +227,10 @@ export function Announcements({
             rememberPreference(key + ":read", updated.join(","));
           }}>Mark as read</button>}
           {p.can_edit && !composing && !editing && <details>
-            <summary>Post actions</summary>
+            <summary>Manage announcement</summary>
             <button type="button" onClick={() => beginChange(p, "edit")}>Edit announcement</button>
             <button type="button" onClick={() => beginChange(p, p.pinned ? "unpin" : "pin")}>{p.pinned ? "Unpin" : "Pin"}</button>
-            <button type="button" onClick={() => beginChange(p, "withdraw")}>Withdraw</button>
+            <button type="button" onClick={() => beginChange(p, "withdraw")}>Remove from team feed</button>
           </details>}
         </div>
       </article>
@@ -346,7 +346,7 @@ export function Announcements({
             </div>
           )}
           {editing && <form ref={changeForm} tabIndex={-1} className="create-form" onSubmit={(e) => { e.preventDefault(); void saveChange(); }}>
-            <h3>{editing.action === "edit" ? "Edit announcement" :
+            <h3>{editing.action === "edit" ? "Edit announcement" : editing.action === "withdraw" ? "Remove this announcement?" :
               `${editing.action[0].toUpperCase()}${editing.action.slice(1)} ${editing.post.title}?`}</h3>
             {editing.action === "withdraw" && <p>This announcement will leave the team feed.</p>}
             <fieldset className="entry-fields" disabled={saving}>
@@ -360,7 +360,7 @@ export function Announcements({
               </>}
               <div className="actions">
                 <button className="primary">{unconfirmed ? "Check announcement change" : editing.action === "edit" ?
-                  "Save announcement" : "Confirm " + editing.action}</button>
+                  "Save announcement" : editing.action === "withdraw" ? "Confirm removal" : "Confirm " + editing.action}</button>
                 {!unconfirmed && <button type="button" onClick={() => {
                   setEditing(null); setTitle(""); setMessage(""); setRemindOn(""); setIssue("");
                 }}>Cancel</button>}

@@ -16,7 +16,7 @@ import {
 } from "./results.ts";
 import type { Results as ResultData, Subtotal } from "./results.ts";
 import { CourtDiagram } from "./Capture.tsx";
-import { download, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
+import { CopyTeamLink, download, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
 type Season = { id: string; name: string };
 type Assignment = { game_id: string; season_id: string };
 type SetupAttempt = { name: string; args: Record<string, unknown> };
@@ -309,16 +309,7 @@ export function Results({
         {ownPlayer && <button type="button" className={myStats ? undefined : "primary"} onClick={() => {setPersonal(!myStats); setSide("ours"); setPlayer("");}}>
           {myStats ? "Back to team results" : "My stats"}
         </button>}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            void loadSetup();
-            void load();
-          }}
-        >
-          Refresh results
-        </button>
+
       </div>
       {!busy && !error && data && nowFigures && (
         <BoxScoreHeading points={nowFigures.PTS} player={!!player} matchup={scope === "Game" ? data.games[0] : undefined} />
@@ -329,7 +320,7 @@ export function Results({
           <p>
             Ask the team owner privately to link your account to your roster
             entry. Share the email you use to sign in and your jersey number.
-            You can still choose your name under Results player when results
+            You can still choose your name under Player when results
             are available.
           </p>
         </details>
@@ -345,7 +336,7 @@ export function Results({
       <div className="field-grid">
         {scope === "Game" && games.length > 0 && (
           <label className="field">
-            Results game
+            Game
             <select value={gameID} onChange={(e) => {setGameID(e.target.value);setComparisonID("");rememberPreference(prefs+":game",e.target.value);}}>
               <option value="">Choose a game</option>
               {gamesByDate.map((g) => (
@@ -358,7 +349,7 @@ export function Results({
         )}
         {scope === "Season" && seasons.length > 0 && (
           <label className="field">
-            Results season
+            Season
             <select
               value={seasonID}
               onChange={(e) => {setSeasonID(e.target.value);rememberPreference(prefs+":season",e.target.value);}}
@@ -377,7 +368,7 @@ export function Results({
           roster.length > 0 && (
             <>
               <label className="field">
-                Results player
+                Player
                 <select
                   value={player}
                   onChange={(e) => {setPlayer(e.target.value);rememberPreference(prefs+":player",e.target.value);}}
@@ -393,6 +384,21 @@ export function Results({
             </>
           )}
       </div>
+      {compareEarlier && (
+        <section aria-label="Personal game comparison">
+          <label className="field">Compare with an earlier game
+            <select value={comparisonID} onChange={e=>setComparisonID(e.target.value)}>
+              <option value="">Choose an earlier game</option>
+              {earlierGames.map(g=><option key={g.id} value={g.id}>{g.date} · {g.opponent}</option>)}
+            </select>
+          </label>
+          {comparisonNotice && <p role="status">{comparisonNotice}</p>}
+          {comparison && (!compareRows.length ? <p>No published personal stats for that game.</p> :
+            <table><thead><tr><th>Statistic</th><th>This game</th><th>Earlier game</th></tr></thead>
+              <tbody>{(["PTS","REB","AST","FG","3PT","FT"] as const).map(k=><tr key={k}><th scope="row">{k}</th><td>{nowFigures?.[k]??"Not entered"}</td><td>{earlierFigures?.[k]??"Not entered"}</td></tr>)}</tbody>
+            </table>)}
+        </section>
+      )}
       {!busy && !error && (!!box?.rows.length || !!data?.charts.length) && (
         <div className="result-jumps">
           {!!box?.rows.length && <a href="#published-box-score">View box score</a>}
@@ -459,6 +465,10 @@ export function Results({
                   totals={nowFigures}
                   teamLabel={player ? "Player total" : "Team"}
                 /></div>
+                {!busy && !error && <div className="actions">
+                  <button type="button" onClick={() => void report()}>Download box score (CSV)</button>
+                  <button type="button" onClick={() => void printScorebook()}>Print scorebook</button>
+                </div>}
                 <p className="muted">
                   {box.officialGames.length > 0 && (
                     <>
@@ -484,7 +494,7 @@ export function Results({
               "No box-score data for this selection."}</p>}
             {(hasBoxScores || hasPaintTouches) && (
               <details>
-                <summary>Stat coverage</summary>
+                <summary>Which stats are included?</summary>
                 {hasBoxScores || hasPaintTouches ? (
                   <Scroller label="Published game and season totals">
                     <table>
@@ -706,7 +716,7 @@ export function Results({
                     )}
                     <details>
                       <summary>Which shots count?</summary>
-                      <p>The chart shows recorded field goals. Linked shots count toward the box score until official shooting totals are published.</p>
+                      <p>Each mark is a recorded two- or three-point attempt. Free throws have no court location.</p>
                     </details>
                     {!!attempts.length && <details>
                       <summary>Read recorded shots ({attempts.length})</summary>
@@ -801,31 +811,20 @@ export function Results({
           </>
         )
       )}
-      {(selectedGame || seasonID) && <details>
-        <summary>{compareEarlier ? "More actions · Compare earlier games" : "More actions"}</summary>
-      {compareEarlier && (
-        <section aria-label="Personal game comparison">
-          <label className="field">Compare with an earlier game
-            <select value={comparisonID} onChange={e=>setComparisonID(e.target.value)}>
-              <option value="">Choose an earlier game</option>
-              {earlierGames.map(g=><option key={g.id} value={g.id}>{g.date} · {g.opponent}</option>)}
-            </select>
-          </label>
-          {comparisonNotice && <p role="status">{comparisonNotice}</p>}
-          {comparison && (!compareRows.length ? <p>No published personal stats for that game.</p> :
-            <table><thead><tr><th>Statistic</th><th>This game</th><th>Earlier game</th></tr></thead>
-              <tbody>{(["PTS","REB","AST","FG","3PT","FT"] as const).map(k=><tr key={k}><th scope="row">{k}</th><td>{nowFigures?.[k]??"Not entered"}</td><td>{earlierFigures?.[k]??"Not entered"}</td></tr>)}</tbody>
-            </table>)}
-        </section>
-      )}
-      {selectedGame && scope==="Game" && <a href={teamLink(team,"game",selectedGame.id)}>Link to these game results</a>}
-      {!!box?.rows.length && !busy && !error && (
-        <div className="actions">
-          <button type="button" onClick={()=>void report()}>Download published box score</button>
-          <button type="button" onClick={()=>void printScorebook()}>Print scorebook</button>
-        </div>
-      )}
-      </details>}
+
+      <div className="actions result-tools">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            void loadSetup();
+            void load();
+          }}
+        >
+          Refresh results
+        </button>
+        {selectedGame && scope === "Game" && <CopyTeamLink subject="game" href={teamLink(team, "game", selectedGame.id)} />}
+      </div>
     </section>
   );
 }
@@ -1016,7 +1015,7 @@ export function GameSeasons({server, team, access, games, onDenied}: {
   );
   return (
     <section aria-label="Game seasons">
-      <p>Group games by season to see their combined stats.</p>
+      <p>Choose which games count toward each season’s totals. You can add games here after they’re played.</p>
       {error && <Notice error>{error} <button type="button" disabled={busy} onClick={() => void loadSetup()}>Reload seasons</button></Notice>}
       {uncertain && (
         <Notice error>
@@ -1027,7 +1026,7 @@ export function GameSeasons({server, team, access, games, onDenied}: {
             disabled={busy}
             onClick={() => void loadSetup()}
           >
-            Check season setup
+            Check whether the season change was saved
           </button>
           {setupAttempt.current && (
             <button

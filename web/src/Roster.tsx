@@ -314,7 +314,7 @@ export function Roster({
       )}
       {data?.can_edit && !draft && !retiring && (
         <details>
-          <summary>Import roster CSV</summary>
+          <summary>Add players from a CSV file</summary>
           <p>Include first_name, last_name, and jersey_number in that order. Review up to 40 new players before saving.</p>
           <label className="field">
             Choose roster CSV
@@ -359,10 +359,10 @@ export function Roster({
         </details>
       )}
       {retiring && data?.can_edit && <div className="create-form">
-        <h3>Retire {retiring.display_name}?</h3>
+        <h3>Remove {retiring.display_name} from the current roster?</h3>
         <p>The player will leave the current roster. Saved games and practices keep their original player records.</p>
         <div className="actions">
-          <button type="button" className="primary" disabled={!!busy} onClick={() => void retirePlayer()}>Retire player</button>
+          <button type="button" className="primary" disabled={!!busy} onClick={() => void retirePlayer()}>Remove from current roster</button>
           <button type="button" disabled={!!busy} onClick={() => setRetiring(null)}>Cancel</button>
         </div>
       </div>}
@@ -475,7 +475,7 @@ export function Roster({
               {draft.version !== null && <button type="button" className="quiet-action" onClick={() => {
                 const player = data.players.find(player => player.id === draft.id);
                 if (player) { setRetiring(player); setError(""); setMessage(""); }
-              }}>Retire player</button>}
+              }}>Remove from current roster</button>}
             </div>
           </fieldset>
         </form>

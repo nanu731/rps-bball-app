@@ -56,6 +56,7 @@ import { ManualEntry, ManualSummary } from "./Manual.tsx";
 import {
   Empty,
   Icon,
+  CopyTeamLink,
   GameChoices,
   TeamLogo,
   Notice,
@@ -840,7 +841,7 @@ export function Connected({
                     <summary>Other sign-in options</summary>
                     {emailEnabled && <button type="button" disabled={pending} onClick={() => {
                       setAuthMode("email"); setSent(false); setOTP(""); setMessage(""); setError(""); setPassword("");
-                    }}>Email link</button>}
+                    }}>Sign in by email link</button>}
                   {googleEnabled && (
                     <button
                       type="button"
@@ -1009,6 +1010,7 @@ function SharedTeam({
     [game, setGame] = useState<Game | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+    [creatingGame, setCreatingGame] = useState(false),
     [showSeasons, setShowSeasons] = useState(false),
     [manage, setManage] = useState(false),
     [members, setMembers] = useState<{ status: string; user_id: string }[]>([]),
@@ -1240,6 +1242,9 @@ function SharedTeam({
         const saved = list.find((x) => x.id === newID);
         if (saved) {
           setGame(saved);
+          setCreatingGame(false);
+          setBoxUser("");
+          setChartUser("");
           setNewID(id());
           setPlaying([]);
           setOpponent("");
@@ -1281,7 +1286,7 @@ function SharedTeam({
   }, [team.id]);
   const openManage = async (open: boolean) => {
     setManage(open);
-    if (!open) return;
+    if (!open) { setShowSeasons(false); return; }
     setSection("Settings");
     const g = generation.current,
       epoch = server.epoch;
@@ -1334,6 +1339,7 @@ function SharedTeam({
       if (row.team_id !== team.id || row.id !== newID)
         throw new ServerError("invalid", true);
       setGame(row);
+      setCreatingGame(false);
       setNewID(id());
       setPlaying([]);
       setBoxUser("");
@@ -1532,6 +1538,7 @@ function SharedTeam({
       if (!navigationGuard.current()) return;
       setChartGame(null);
       setShowSeasons(false);
+      setCreatingGame(false);
       setManage(false);
       setSection(next);
       if (readTeamLink(location.hash) || location.hash === "#access-requests")
@@ -1568,11 +1575,11 @@ function SharedTeam({
       {access && <div className="hub-context">{team.name}</div>}
       {access && section === "Settings" && <section className="hub-utility">
         <h1>Settings</h1>
-        <label className="field">Appearance
-          <select value={theme} onChange={(event) => setTheme(event.target.value)}>
-            <option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option>
-          </select>
-        </label>
+        <fieldset className="game-options"><legend>Appearance</legend>
+          {[["system", "Use device setting"], ["light", "Light"], ["dark", "Dark"]].map(([value, label]) =>
+            <label key={value}><input type="radio" name="appearance" value={value} checked={theme === value}
+              onChange={() => setTheme(value)} />{label}</label>)}
+        </fieldset>
         {gameTools && <label><input type="checkbox" checked={assignmentNotices} onChange={(event) => {
           setAssignmentNotices(event.target.checked);
           rememberPreference(assignmentKey, event.target.checked ? "on" : "off");
@@ -1589,11 +1596,7 @@ function SharedTeam({
               Manage team
             </button>
           )}
-        {access.is_owner && <>
-          <button type="button" aria-expanded={showSeasons} onClick={() => setShowSeasons(!showSeasons)}>Game seasons</button>
-          {showSeasons && <GameSeasons server={server} team={team.id} access={access} games={games} onDenied={conceal} />}
-        </>}
-        {openDrafts && <button type="button" onClick={() => { if (navigationGuard.current()) openDrafts(); }}>My drafts</button>}
+        {openDrafts && <button type="button" onClick={() => { if (navigationGuard.current()) openDrafts(); }}>Drafts on this device</button>}
       </section>}
       {access && section === "My profile" && <section className="hub-utility">
         <h1>My profile</h1>
@@ -1640,8 +1643,12 @@ function SharedTeam({
               onKnown={setRequestedApplicants}
             />
           )}
+        {access.is_owner && <>
+          <button type="button" aria-expanded={showSeasons} onClick={() => setShowSeasons(!showSeasons)}>Group games by season</button>
+          {showSeasons && <GameSeasons server={server} team={team.id} access={access} games={games} onDenied={conceal} />}
+        </>}
           <details>
-            <summary>Member access · account codes</summary>
+            <summary>Manage access by account code</summary>
             <p>
               Use a member’s verified account code. Check it privately with that
               person before changing access.
@@ -1898,7 +1905,7 @@ function SharedTeam({
       )}
       {section === "Announcements" && !retained && assignmentNotices && work?.some(isAssignment) &&
         <button onClick={() => navigate("Published results")}>View my assignments</button>}
-      {access && !manage && !chartGame && !game && ((section === "Announcements" && retained) || section === "Published results" || section === "Game stats") &&
+      {access && !manage && !creatingGame && !chartGame && !game && ((section === "Announcements" && retained) || section === "Published results" || section === "Game stats") &&
         (retained || work?.length || workIssue) ? (
         <section aria-label="Team work">
           {retained ? <>
@@ -1931,7 +1938,7 @@ function SharedTeam({
             </div>
             {workIssue && <Notice error>Team work could not be checked. Try Refresh team work.</Notice>}
             {assignmentNotices && !!work?.some(isAssignment) &&
-              <p role="status">You have a recording or clock assignment confirmed by the team server.</p>}
+              <p role="status">You have a recording or clock assignment for this team.</p>}
             <ul className="ledger-rows">{work?.slice(0, workExpanded ? undefined :
                 work.filter(isAssignment).length > 1 ? work.filter(isAssignment).length : 1)
               .map((item) => (
@@ -1947,10 +1954,18 @@ function SharedTeam({
           </>}
         </section>
       ) : null}
-      {gameTools && !chartGame && !(game && section === "Game stats") && (section === "Published results" || section === "Game stats") && (
-        <Tabs items={["Published results", "Game stats"]} value={section}
-          labels={{"Published results":"Results", "Game stats":"Record stats"}}
-          label="Game workspace" onChange={(next) => { if (next !== section && navigationGuard.current()) setSection(next); }} />
+      {gameTools && !creatingGame && !chartGame && !(game && section === "Game stats") && (section === "Published results" || section === "Game stats") && (
+        <nav className="actions session-launch" aria-label="Game workspace">
+          {access.can_propose_stats && <button type="button" className="primary" onClick={() => {
+            if (!navigationGuard.current()) return;
+            setGame(null); setReviewLink(false); setSection("Game stats"); setCreatingGame(true);
+          }}><Icon name="plus" />Add game</button>}
+          <button type="button" onClick={() => {
+            if (!navigationGuard.current()) return;
+            setReviewLink(false);
+            setSection(section === "Game stats" ? "Published results" : "Game stats");
+          }}>{section === "Game stats" ? "View results" : "Record stats"}</button>
+        </nav>
       )}
       {section === "Settings" || section === "My profile" ? null : section === "Announcements" && access ? (
         <Announcements
@@ -2063,9 +2078,9 @@ function SharedTeam({
       ) : (
         access && (
           <>
-            {access.can_propose_stats && (
-              <details className="game-create">
-                <summary>Add game</summary>
+            {access.can_propose_stats && creatingGame && (
+              <section className="game-create">
+                <h2>Add game</h2>
                 <form
                   className="create-form"
                   onSubmit={(e) => {
@@ -2103,20 +2118,23 @@ function SharedTeam({
                           setPlaying(event.target.checked ? [...playing, player.id] : playing.filter(id => id !== player.id))} />
                         #{player.number} {player.name}
                       </label>)}
-                    </> : <p>Add players in Roster before creating a game.</p>}
+                    </> : <p>A coach or the team owner needs to add players to the roster first.</p>}
                   </fieldset>
-                  {access.is_owner && <CreateGameAssignments server={server} team={team.id} box={boxUser} chart={chartUser} onBox={setBoxUser} onChart={setChartUser}/>}
+                  {access.is_owner && <details><summary>Assign managers (optional)</summary><CreateGameAssignments server={server} team={team.id} box={boxUser} chart={chartUser} onBox={setBoxUser} onChart={setChartUser}/></details>}
                   {duplicateGame && <Notice>
                     {duplicateGame.opponent} is already on the schedule for {duplicateGame.date}.
-                    <button type="button" disabled={busy || uncertain} onClick={() => {setReviewLink(false); setGame(duplicateGame);}}>Open existing game</button>
+                    <button type="button" disabled={busy || uncertain} onClick={() => {setCreatingGame(false); setReviewLink(false); setGame(duplicateGame);}}>Open existing game</button>
                   </Notice>}
-                  <button
-                    type="submit"
-                    className="primary"
-                    disabled={busy || uncertain || !playing.length}
-                  >
-                    {duplicateGame ? "Create another game anyway" : "Create team game"}
-                  </button>
+                  <div className="actions">
+                    <button
+                      type="submit"
+                      className="primary"
+                      disabled={busy || uncertain || !playing.length}
+                    >
+                      {duplicateGame ? "Create another game anyway" : "Create team game"}
+                    </button>
+                    <button type="button" disabled={busy || uncertain} onClick={() => setCreatingGame(false)}>Back to games</button>
+                  </div>
                   {uncertain && (
                     <p>
                       Couldn’t confirm the save.{" "}
@@ -2130,8 +2148,9 @@ function SharedTeam({
                     </p>
                   )}
                 </form>
-              </details>
+              </section>
             )}
+            {!creatingGame && <>
             <label className="field">Search games by date or opponent
               <input type="search" value={gameSearch} onChange={(e) => setGameSearch(e.target.value)} />
             </label>
@@ -2155,6 +2174,7 @@ function SharedTeam({
               ))}
             </div>
             {gameMatches.length === 0 && <p>{games.length ? "No games match this search." : "No games yet."}</p>}
+            </>}
           </>
         )
       )}
@@ -2738,7 +2758,7 @@ function SharedGame({
             {game.date} · {game.home_away === "home" ? "Home" : "Away"}
           </p>
         </div>
-        <a href={teamLink(game.team_id, view === "Review & history" ? "review" : "game", game.id)}>Link to this game</a>
+        <CopyTeamLink subject={view === "Review & history" ? "game review" : "game"} href={teamLink(game.team_id, view === "Review & history" ? "review" : "game", game.id)} />
         {!rostered && <button type="button" onClick={onOpenCharts}>Game shot recording</button>}
       </div>
       {rostered && <>

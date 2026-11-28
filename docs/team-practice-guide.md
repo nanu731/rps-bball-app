@@ -19,14 +19,14 @@ Players, managers and coaches can use this view.
    - **Uploaded PDF:** tap **Open PDF version**. To keep a copy on this device, choose **Download the opened PDF**. **Earlier shared plans** shows previous versions when available.
    - **Nothing there?** If you see **No shared plan yet**, ask staff to save the plan. Drill results appear once a recorder saves entries.
 4. In the practice, look at **Practice timeline** to see which activities took place. A plain activity may have no stats. Find **12 minute shooting** or **25 minute shooting** and tap **View shooting results** for the run you want. Tap **View shot chart** beside the player you want. Each **O** is a make and each **X** is a miss. Marks are grouped by shooting spot. An estimated location counts toward the total. Tap **Back to totals** to compare players or **Close shooting results** to collapse the run.
-5. Under **Practice observations**, use **Results player** to select one included player or **All included players**. Available rows depend on what staff recorded. Use **Back to practices** to choose another day.
+5. Under **Practice observations**, use **Player** to select one included player or **All included players**. Available rows depend on what staff recorded. Use **Back to practices** to choose another day.
 
 ## Create a practice
 
 Coaches and managers can create and share plans. Check **Roster** first. Creating a practice copies the current team roster into it. If a shooter is missing, a coach or owner can [add the player to the roster](team-member-guide.md). In an editable practice, authorized staff can then open **Plan → Add a roster player to this practice**. Save other changes first. Earlier observations keep their original players.
 
 1. Open **Practices** and check for the title and date. Open the existing practice if it is already listed.
-2. For a new practice, open **Add practice**, check the **Date**, optionally enter a name, and tap **Create team practice** once. Wait for confirmation.
+2. For a new practice, open **Add practice**, check the **Date**, optionally enter a name, and tap **Create practice** once. Wait for confirmation.
 
 ### Build a plan
 

@@ -176,8 +176,33 @@ textarea {
   resize: vertical;
   min-height: 90px;
 }
-select {
-  padding-right: 28px;
+/* Style the closed picker; iPad and keyboard users keep the native options. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-inline: .8rem 2.55rem;
+  border-color: var(--muted);
+  background-image:
+    linear-gradient(45deg, transparent 48%, var(--muted) 50% 70%, transparent 72%),
+    linear-gradient(-45deg, transparent 48%, var(--muted) 50% 70%, transparent 72%);
+  background-position: right 1.16rem center, right .86rem center;
+  background-size: .33rem .5rem;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select:disabled {
+  opacity: .65;
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  select:not(:disabled):hover { border-color: var(--accent); }
+}
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: .8rem;
+  }
 }
 fieldset {
   min-width: 0;
@@ -1091,11 +1116,30 @@ details {
   line-height: 1.5;
 }
 summary {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
   cursor: pointer;
   font-weight: 600;
   color: var(--accent);
   min-height: 44px;
   padding: 10px 0;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+details > summary::before {
+  content: "";
+  flex: none;
+  margin-inline: .2rem;
+  width: .48rem;
+  height: .48rem;
+  border-block-start: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+details[open] > summary::before { transform: rotate(135deg); }
+@media (hover: hover) {
+  summary:hover { text-decoration: underline; text-underline-offset: .2em; }
 }
 details > p {
   font-size: 0.88rem;
@@ -2347,7 +2391,15 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
 .game-options { border: 0; padding: 0; margin: 0; min-width: 0; }
 .game-options label { display: inline-flex; align-items: center; min-height: 44px; gap: .35rem; margin-inline-end: 1rem; }
 .game-options input[type="radio"] { width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--fill); }
+.participation-choice { padding-block: .35rem; margin-block-end: .65rem; }
+.participation-choice legend { padding: 0; }
+.participation-choice label { cursor: pointer; }
 .session-banner a { color: inherit; }
+.session-launch { margin-block: .5rem 1.25rem; }
+.result-tools { border-top: 1px solid var(--border); padding-top: 1rem; margin-top: 1.5rem; }
+.copy-team-link { min-width: 0; }
+.copy-team-link [role="status"]:not(:empty) { display: block; margin-top: .4rem; font-size: .875rem; }
+.copy-team-link .field { margin-top: .5rem; }
 .print-item-details { display: none; }
 @media print {
   .plan-item-options { display: none; }
@@ -2497,11 +2549,6 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
 }
 .team-bulletin .bulletin-post-actions:empty {
   display: none;
-}
-.team-bulletin .bulletin-post-actions summary {
-  display: list-item;
-  align-content: center;
-  min-block-size: 44px;
 }
 .team-bulletin .bulletin-earlier {
   margin-block: 1.25rem;

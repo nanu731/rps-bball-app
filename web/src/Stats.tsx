@@ -270,7 +270,7 @@ export function Stats({
           <Tabs items={["Games", "Practices"]} label="My stats category" value={category}
             onChange={setCategory} />
         )}
-        {setup && !practice && (!personal || !!ownPlayer) && (
+        {setup && !practice && (games.length > 0 || seasons.length > 0) && (!personal || !!ownPlayer) && (
           <label className="field stats-scope">
             Games included
             <select

@@ -536,7 +536,7 @@ export function OwnerApplications({
               </label>
               {(roles[row.id] ?? row.requested_role) === "player" && roster.length > 0 && (
                 <label className="field">
-                  Link to roster player (optional)
+                  Match this account to a roster player (optional)
                   <select value={links[row.id] ?? ""} onChange={e => setLinks({...links, [row.id]: e.target.value})}>
                     <option value="">Leave unlinked</option>
                     {roster.map(p => <option key={p.id} value={p.id}>#{p.number} {p.name}</option>)}

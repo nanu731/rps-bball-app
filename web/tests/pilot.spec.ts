@@ -1065,7 +1065,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page.goto("/");
   await goToTeamPage(page, "Games");
   const resultsGame = page.getByRole("combobox", {
-    name: "Results game",
+    name: "Game",
     exact: true,
   });
   await resultsGame.selectOption(game.id);
@@ -1110,7 +1110,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(
     page.getByText(/Recorded shooting from published shot charts/),
   ).toHaveCount(0);
-  await page.getByText("Stat coverage", { exact: true }).click();
+  await page.getByText("Which stats are included?", { exact: true }).click();
   const totals = page.getByRole("region", {
     name: "Published game and season totals",
     exact: true,

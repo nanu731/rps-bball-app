@@ -63,6 +63,7 @@ test("signed managers create, claim, hand off, cross-check and reopen one game",
   await owner.getByText("Add game", { exact: true }).click();
   await owner.getByLabel("Opponent", { exact: true }).fill(opponent);
   await button(owner, "Select all").click();
+  await owner.getByText("Assign managers (optional)", {exact:true}).click();
   await owner
     .getByRole("combobox", { name: "Box score stats manager", exact: true })
     .selectOption(setup.actors.recorder.id);
@@ -120,8 +121,8 @@ test("signed managers create, claim, hand off, cross-check and reopen one game",
   const endBox = box.getByRole("region", { name: "End game and report" });
   await endBox.getByRole("button", { name: "End game", exact: true }).click();
   const boxDialog = box.getByRole("dialog", { name: "Confirm end game" });
-  await expect(boxDialog.getByRole("combobox")).toHaveCount(1);
-  await boxDialog.getByRole("combobox").selectOption("dnp");
+  await expect(boxDialog.getByRole("radio")).toHaveCount(2);
+  await boxDialog.getByRole("radio", { name: "Did not play (DNP)" }).check();
   await boxDialog.getByRole("button", { name: "Confirm end game" }).click();
   await box.getByRole("button", { name: "View report" }).click();
   await expect(
@@ -155,7 +156,7 @@ test("signed managers create, claim, hand off, cross-check and reopen one game",
   const endChart = chart.getByRole("region", { name: "End game and report" });
   await endChart.getByRole("button", { name: "End game", exact: true }).click();
   const chartDialog = chart.getByRole("dialog", { name: "Confirm end game" });
-  await expect(chartDialog.getByRole("combobox")).toHaveCount(0);
+  await expect(chartDialog.getByRole("radio")).toHaveCount(0);
   const finished = chart.waitForResponse(
     (r) =>
       r.url().endsWith("/rpc/web_end_game") && r.request().method() === "POST",
@@ -252,7 +253,7 @@ test("signed managers create, claim, hand off, cross-check and reopen one game",
     endBox.getByText("Did not play (DNP)", { exact: true }),
   ).toHaveCount(0);
   await endBox.getByRole("button", { name: "End game", exact: true }).click();
-  await boxDialog.getByRole("combobox").selectOption("dnp");
+  await boxDialog.getByRole("radio", { name: "Did not play (DNP)" }).check();
   await boxDialog.getByRole("button", { name: "Confirm end game" }).click();
   await expect(box.getByRole("dialog")).toContainText(
     "Shooting differences found",
