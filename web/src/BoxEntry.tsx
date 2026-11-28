@@ -192,12 +192,14 @@ export function BoxEntry({
   onChange,
   shared,
   courtShooting,
+  onOpenChart,
 }: {
   manual: Manual;
   players: Player[];
   onChange: (m: Manual) => void;
   shared: boolean;
   courtShooting?: Record<string, Values>;
+  onOpenChart: () => void;
 }) {
   const [mode, setMode] = useState(() =>
     Object.values(manual.box).some((row) =>
@@ -317,9 +319,9 @@ export function BoxEntry({
         </Notice>
       )}
       <Tabs
-        items={["Single player", "Quick entry", "Roster table"]}
+        items={["Quick entry", "Shot chart", "Roster table", "Single player"]}
         value={mode}
-        onChange={setMode}
+        onChange={(next) => next === "Shot chart" ? onOpenChart() : setMode(next)}
         label="Box-score entry mode"
       />
       {!player ? (

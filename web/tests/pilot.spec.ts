@@ -1171,15 +1171,18 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Record Assists: Not entered", exact: true })
     .click();
+  const chartMode = page.getByRole("navigation", { name: "Box-score entry mode" })
+    .getByRole("button", { name: "Shot chart", exact: true });
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await chartMode.click();
+  await expect(page.getByRole("button", { name: "Record Assists: 1", exact: true })).toBeVisible();
   await page
     .getByRole("button", { name: "Save", exact: true })
     .click();
   await expect(
     page.getByText("Saved. The team can see these stats.", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Game shot recording", exact: true })
-    .click();
+  await chartMode.click();
   await expect(
     page.getByRole("button", { name: /TEST ONLY A chart.*Record shots/ }),
   ).toBeVisible();

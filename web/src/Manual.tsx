@@ -12,6 +12,7 @@ export function ManualEntry({
   disabledTeams = [],
   shared = false,
   courtShooting,
+  onOpenChart,
 }: {
   manual: Manual;
   players: Player[];
@@ -19,6 +20,7 @@ export function ManualEntry({
   only?: string;
   shared?: boolean;
   courtShooting?: Record<string, Values>;
+  onOpenChart: () => void;
   disabledTeams?: ("ours" | "opponent")[];
 }) {
   const [tab, setTab] = useState("Box scores");
@@ -55,6 +57,7 @@ export function ManualEntry({
             players={players}
             onChange={onChange}
             courtShooting={courtShooting}
+            onOpenChart={onOpenChart}
             shared={shared}
           />
         </>

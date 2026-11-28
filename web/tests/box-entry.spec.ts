@@ -17,6 +17,10 @@ test("new games default to one-tap tracking with a persistent shooter and revers
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openBox(page);
+  const modes = page.getByRole("navigation", { name: "Box-score entry mode" });
+  await expect(modes.getByRole("button")).toHaveText([
+    "Quick entry", "Shot chart", "Roster table", "Single player",
+  ]);
   await expect(button(page, "Quick entry")).toHaveAttribute(
     "aria-current",
     "page",
@@ -53,6 +57,11 @@ test("new games default to one-tap tracking with a persistent shooter and revers
       fullPage: true,
     });
   }
+  await modes.getByRole("button", { name: "Shot chart" }).click();
+  await expect(button(page, "Free throw made")).toBeVisible();
+  await button(page, "Record box score").click();
+  await expect(playerB).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Points", { exact: true })).toHaveText("5");
   await button(page, "Single player").click();
   await expect(
     page

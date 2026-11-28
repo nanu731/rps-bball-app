@@ -662,6 +662,7 @@ export default function App() {
                           <ManualEntry
                             key={session.id}
                             courtShooting={courtRows}
+                            onOpenChart={() => setTab("Court")}
                             manual={session.manual}
                             players={session.players}
                             onChange={(manual) =>

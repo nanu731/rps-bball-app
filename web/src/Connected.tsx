@@ -2166,7 +2166,7 @@ function SharedGame({
   access: Access;
   roster: Player[];
   rosterHistory: Player[];
-  onOpenCharts?: () => void;
+  onOpenCharts: () => void;
   onDenied: () => void;
   navigationGuard: NavigationGuard;
 }) {
@@ -2712,11 +2712,9 @@ function SharedGame({
           </p>
         </div>
         <a href={teamLink(game.team_id, view === "Review & history" ? "review" : "game", game.id)}>Link to this game</a>
-        {onOpenCharts && (
-          <button type="button" onClick={onOpenCharts}>
-            Game shot recording
-          </button>
-        )}
+        <button type="button" onClick={onOpenCharts}>
+          Game shot recording
+        </button>
       </div>
       {access.can_propose_stats && !directSave && <details>
         <summary>Save, finish and publish</summary>
@@ -2927,6 +2925,7 @@ function SharedGame({
                     )}
                     <ManualEntry
                       shared
+                      onOpenChart={onOpenCharts}
                       courtShooting={
                         kind === "box_scores" ? draftChartShooting : undefined
                       }
