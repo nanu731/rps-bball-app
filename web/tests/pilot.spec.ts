@@ -1324,6 +1324,8 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(page.locator(".shared-practice-plan")).not.toContainText("Unsaved test drill");
 
   await page.getByText("Saved and unsaved entries", { exact: true }).click();
+  await expect(page.locator(".recovery-controls")).toContainText("Reload the last saved version");
+  await expect(page.locator(".shared-save small")).toContainText("Last saved version");
   page.once("dialog", (dialog) => dialog.accept());
   await page
     .getByRole("button", { name: "Reload saved entries", exact: true })

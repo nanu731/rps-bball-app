@@ -78,6 +78,7 @@ test("game managers review zero-stat players, see the partial receipt and reconc
       },
     ],
   };
+  let boxAssigned = false;
   let ended = false,
     otherEnded = false,
     stale = true,
@@ -134,7 +135,7 @@ test("game managers review zero-stat players, see the partial receipt and reconc
       web_game_seats: {
         owner: false,
         candidates: [],
-        box: { user_id: account.id, eligible: true, revision: 1 },
+        box: { user_id: boxAssigned ? account.id : null, eligible: true, revision: boxAssigned ? 1 : 0 },
         chart: { user_id: "other", eligible: true, revision: 1 },
       },
       web_game_report: report(),
@@ -146,6 +147,11 @@ test("game managers review zero-stat players, see the partial receipt and reconc
         archived_at: null,
       })),
     };
+    if (name === "web_assign_game_seat") {
+      expect(route.request().postDataJSON()).toMatchObject({p_game_id: game.id, p_seat: "box", p_user_id: account.id, p_expected_revision: 0});
+      boxAssigned = true;
+      data[name] = { ...data.web_game_seats as object, box: { user_id: account.id, eligible: true, revision: 1 } };
+    }
     if (name === "web_game_end_review")
       data[name] = {
         source_id: box.version_id,
@@ -182,6 +188,10 @@ test("game managers review zero-stat players, see the partial receipt and reconc
   await goToTeamPage(page, "Games");
   await page.getByRole("button", { name: "Record stats", exact: true }).click();
   await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
+  const take = page.getByRole("button", { name: "Take this assignment: Box score stats", exact: true });
+  await expect(take).toHaveText("Take this assignment");
+  await take.click();
+  await expect(page.getByRole("button", {name: "Open assigned box score stats"})).toBeVisible();
   const region = page.getByRole("region", { name: "End game and report" });
   const end = region.getByRole("button", { name: "End game", exact: true });
   await end.click();

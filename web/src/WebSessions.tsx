@@ -1266,7 +1266,7 @@ export function WebSessions({
               <details className="recovery-controls">
                 <summary>Saved and unsaved entries</summary>
                 <p>
-                  Reload the last saved entries, or restore your unsaved entries
+                  Reload the last saved version, or restore your unsaved entries
                   from this browser.
                 </p>
                 <div className="actions">
@@ -1544,7 +1544,7 @@ export function WebSessions({
                               saveStatus={courtStatus && (
                                 <div className="capture-save" id="chart-save-status" ref={recoveryStatus} tabIndex={-1}>
                                   {recovery || <p role="status">{receipt || (dirty ? "Unsaved changes" : "Team entries loaded")}</p>}
-                                  {lastSaved && <small>Last saved <time dateTime={lastSaved}>
+                                  {lastSaved && <small>Last saved version · <time dateTime={lastSaved}>
                                     {new Date(lastSaved).toLocaleTimeString()}
                                   </time></small>}
                                 </div>
@@ -1575,7 +1575,7 @@ export function WebSessions({
                       )}
                       <div className="shared-save">
                         {!courtStatus && reply.document?.session.savedAt && Number.isFinite(Date.parse(reply.document.session.savedAt)) &&
-                          <small>Last saved <time dateTime={reply.document.session.savedAt}>
+                          <small>Last saved version · <time dateTime={reply.document.session.savedAt}>
                             {new Date(reply.document.session.savedAt).toLocaleTimeString()}
                           </time></small>}
                         <span>

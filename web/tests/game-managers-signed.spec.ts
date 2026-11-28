@@ -76,11 +76,11 @@ test("signed managers create, claim, hand off, cross-check and reopen one game",
     chart = await as("clock");
   await openGame(box);
   await openGame(chart);
-  await button(chart, "Claim shot chart").click();
+  await button(chart, "Take this assignment: Shot chart").click();
   await expect(button(chart, "Open assigned shot chart")).toBeVisible();
   await expect(button(chart, "Open assigned box score stats")).toHaveCount(0);
   await expect(button(box, "Open assigned box score stats")).toBeVisible();
-  await expect(button(box, "Claim shot chart")).toHaveCount(0);
+  await expect(button(box, "Take this assignment: Shot chart")).toHaveCount(0);
 
   // Exercise the owner handoff and restore before either recorder captures observations.
   await button(owner, "Refresh assignments").click();

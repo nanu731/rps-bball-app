@@ -97,7 +97,7 @@ export function GameAssignments({ server, team, game, actor, onOpenBox, onOpenCh
         {assignment.user_id === actor && assignment.eligible
           ? <button type="button" onClick={seat === "box" ? onOpenBox : onOpenChart}>Open assigned {labels[seat].toLowerCase()}</button>
           : !assignment.user_id && assignment.eligible && other !== actor &&
-            <button type="button" onClick={() => void assign(seat, actor)}>Claim {labels[seat].toLowerCase()}</button>}
+            <button type="button" aria-label={`Take this assignment: ${labels[seat]}`} onClick={() => void assign(seat, actor)}>Take this assignment</button>}
         {state.owner && <details><summary>Change {labels[seat].toLowerCase()} manager</summary>
           <ManagerPicker seat={seat} candidates={state.candidates} value={selection[seat]} other={other ?? ""}
             change={id => setSelection(prev => ({ ...prev, [seat]: id }))}/>
