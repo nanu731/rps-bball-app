@@ -1323,6 +1323,14 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(page.locator(".shared-practice-plan")).toContainText("Saved test drill");
   await expect(page.locator(".shared-practice-plan")).not.toContainText("Unsaved test drill");
 
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.getByRole("button", {name: "Print shared plan / Save PDF"}).click();
+  await page.emulateMedia({media: "print"});
+  await expect(page.getByText("Saved test drill", {exact: true})).toBeVisible();
+  await expect(page.getByRole("textbox", {name: "Activity or drill", exact: true})).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await page.emulateMedia({media: "screen"});
+
   await page.getByText("Saved and unsaved entries", { exact: true }).click();
   await expect(page.locator(".recovery-controls")).toContainText("Reload the last saved version");
   await expect(page.locator(".shared-save small")).toContainText("Last saved version");

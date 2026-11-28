@@ -2572,3 +2572,11 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
 .team-stats .published-court { max-width: 42rem; }
 .stats-games { display: grid; gap: .5rem; padding: 0; list-style: none; }
 .stats-games button { text-align: start; }
+
+@media print {
+  /* Follow just the selected plan's ancestry, including an opened history disclosure. */
+  body:has(.shared-plan-version[data-print-selected]) :has(.shared-plan-version[data-print-selected])
+    > :not(:has(.shared-plan-version[data-print-selected])):not(.shared-plan-version[data-print-selected]),
+  body:has(.shared-plan-version[data-print-selected]) > :not(:has(.shared-plan-version[data-print-selected])),
+  .shared-plan-version[data-print-selected] button { display: none !important; }
+}

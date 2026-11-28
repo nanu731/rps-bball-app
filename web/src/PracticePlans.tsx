@@ -77,7 +77,9 @@ export function PracticePlans({
     [upload, setUpload] = useState<Upload | null>(null),
     [share, setShare] = useState<Share | null>(null),
     [ready, setReady] = useState<FileVersion | null>(null),
-    [preview, setPreview] = useState("");
+    [preview, setPreview] = useState(""),
+    [requestedPDF, setRequestedPDF] = useState<SharedPlan | null>(null),
+    [readFailed, setReadFailed] = useState(false);
   const active = useRef(true),
     lastRead = useRef(0),
     gate = useRef(false),
@@ -287,7 +289,7 @@ export function PracticePlans({
       if (transfer.current === controller) transfer.current = null;
     }
   };
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>, onError = fail) => {
     if (gate.current) return;
     gate.current = true;
     setBusy(true);
@@ -295,7 +297,7 @@ export function PracticePlans({
     try {
       await action();
     } catch (e) {
-      if (active.current) fail(e);
+      if (active.current) onError(e);
     } finally {
       gate.current = false;
       if (active.current) setBusy(false);
@@ -428,6 +430,11 @@ export function PracticePlans({
     });
   const openPDF = (plan: SharedPlan) =>
     run(async () => {
+      setRequestedPDF(plan);
+      setReadFailed(false);
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      previewRef.current = "";
+      setPreview("");
       const op = id();
       await server.command(team, "file_delivery", {
         p_version_id: plan.pdf_version_id,
@@ -449,14 +456,17 @@ export function PracticePlans({
         throw Error(
           "The PDF did not match its saved receipt. It was not opened.",
         );
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      if (!active.current) return;
       previewRef.current = URL.createObjectURL(
         new Blob([result.bytes], { type: "application/pdf" }),
       );
       setPreview(previewRef.current);
+    }, (e) => {
+      if (e instanceof ServerError && ["401", "403", "42501"].includes(e.code)) return fail(e);
+      setReadFailed(true);
     });
   const show = (plan: SharedPlan) => (
-    <section>
+    <section className="shared-plan-version">
       <h4>
         {plan.kind === "pdf"
           ? "PDF plan"
@@ -503,7 +513,13 @@ export function PracticePlans({
               );
             })}
           </ol>
-          <button type="button" onClick={() => window.print()}>
+          <button type="button" onClick={event => {
+            const selected = event.currentTarget.closest(".shared-plan-version")!;
+            selected.setAttribute("data-print-selected", "");
+            const clear = () => selected.removeAttribute("data-print-selected");
+            window.addEventListener("afterprint", clear, { once: true });
+            try { window.print(); } catch (e) { clear(); throw e; }
+          }}>
             Print shared plan / Save PDF
           </button>
           {onCopy && plan.builder && <button type="button" disabled={busy || sessionBlocked} onClick={()=>onCopy(plan.builder!)}>Copy plan to a new practice</button>}
@@ -538,15 +554,21 @@ export function PracticePlans({
         .map((p) => (
           <div key={p.id}>{show(p)}</div>
         ))}
-      {preview && (
+      {readFailed && requestedPDF && (
+        <Notice error>
+          Couldn’t open PDF version {requestedPDF.revision}.{" "}
+          <button type="button" disabled={busy} onClick={() => void openPDF(requestedPDF)}>Retry PDF version {requestedPDF.revision}</button>
+        </Notice>
+      )}
+      {preview && requestedPDF && (
         <>
           <iframe
             className="plan-pdf"
             title="Shared practice plan PDF"
             src={preview}
           />
-          <a href={preview} download="teamstats-practice-plan.pdf">
-            Download the opened PDF
+          <a href={preview} download={`teamstats-practice-plan-v${requestedPDF.revision}.pdf`}>
+            Download PDF version {requestedPDF.revision}
           </a>
           <p className="muted">
             A downloaded copy remains on this device. Later access changes
