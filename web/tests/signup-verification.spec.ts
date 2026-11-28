@@ -13,6 +13,8 @@ test("verification resend is cooled down and email correction starts a separate 
     expect(["signup", "resend"]).toContain(name);
     const { email, type } = request.postDataJSON();
     attempted.push({ name, email, type });
+    if (name === "resend" && attempted.filter(a => a.name === name).length === 1)
+      return route.fulfill({ headers, status: 429, json: { code: "over_email_send_rate_limit" } });
     return route.fulfill({ headers, json: name === "signup" ?
       { id: "synthetic-applicant", email, aud: "authenticated", identities: [{}] } : {} });
   });
@@ -40,6 +42,10 @@ test("verification resend is cooled down and email correction starts a separate 
   await expect(page.getByRole("button", { name: "Resend available in a minute" })).toBeDisabled();
   await page.clock.fastForward(61_000);
   await page.getByRole("button", { name: "Resend verification email" }).click();
+  await expect(page.getByRole("alert")).toContainText("Wait a minute");
+  await expect(page.getByText(/If this address still needs verification/)).toHaveCount(0);
+  await page.clock.fastForward(61_000);
+  await page.getByRole("button", { name: "Resend verification email" }).click();
   await expect(page.getByText(/If this address still needs verification/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Resend available in a minute" })).toBeDisabled();
   await page.getByRole("button", { name: "Correct email address" }).click();
@@ -51,6 +57,7 @@ test("verification resend is cooled down and email correction starts a separate 
   await expect(page.getByText(intended, { exact: true })).toBeVisible();
   expect(attempted).toEqual([
     { name: "signup", email: firstAddress, type: undefined },
+    { name: "resend", email: firstAddress, type: "signup" },
     { name: "resend", email: firstAddress, type: "signup" },
     { name: "signup", email: intended, type: undefined },
   ]);

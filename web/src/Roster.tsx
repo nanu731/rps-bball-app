@@ -90,7 +90,11 @@ export function Roster({
   const [importUnconfirmed, setImportUnconfirmed] = useState(false);
   const writing = useRef(false);
   const duplicate = !!draft && !!data && rosterDuplicate(draft, data.players.filter((p) => p.id !== draft.id));
-  useUnsavedGuard(navigationGuard, !!draft || !!batch);
+  const original = data?.players.find(player => player.id === draft?.id);
+  const changed = !!draft && (draft.first !== (original?.first_name ?? "") ||
+    draft.last !== (original?.last_name ?? "") || draft.number !== (original?.number ?? "") ||
+    draft.photo !== (original?.photo ?? null));
+  useUnsavedGuard(navigationGuard, changed || !!batch, true);
 
   const fail = (problem: unknown) => {
     if (

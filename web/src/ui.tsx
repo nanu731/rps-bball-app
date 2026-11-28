@@ -284,7 +284,7 @@ export function download(
 }
 
 export type NavigationGuard = { current: () => boolean };
-export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean) {
+export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean, warnOnReload = false) {
   useEffect(() => {
     const check = () =>
       !dirty ||
@@ -292,10 +292,16 @@ export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean) {
         "Leave without saving your changes?",
       );
     guard.current = check;
+    const beforeReload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    if (dirty && warnOnReload) window.addEventListener("beforeunload", beforeReload);
     return () => {
+      if (warnOnReload) window.removeEventListener("beforeunload", beforeReload);
       if (guard.current === check) guard.current = () => true;
     };
-  }, [guard, dirty]);
+  }, [guard, dirty, warnOnReload]);
 }
 
 export function GameChoices({venue, setVenue, gameType, setGameType}: {

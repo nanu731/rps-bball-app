@@ -60,7 +60,7 @@ export function Announcements({
   const unread = posts.filter((post) => !seen.includes(stamp(post)));
   const today = new Date().toLocaleDateString("en-CA");
 
-  useUnsavedGuard(navigationGuard, Boolean(title || message || pendingID || editing));
+  useUnsavedGuard(navigationGuard, Boolean(title || message || pendingID || editing), true);
   const writing = useRef(false);
   const mounted = useRef(false);
 

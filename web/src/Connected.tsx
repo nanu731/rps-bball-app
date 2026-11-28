@@ -451,8 +451,14 @@ export function Connected({
         setMessage("Check your email and Spam. If verification is needed, follow the link before requesting team access.");
       } else if (action === "resend") {
         setResendUntil(Date.now() + 60000);
-        await client.auth.resend({type: "signup", email: email.trim(), options: {emailRedirectTo: location.origin}});
-        setMessage("If this address still needs verification, check your inbox and Spam for a new link.");
+        const { error: resendError } = await client.auth.resend({type: "signup", email: email.trim(), options: {emailRedirectTo: location.origin}});
+        if (resendError) {
+          setError(resendError.status === 429
+            ? "Too many email requests. Wait a minute before trying again."
+            : "We couldn’t request a verification email. Wait a minute and try again.");
+        } else {
+          setMessage("If this address still needs verification, check your inbox and Spam for a new link.");
+        }
       } else if (action === "reset") {
         const { error } = await client.auth.resetPasswordForEmail(
           email.trim(),
@@ -526,7 +532,7 @@ export function Connected({
           );
       }
     } catch (e) {
-      if (action === "resend") setMessage("If this address still needs verification, check your inbox and Spam for a new link.");
+      if (action === "resend") setError("We couldn’t request a verification email. Wait a minute and try again.");
       else setError(entryError(e));
     } finally {
       authGate.current = false;
