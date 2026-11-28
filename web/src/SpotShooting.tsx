@@ -53,7 +53,7 @@ function observed(
     ...(supersedes ? { supersedes } : {}),
   };
 }
-function readShots(records: Observation[], history: Observation[]) {
+export function readShots(records: Observation[], history: Observation[]) {
   const positions = new Map<string, number>();
   history.forEach((o, i) =>
     positions.set(o.id, o.supersedes ? (positions.get(o.supersedes) ?? i) : i),
@@ -73,6 +73,7 @@ function readShots(records: Observation[], history: Observation[]) {
       return [
         {
           id: o.id,
+          format: scope.drill?.format ?? 12,
           estimated: estimate === "estimated",
           playerID: o.playerID,
           hoop,

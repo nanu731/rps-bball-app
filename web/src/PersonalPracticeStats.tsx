@@ -1,0 +1,102 @@
+import { useEffect, useState } from "react";
+import { currentObservations, entryError, type Observation } from "./domain.ts";
+import { shootingFormats } from "./practice-shooting.ts";
+import { CoreServer, ServerError } from "./server.ts";
+import { SpotChart } from "./SpotChart.tsx";
+import { readShots } from "./SpotShooting.tsx";
+import { Notice } from "./ui.tsx";
+
+type PracticeRow = {
+  id: string;
+  team_id: string;
+  kind: string;
+  accepted_snapshot_id: string;
+  saved: {
+    id: string;
+    team_id: string;
+    session_id: string;
+    practice_id: string;
+    kind: string;
+    date: string;
+    observations: Observation[];
+  };
+};
+type Attempt = ReturnType<typeof readShots>[number] & { date: string };
+
+export function PersonalPracticeStats({ server, team, player, name, onDenied }: {
+  server: CoreServer; team: string; player: string; name: string; onDenied: () => void;
+}) {
+  const [attempts, setAttempts] = useState<Attempt[] | null>(null);
+  const [error, setError] = useState("");
+  const [reload, retry] = useState(0);
+  const [format, setFormat] = useState("all");
+  const [date, setDate] = useState("all");
+
+  useEffect(() => {
+    let current = true;
+    async function load() {
+      setError("");
+      setAttempts(null);
+      await server.access(team);
+      // Join the accepted pointer so a reopened practice still shows the last team save.
+      const rows = await server.rows<PracticeRow>("web_sessions",
+        "id,team_id,kind,accepted_snapshot_id," +
+        "saved:web_session_snapshots!web_sessions_team_id_id_accepted_snapshot_id_fkey!inner(" +
+        "id,team_id,session_id,practice_id:document->session->>id,kind:document->session->>kind," +
+        "date:document->session->>date,observations:document->session->observations)",
+        { team_id: team, kind: "practice" });
+      const shots = rows.flatMap(({ id, team_id, kind, accepted_snapshot_id, saved }) => {
+        if (!saved || team_id !== team || kind !== "practice" || saved.team_id !== team ||
+            saved.session_id !== id || saved.practice_id !== id || saved.kind !== "practice" ||
+            !accepted_snapshot_id || saved.id !== accepted_snapshot_id || !Array.isArray(saved.observations)) {
+          throw Error("These saved practice results could not be matched to this team.");
+        }
+        return readShots(currentObservations(saved.observations), saved.observations)
+          .filter((shot) => shot.playerID.toLowerCase() === player)
+          .map((shot) => ({ ...shot, date: saved.date }));
+      });
+      if (current) setAttempts(shots);
+    }
+    load().catch((e) => {
+      if (!current) return;
+      if (e instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(e.code)) onDenied();
+      else setError(entryError(e));
+    });
+    return () => { current = false; };
+  }, [server, team, player, reload]);
+
+  if (error) return <Notice error>{error} <button onClick={() => retry(n => n + 1)}>Retry practice stats</button></Notice>;
+  if (!attempts) return <p role="status">Loading practice shooting…</p>;
+  if (!attempts.length) return <p>No practice shooting attempts have been saved for you yet.</p>;
+
+  const dates = [...new Set(attempts.map((shot) => shot.date))].sort().reverse();
+  const filtered = attempts.filter((shot) => (format === "all" || String(shot.format) === format)
+    && (date === "all" || shot.date === date));
+  // The two protocols use different saved labels for the same top-of-key three.
+  const chartSpot = (spot: string) => spot === "Top of the key" ? "Top of key three" : spot;
+  const locations = [...new Set(Object.entries(shootingFormats)
+    .filter(([key]) => format === "all" || format === key)
+    .flatMap(([, drill]) => drill.rotations.flat().map(chartSpot)))];
+  const made = filtered.filter((shot) => shot.make).length;
+  return <section aria-label="Practice shooting">
+    <div className="field-grid stats-filters">
+      <label className="field">Drill
+        <select value={format} onChange={e => setFormat(e.target.value)}>
+          <option value="all">All shooting drills</option>
+          {Object.entries(shootingFormats).map(([key, drill]) => <option key={key} value={key}>{drill.title}</option>)}
+        </select>
+      </label>
+      <label className="field">Practice date
+        <select value={date} onChange={e => setDate(e.target.value)}>
+          <option value="all">All practice dates</option>
+          {dates.map(d => <option key={d}>{d}</option>)}
+        </select>
+      </label>
+    </div>
+    {filtered.length ? <>
+      <p>{made} made · {filtered.length - made} missed · {filtered.length} {filtered.length === 1 ? "attempt" : "attempts"}</p>
+      <SpotChart key={format + date} name={name} locations={locations}
+        shots={filtered.map(shot => ({ ...shot, spot: chartSpot(shot.spot) }))} />
+    </> : <p>No practice shooting attempts for this selection.</p>}
+  </section>;
+}

@@ -17,6 +17,31 @@ test("the printed scorebook contains only the selected published game or season"
   }, { api, account });
   let seasons = [season];
   let linkedPlayer = "test-current-athlete";
+  const shot = (id: string, note: string, made: string, extras = {}) => ({
+    id, playerID: player.toUpperCase(), note, values: { made, attempts: "1" },
+    template: { id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa03" }, ...extras,
+  });
+  const longRun = "Drill 20000000-0000-0000-0000-000000000025 / 25";
+  const practice = (id: string, date: string, observations: ReturnType<typeof shot>[]) => ({
+    id, team_id: team, kind: "practice", accepted_snapshot_id: "saved-" + id,
+    saved: { id: "saved-" + id, team_id: team, session_id: id, practice_id: id, kind: "practice", date, observations },
+  });
+  const savedPractices = [
+    practice("practice-a", "2036-12-01", [
+      shot("1", "Hoop 1 · 1 · Right elbow", "0"),
+      shot("2", "Hoop 1 · 1 · Right elbow", "1", { supersedes: "1" }),
+      shot("3", "Hoop 2 / Run 2 · 4 · Top of the key · estimated", "0"),
+      shot("4", "Hoop 1 · 1 · Right elbow", "1", { playerID: "another-player" }),
+      shot("5", "Hoop 1 · 1 · Right elbow", "1"),
+      shot("6", "Hoop 1 · 1 · Right elbow", "1", { supersedes: "5", withdrawn: true }),
+      shot("7", "Hoop 1 · 1 · Right elbow", "1"),
+      shot("8", "Hoop 1 · 1 · Right elbow", "1", { supersedes: "7", playerID: "another-player" }),
+    ]),
+    practice("practice-b", "2037-01-01", [
+      shot("1", "Hoop 1 / " + longRun + " · 5 · Top of key three", "1"),
+    ]),
+  ];
+  let mismatchedSnapshot = false;
   await page.route(api + "/**", async (route) => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
@@ -46,6 +71,13 @@ test("the printed scorebook contains only the selected published game or season"
     if (name === "web_results" && route.request().postDataJSON().p_game_id === earlier.id) {
       replies.web_results = { games:[earlier], charts:[], versions:[{id:"first-box",game_id:earlier.id,dataset_type:"box_scores",
         records:[{playerID:player,values:{points:8,assists:2}}]}] };
+    }
+    const query = new URL(route.request().url()).searchParams;
+    if (name === "web_sessions" && query.get("kind") === "eq.practice") {
+      expect(query.get("team_id")).toBe("eq." + team);
+      expect(query.get("select")).toContain("web_sessions_team_id_id_accepted_snapshot_id_fkey!inner");
+      replies.web_sessions = mismatchedSnapshot
+        ? [{ ...savedPractices[0], accepted_snapshot_id: "different-version" }] : savedPractices;
     }
     expect(replies, name).toHaveProperty(name);
     return route.fulfill({ headers, json: replies[name] });
@@ -111,6 +143,27 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.getByLabel("Shot type")).toHaveValue("3");
   await stats.getByRole("button",{name:"Totals",exact:true}).click();
   await expect(stats.locator("tfoot td").first()).toHaveText("8");
+  const categories = stats.getByRole("navigation", { name: "My stats category" });
+  const practices = categories.getByRole("button", { name: "Practices" });
+  await practices.click();
+  await expect(stats.getByText("2 made · 1 missed · 3 attempts")).toBeVisible();
+  await expect(stats.getByRole("row", { name: /Top of key three/ })).toHaveText(/1 estimated112$/);
+  await expect(stats.getByLabel("Games included")).toHaveCount(0);
+  await stats.getByLabel("Drill", { exact: true }).selectOption("12");
+  await expect(stats.getByText("1 made · 1 missed · 2 attempts")).toBeVisible();
+  await stats.getByLabel("Practice date").selectOption("2037-01-01");
+  await expect(stats.getByText("No practice shooting attempts for this selection.")).toBeVisible();
+  await stats.getByLabel("Drill", { exact: true }).selectOption("25");
+  await expect(stats.getByText("1 made · 0 missed · 1 attempt")).toBeVisible();
+  await categories.getByRole("button", { name: "Games" }).click();
+  await expect(stats.locator("tfoot td").first()).toHaveText("8");
+  mismatchedSnapshot = true;
+  await practices.click();
+  await expect(stats.getByRole("button", { name: "Retry practice stats" })).toBeVisible();
+  await expect(stats.getByRole("table")).toHaveCount(0);
+  mismatchedSnapshot = false;
+  await stats.getByRole("button", { name: "Retry practice stats" }).click();
+  await expect(stats.getByText("2 made · 1 missed · 3 attempts")).toBeVisible();
   await stats.getByRole("button",{name:"Team stats",exact:true}).click();
   await expect(stats.getByRole("row", { name: /athlete with no published row/ }).getByRole("cell").first()).toHaveText("0");
   await stats.getByRole("combobox", {name:"Shooter",exact:true}).selectOption("opponent");
@@ -138,6 +191,7 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(page.getByRole("button", { name: "View my stats" })).toHaveCount(0);
   await goToTeamPage(page, "Stats");
   await expect(stats.getByText(/Ask the team owner to link/)).toBeVisible();
+  await expect(categories).toHaveCount(0);
   await expect(stats.getByRole("table")).toHaveCount(0);
   await stats.getByRole("button",{name:"Team stats"}).click();
   await expect(row).toBeVisible();

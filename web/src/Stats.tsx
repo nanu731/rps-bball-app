@@ -9,6 +9,7 @@ import {
   summarizeResults,
   type Results,
 } from "./results.ts";
+import { PersonalPracticeStats } from "./PersonalPracticeStats.tsx";
 import { CoreServer, ServerError, type Game } from "./server.ts";
 import { Notice, Scroller, Tabs } from "./ui.tsx";
 
@@ -68,6 +69,7 @@ export function Stats({
   onDenied: () => void;
 }) {
   const [view, setView] = useState("");
+  const [category, setCategory] = useState("Games");
   const [scope, setScope] = useState("");
   const [setup, setSetup] = useState<{
     ownPlayer: string;
@@ -77,6 +79,7 @@ export function Stats({
   const ownPlayer = setup?.ownPlayer ?? "";
   const playerView = setup?.playerView ?? false;
   const personal = playerView && view !== "Team stats";
+  const practice = personal && !!ownPlayer && category === "Practices";
   const seasons = setup?.seasons ?? [];
   const latest = personal ? seasons.at(-1) : undefined;
   const selection = scope || (latest ? "season:" + latest.id : "all");
@@ -120,7 +123,7 @@ export function Stats({
   }, [server, team, actor, isOwner, reload]);
   useEffect(() => {
     let current = true;
-    if (!setup || (personal && !ownPlayer)) return;
+    if (!setup || practice || (personal && !ownPlayer)) return;
     async function load() {
       setData(null);
       setError("");
@@ -173,7 +176,7 @@ export function Stats({
     return () => {
       current = false;
     };
-  }, [server, team, setup, personal, ownPlayer, games, selection]);
+  }, [server, team, setup, personal, practice, ownPlayer, games, selection]);
   const box =
     data && setup && (!personal || ownPlayer)
       ? publishedBoxRows(
@@ -257,6 +260,7 @@ export function Stats({
                 setDetail("");
                 setScope("");
                 setMode("Per game");
+                setCategory("Games");
                 setView(next);
               }
             }}
@@ -270,7 +274,11 @@ export function Stats({
             {profile.name}
           </h2>
         )}
-        {setup && (!personal || !!ownPlayer) && (
+        {personal && ownPlayer && (
+          <Tabs items={["Games", "Practices"]} label="My stats category" value={category}
+            onChange={setCategory} />
+        )}
+        {setup && !practice && (!personal || !!ownPlayer) && (
           <label className="field stats-scope">
             Games included
             <select
@@ -304,7 +312,10 @@ export function Stats({
             </select>
           </label>
         )}
-        {error ? (
+        {practice ? (
+          <PersonalPracticeStats key={ownPlayer} server={server} team={team} player={ownPlayer}
+            name={profile?.name ?? "My practice shooting"} onDenied={onDenied} />
+        ) : error ? (
           <Notice error>
             {error}{" "}
             <button onClick={() => retry((n) => n + 1)}>Retry stats</button>
