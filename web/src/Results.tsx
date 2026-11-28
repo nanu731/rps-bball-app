@@ -398,7 +398,7 @@ export function Results({
       if(epoch!==server.epoch || !active.current) return;
       const metrics=Object.keys(boxFigures([])) as (keyof ReturnType<typeof boxFigures>)[];
       download("teamstats-published-box-score.csv",csvReport([
-        ["Published results",scope==="Game"?selectedGame?.opponent:seasons.find(s=>s.id===seasonID)?.name],
+        ["Game results",scope==="Game"?selectedGame?.opponent:seasons.find(s=>s.id===seasonID)?.name],
         ["Games",captured.games.map(g=>g.date+" "+g.opponent).join(" | ")],
         ["Sources",`${box.officialGames.length} official sheets; ${box.chartGames.length} linked charts contributing shooting; blanks unavailable`],
         ["Player","Jersey",...metrics],
@@ -429,7 +429,7 @@ export function Results({
   return (
     <section className="published-results">
       <div className="section-heading">
-        <h2>{myStats ? "My stats" : "Published results"}</h2>
+        <h2>{myStats ? "My stats" : "Game results"}</h2>
         {ownPlayer && <button type="button" className={myStats ? undefined : "primary"} onClick={() => {setPersonal(!myStats); setSide("ours"); setPlayer("");}}>
           {myStats ? "Back to team results" : "My stats"}
         </button>}

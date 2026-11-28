@@ -136,9 +136,19 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       expect(replies, name).toHaveProperty(name);
       return route.fulfill({ json: replies[name], headers });
     });
+    if (role === "coach") await page.setViewportSize({ width: 1024, height: 768 });
+    if (role === "manager") await page.setViewportSize({ width: 1194, height: 834 });
     if (role === "player") await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Test announcement" })).toBeVisible();
+    if (staff) {
+      const heading = await page.getByRole("heading", { name: "Announcements", exact: true }).boundingBox();
+      const post = await page.getByRole("button", { name: "Post announcement", exact: true }).boundingBox();
+      expect(heading).not.toBeNull();
+      expect(post).not.toBeNull();
+      expect(post!.x).toBeGreaterThanOrEqual(heading!.x + heading!.width);
+      expect(Math.abs(post!.y + post!.height / 2 - heading!.y - heading!.height / 2)).toBeLessThan(3);
+    }
     const nav = await openTeamMenu(page);
     await expect(nav.getByRole("button")).toHaveText([...teamSections]);
     await expect(nav.getByRole("button", { name: "Announcements" })).toHaveAttribute("aria-current", "page");
@@ -158,6 +168,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await expect(page.getByRole("combobox", { name: "Team", exact: true })).toHaveCount(0);
     await goToTeamPage(page, "Games");
     const results = page.locator(".published-results");
+    await expect(results.getByRole("heading", { name: "Game results", exact: true })).toBeVisible();
     await expect(
       results.getByText("No published results yet", { exact: true }),
     ).toBeVisible();
