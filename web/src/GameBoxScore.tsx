@@ -2,34 +2,45 @@ import { useState } from "react";
 import { boxFigures, type StatLine } from "./box-score.ts";
 import { Scroller } from "./ui.tsx";
 
+export function BoxScoreHeading({ points, matchup, player }: {
+  points: ReturnType<typeof boxFigures>["PTS"];
+  matchup?: { opponent: string; date: string };
+  player: boolean;
+}) {
+  return (
+    <header className="box-mast">
+      <div>
+        <h3>Box score</h3>
+        {matchup && <p className="box-opponent">vs. {matchup.opponent}</p>}
+        {matchup && <time dateTime={matchup.date}>{matchup.date}</time>}
+      </div>
+      <div className="box-points">
+        <strong>{points ?? "–"}</strong>
+        <span>{player ? "Player points" : "Team points"}</span>
+      </div>
+    </header>
+  );
+}
+
 export function GameBoxScore({
   rows,
   teamLabel = "Team",
-  matchup,
+  showHeading = true,
+  totals = boxFigures(rows.flatMap(p => p.lines)),
 }: {
   rows: { id: string; name: string; number?: string; lines: StatLine[] }[];
   teamLabel?: string;
-  matchup?: { opponent: string; date: string };
+  showHeading?: boolean;
+  totals?: ReturnType<typeof boxFigures>;
 }) {
   const [shooting, setShooting] = useState(false);
-  const totals = boxFigures(rows.flatMap((p) => p.lines));
   const keys: (keyof typeof totals)[] = shooting
     ? ["FG", "FG%", "2PT", "2P%", "3PT", "3P%", "FT", "FT%", "eFG%", "TS%"]
     : ["PTS", "REB", "AST", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"];
   const percentages = { FG: totals["FG%"], "3PT": totals["3P%"], FT: totals["FT%"] };
   return (
     <section className="game-box" aria-label="Basketball box score">
-      <header className="box-mast">
-        <div>
-          <h3>Box score</h3>
-          {matchup && <p className="box-opponent">vs. {matchup.opponent}</p>}
-          {matchup && <time dateTime={matchup.date}>{matchup.date}</time>}
-        </div>
-        <div className="box-points">
-          <strong>{totals.PTS ?? "–"}</strong>
-          <span>{teamLabel === "Team" ? "Team points" : "Player points"}</span>
-        </div>
-      </header>
+      {showHeading && <BoxScoreHeading points={totals.PTS} player={teamLabel !== "Team"} />}
       <dl className="box-strip" aria-label={teamLabel + " totals"}>
         {(["FG", "3PT", "FT", "TOV", "REB", "AST"] as const).map((k) => (
           <div key={k}>

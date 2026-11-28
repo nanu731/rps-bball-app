@@ -2348,12 +2348,21 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
 .roster-row > strong { font-size: 1.08rem; }
 @media (max-width: 34rem) {
   .tabs[aria-label="Team section"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    justify-content: stretch;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: start;
   }
-  .tabs[aria-label="Team section"] > button { white-space: normal; overflow-wrap: anywhere; }
+  .tabs[aria-label="Team section"] > button { flex: 1 0 auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .sign-in-form .tabs { flex-wrap: wrap; gap: .25rem .75rem; }
+  .sign-in-form .tabs > button { flex: 0 0 auto; }
   .box-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media print {
   .box-mast { background: white; color: black; border-bottom: 2px solid; }
 }
+
+.published-results > .box-mast { margin-block: .75rem; }
+.published-court { margin: 1rem 0; }
+.published-court figcaption { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem 1.25rem; margin-bottom: .5rem; }
+.published-court figcaption span { color: var(--muted); }
+.published-court figcaption b:first-child { color: var(--accent); }

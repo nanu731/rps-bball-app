@@ -33,7 +33,11 @@ test("the printed scorebook contains only the selected published game or season"
       roster_entry_revisions: [], web_sessions: [], team_player_accounts: [{ player_id: linkedPlayer }], web_team_work: [],
       web_seasons: seasons, web_season_games: [{ game_id: game.id, season_id: season.id }],
       web_results: { games: [game], charts: [{ id: "test-chart", game_id: game.id, title: "TEST ONLY chart",
-        snapshot_id: "test-published-chart", players: [], events: [] }], versions: [{ id: "test-published", game_id: game.id,
+        snapshot_id: "test-published-chart", players: [], events: [
+          { id: "court", kind: "shot", team: "ours", playerID: player, made: false, value: 2, x: .4, y: .6 },
+          { id: "line", kind: "freeThrow", team: "ours", playerID: player, made: true, value: 1 },
+          { id: "visitor", kind: "shot", team: "opponent", made: true, value: 2, x: .7, y: .6 },
+        ] }], versions: [{ id: "test-published", game_id: game.id,
         dataset_type: "box_scores", records: [{ playerID: player.toUpperCase(), values: { points: 0, assists: null } }] }] },
     };
     expect(replies, name).toHaveProperty(name);
@@ -47,6 +51,10 @@ test("the printed scorebook contains only the selected published game or season"
     };
   });
   const jump = page.getByRole("link", { name: "View shot chart", exact: true });
+  await expect(page.locator(".published-court figcaption")).toContainText("0 of 1 field goals made");
+  await page.getByRole("button", { name: "Opponent", exact: true }).click();
+  await expect(page.locator(".published-court figcaption")).toContainText("1 of 1 field goals made");
+  await page.getByRole("button", { name: "Our team", exact: true }).click();
   await jump.focus();
   await jump.press("Enter");
   await expect(page.getByRole("heading", { name: "Shot charts", exact: true })).toBeFocused();

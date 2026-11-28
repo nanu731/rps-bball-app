@@ -1,6 +1,6 @@
 import { csvReport, readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { boxFigures } from "./box-score.ts";
-import { GameBoxScore } from "./GameBoxScore.tsx";
+import { BoxScoreHeading, GameBoxScore } from "./GameBoxScore.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Capture } from "./domain.ts";
 import { BOX_FIELDS, POS_FIELDS, entryError, id } from "./domain.ts";
@@ -360,6 +360,7 @@ export function Results({
     calculationError = entryError(e);
   }
   const attempts = events.filter((e) => e.kind !== "event");
+  const courtShots = attempts.filter(e => e.kind === "shot");
   const display = (s: Subtotal) =>
     s.value === null ? "Not entered" : String(s.value);
   const missing = (s: Subtotal) =>
@@ -384,7 +385,7 @@ export function Results({
     !data.versions.some((version) => version.records.some((row) => row.playerID?.toLowerCase() === ownPlayer.toLowerCase())) &&
     !data.charts.some((chart) => chart.events.some((event) => event.playerID?.toLowerCase() === ownPlayer.toLowerCase()));
   const compareRows = comparison && myStats ? publishedBoxRows(comparison,roster,player).rows : [];
-  const nowFigures = compareRows.length ? boxFigures(box?.rows.flatMap(r => r.lines) ?? []) : null;
+  const nowFigures = box?.rows.length ? boxFigures(box.rows.flatMap(r => r.lines)) : undefined;
   const earlierFigures = compareRows.length ? boxFigures(compareRows.flatMap(r => r.lines)) : null;
   const report = async () => {
     const epoch=server.epoch;
@@ -441,6 +442,9 @@ export function Results({
           Refresh results
         </button>
       </div>
+      {!busy && !error && data && nowFigures && (
+        <BoxScoreHeading points={nowFigures.PTS} player={!!player} matchup={scope === "Game" ? data.games[0] : undefined} />
+      )}
       {setupLoaded && !error && !ownPlayer && !access.is_owner && !access.can_propose_stats && (
         <details>
           <summary>Looking for My stats?</summary>
@@ -568,7 +572,8 @@ export function Results({
               <>
                 <div id="published-box-score"><GameBoxScore
                   rows={box.rows}
-                  matchup={scope === "Game" ? data.games[0] : undefined}
+                  showHeading={false}
+                  totals={nowFigures}
                   teamLabel={player ? "Player total" : "Team"}
                 /></div>
                 <p className="muted">
@@ -753,11 +758,6 @@ export function Results({
 
             {data.charts.length ? (
               <>
-                <p>
-                  Recorded attempts only. If a game has a linked chart, its
-                  shooting appears in the box score until official shooting is
-                  published.
-                </p>
                 {charts &&
                   (charts.missing.length > 0 ||
                     charts.ambiguous.length > 0) && (
@@ -810,11 +810,21 @@ export function Results({
                         Opponent
                       </button>
                     </div>}
-                    {attempts.some((event) => event.kind === "shot") ? (
-                      <CourtDiagram events={events as Capture[]} team={side} />
+                    {courtShots.length ? (
+                      <figure className="published-court">
+                        <figcaption>
+                          <strong>{courtShots.filter(shot => shot.made).length} of {courtShots.length} field goals made</strong>
+                          <span><b aria-hidden="true">●</b> Make · <b aria-hidden="true">×</b> Miss</span>
+                        </figcaption>
+                        <CourtDiagram events={events as Capture[]} team={side} />
+                      </figure>
                     ) : (
                       <p>No court shots recorded for this selection.</p>
                     )}
+                    <details>
+                      <summary>Which shots count?</summary>
+                      <p>The chart shows recorded field goals. Linked shots count toward the box score until official shooting totals are published.</p>
+                    </details>
                     {!!attempts.length && <details>
                       <summary>Read recorded shots ({attempts.length})</summary>
                       <ol>{[...attempts].sort((a,b)=>(a.at ?? "").localeCompare(b.at ?? "")).map(e=><li key={e.id}>
