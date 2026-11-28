@@ -544,7 +544,9 @@ test("an owner can create an away playoff game and safely group it by season on 
     const date = await page.getByLabel("Date", {exact: true}).inputValue();
     await page.getByRole("radio", {name: "Away", exact: true}).check();
     await page.getByRole("radio", {name: "Playoff", exact: true}).check();
-    const create = page.waitForRequest(r => r.url().endsWith("/rpc/stats_create_game"));
+    await expect(page.getByRole("button", {name: "Create team game"})).toBeDisabled();
+    await page.getByRole("button", {name:"Select all",exact:true}).tap();
+    const create = page.waitForRequest(r => r.url().endsWith("/rpc/web_create_rostered_game"));
     await page.getByRole("button", {name: "Create team game"}).tap();
     expect((await create).postDataJSON()).toMatchObject({p_home_away:"away",p_game_type:"playoff"});
     await expect(page.getByRole("heading", {name: opponent})).toBeVisible();

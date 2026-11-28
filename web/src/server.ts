@@ -72,6 +72,7 @@ export type Game = {
   home_away: "home" | "away";
   game_type: "regularSeason" | "playoff";
   publication_generation: number;
+  game_roster?: (Player & { available: boolean; selectedAtCreation: boolean })[] | null;
 };
 export type Kind =
   | "box_scores"

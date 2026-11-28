@@ -1018,6 +1018,7 @@ function SharedTeam({
     [venue, setVenue] = useState("home"),
     [type, setType] = useState("regularSeason"),
     [newID, setNewID] = useState(id),
+    [playing, setPlaying] = useState<string[]>([]),
     [uncertain, setUncertain] = useState(false),
     [section, setSection] = useState("Announcements"),
     [chartGame, setChartGame] = useState<Game | null>(null),
@@ -1178,7 +1179,7 @@ function SharedTeam({
       const [list, players, history] = await Promise.all([
         server.rows<Game>(
           "games",
-          "id,team_id,date,opponent,home_away,game_type,publication_generation",
+          "id,team_id,date,opponent,home_away,game_type,publication_generation,game_roster",
           { team_id: team.id },
         ),
         server.rows<{
@@ -1231,6 +1232,7 @@ function SharedTeam({
         if (saved) {
           setGame(saved);
           setNewID(id());
+          setPlaying([]);
           setOpponent("");
         }
         setUncertain(false);
@@ -1310,7 +1312,9 @@ function SharedTeam({
     setError("");
     try {
       if (!opponent.trim()) throw Error("Enter an opponent.");
-      const row = await server.command<Game>(team.id, "stats_create_game", {
+      if (!playing.length) throw Error("Select the players available for this game.");
+      const row = await server.command<Game>(team.id, "web_create_rostered_game", {
+        p_player_ids: playing,
         p_game_id: newID,
         p_date: date,
         p_opponent: opponent.trim(),
@@ -1321,6 +1325,7 @@ function SharedTeam({
         throw new ServerError("invalid", true);
       setGame(row);
       setNewID(id());
+      setPlaying([]);
       setOpponent("");
       await load();
     } catch (e) {
@@ -1984,7 +1989,7 @@ function SharedTeam({
           team={team.id}
           actor={actor}
           access={access}
-          roster={roster}
+          roster={chartGame?.game_roster?.filter(player => player.available) ?? roster}
           onDenied={conceal}
           navigationGuard={navigationGuard}
           chartGame={chartGame}
@@ -2031,7 +2036,7 @@ function SharedTeam({
             initialReview={reviewLink}
             actor={actor}
             access={access}
-            roster={roster}
+            roster={game.game_roster?.filter(player => player.available) ?? roster}
             rosterHistory={revisions}
             onOpenCharts={() => {
               if (!navigationGuard.current()) return;
@@ -2076,6 +2081,17 @@ function SharedTeam({
                     </label>
                     <GameChoices venue={venue} setVenue={setVenue} gameType={type} setGameType={setType} />
                   </div>
+                  <fieldset disabled={busy || uncertain}>
+                    <legend>Players available for this game</legend>
+                    {roster.length > 0 ? <>
+                      <button type="button" onClick={() => setPlaying(roster.map(player => player.id))}>Select all</button>
+                      {roster.map(player => <label className="checkbox" key={player.id}>
+                        <input type="checkbox" checked={playing.includes(player.id)} onChange={event =>
+                          setPlaying(event.target.checked ? [...playing, player.id] : playing.filter(id => id !== player.id))} />
+                        #{player.number} {player.name}
+                      </label>)}
+                    </> : <p>Add players in Roster before creating a game.</p>}
+                  </fieldset>
                   {duplicateGame && <Notice>
                     {duplicateGame.opponent} is already on the schedule for {duplicateGame.date}.
                     <button type="button" disabled={busy || uncertain} onClick={() => {setReviewLink(false); setGame(duplicateGame);}}>Open existing game</button>
@@ -2083,7 +2099,7 @@ function SharedTeam({
                   <button
                     type="submit"
                     className="primary"
-                    disabled={busy || uncertain}
+                    disabled={busy || uncertain || !playing.length}
                   >
                     {duplicateGame ? "Create another game anyway" : "Create team game"}
                   </button>
