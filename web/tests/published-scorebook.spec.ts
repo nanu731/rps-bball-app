@@ -150,11 +150,11 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.getByText("2 made · 1 missed · 3 attempts")).toBeVisible();
   await expect(stats.getByRole("row", { name: /Top of key three/ })).toHaveText(/1 estimated112$/);
   await expect(stats.getByLabel("Games included")).toHaveCount(0);
-  await stats.getByLabel("Drill", { exact: true }).selectOption("12");
+  await stats.getByRole("combobox", { name: "Drill", exact: true }).selectOption("12");
   await expect(stats.getByText("1 made · 1 missed · 2 attempts")).toBeVisible();
   await stats.getByLabel("Practice date").selectOption("2037-01-01");
   await expect(stats.getByText("No practice shooting attempts for this selection.")).toBeVisible();
-  await stats.getByLabel("Drill", { exact: true }).selectOption("25");
+  await stats.getByRole("combobox", { name: "Drill", exact: true }).selectOption("25");
   await expect(stats.getByText("1 made · 0 missed · 1 attempt")).toBeVisible();
   await categories.getByRole("button", { name: "Games" }).click();
   await expect(stats.locator("tfoot td").first()).toHaveText("8");

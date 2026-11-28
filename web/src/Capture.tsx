@@ -29,6 +29,7 @@ export function CaptureEntry({
   saveStatus,
   saveAttention,
   confirmedChanges,
+  eligiblePlayers,
 }: {
   session: Session;
   save: (s: Session) => Promise<boolean | "held">;
@@ -42,7 +43,9 @@ export function CaptureEntry({
   saveStatus?: React.ReactNode;
   saveAttention?: boolean;
   confirmedChanges?: Session["changes"];
+  eligiblePlayers?: Session["players"];
 }) {
+  const shooters = eligiblePlayers ?? s.players;
   const [quickJersey, setQuickJersey] = useState("");
   const [scratch, setScratch] = useState("");
   const [scratchNotes, setScratchNotes] = useState<{ at: string; note: string }[]>(() => {
@@ -64,7 +67,7 @@ export function CaptureEntry({
     } catch { setIssue("Scratch note could not be held on this tab. Your text is still here."); }
   }
   const [team, setTeam] = useState<"ours" | "opponent">("ours"),
-    [player, setPlayer] = useState(s.players[0]?.id ?? ""),
+    [player, setPlayer] = useState(shooters[0]?.id ?? ""),
     [value, setValue] = useState<2 | 3>(2),
     [point, setPoint] = useState<{ x: number; y: number } | null>(null),
     [label, setLabel] = useState(""),
@@ -104,7 +107,7 @@ export function CaptureEntry({
   const eventTemplate =
       correction?.template ?? templates.find((t) => t.id === label),
     correctedKind = correction?.kind;
-  const selected = s.players.find((p) => p.id === player);
+  const selected = shooters.find((p) => p.id === player);
   const shotDisabled = blocked || !point || (team === "ours" && !selected) ||
     (correctedKind !== undefined && correctedKind !== "shot");
   const choosePoint = (p: { x: number; y: number }) => {
@@ -421,7 +424,7 @@ export function CaptureEntry({
                       onKeyDown={(event) => {
                         if (event.key !== "Enter") return;
                         event.preventDefault();
-                        const exact = s.players.filter((p) => p.number === quickJersey.trim());
+                        const exact = shooters.filter((p) => p.number === quickJersey.trim());
                         if (exact.length === 1) { setPlayer(exact[0].id); setQuickJersey(""); setPoint(null); }
                         else setIssue(exact.length > 1 ? "More than one player has this jersey. Select the player by name." : "No player has that jersey.");
                       }} />
@@ -431,7 +434,7 @@ export function CaptureEntry({
                     role="group"
                     aria-label="Quick player selection"
                   >
-                    {s.players.filter((p) => !quickJersey.trim() || p.number.startsWith(quickJersey.trim())).map((p) => (
+                    {shooters.filter((p) => !quickJersey.trim() || p.number.startsWith(quickJersey.trim())).map((p) => (
                       <button
                         type="button"
                         key={p.id}

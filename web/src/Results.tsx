@@ -1,3 +1,5 @@
+import { GameFinishReport } from "./GameFinishReport.tsx";
+import { gameFinishInput } from "./game-finish.ts";
 import { csvReport, readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { boxFigures } from "./box-score.ts";
 import { BoxScoreHeading, GameBoxScore } from "./GameBoxScore.tsx";
@@ -9,7 +11,7 @@ import type { Access, Game } from "./server.ts";
 import {
   summarizeResults,
   selectedCharts,
-  publishedBoxRows,
+  finishedStatResults, publishedBoxRows,
   summarizeEvents,
 } from "./results.ts";
 import type { Results as ResultData, Subtotal } from "./results.ts";
@@ -152,7 +154,7 @@ export function Results({
           "These results could not be matched to your team. Reload before using them.",
         );
       summarizeResults(result);
-      setData(result);
+      setData(finishedStatResults(result));
     } catch (e) {
       if (n === generation.current && active.current) fail(e);
     } finally {
@@ -189,7 +191,7 @@ export function Results({
           if(result.games.length!==1 || result.games[0].id!==comparisonID)
             throw Error("The earlier game could not be verified.");
           summarizeResults(result,player);
-          setComparison(result);setComparisonNotice("");
+          setComparison(finishedStatResults(result));setComparisonNotice("");
         }).catch(reason=>{if(current){setComparisonNotice(entryError(reason)); if(reason instanceof ServerError && ["401","403","42501"].includes(reason.code)) onDenied();}});
     }
     return ()=>{current=false;};
@@ -443,6 +445,11 @@ export function Results({
         totals &&
         data && (
           <>
+            {scope === "Game" && !player && data.games[0]?.finish_report?.started && (
+              <details><summary>{data.games[0].finish_report.status === "final" ? "Coach report and shooting comparison" : "Partial coach report"}</summary>
+                <GameFinishReport {...gameFinishInput(data.games[0].finish_report)} />
+              </details>
+            )}
             {scope === "Season" && <p>{data.games.length} {data.games.length === 1 ? "game" : "games"} included.</p>}
             {box && box.rows.length > 0 && (
               <>

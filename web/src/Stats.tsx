@@ -4,7 +4,7 @@ import { CourtDiagram } from "./Capture.tsx";
 import { entryError, type Player } from "./domain.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import {
-  publishedBoxRows,
+  finishedStatResults, publishedBoxRows,
   selectedCharts,
   summarizeResults,
   type Results,
@@ -146,7 +146,7 @@ export function Stats({
           ) {
             throw Error("These results could not be matched to this team.");
           }
-          return part;
+          return finishedStatResults(part);
         }
         if (selection.startsWith("season:")) {
           Object.assign(result, await read(null, selection.slice(7)));
@@ -209,7 +209,7 @@ export function Stats({
                   v.records.some(
                     (r) =>
                       r.playerID?.toLowerCase() === ownPlayer &&
-                      (g.game_roster == null || Object.values(r.values ?? {}).some(value => value != null)),
+                      (g.game_roster == null || !!g.finish_report?.started || Object.values(r.values ?? {}).some(value => value != null)),
                   ),
               ) ||
               data.charts.some(

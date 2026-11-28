@@ -158,6 +158,7 @@ export type Possession = {
   turnover: boolean | null;
 };
 export type Manual = {
+  opponentBox?: Values;
   box: Record<string, Values>;
   paint: Values;
   ours: Possession[];

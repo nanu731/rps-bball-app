@@ -10,7 +10,7 @@ questions; it is the current planning source of truth.
 
 Announcements is the signed-in home. The side menu lists Announcements, Games, Practices, Stats and Roster, followed by Settings. My profile sits at the bottom. Narrow screens use a Menu button. Settings holds appearance, staff assignment reminders and authorized team management. My profile holds verified account details, team switching and sign-out.
 
-Players open Games for box scores and shot charts, Practices for the plan and drill results, Announcements for team messages, or Roster. Staff open Games for Results or Record stats. Game shot recording opens from the selected game. Coaches and managers can post team announcements; approved players can read them. Stats opens to My stats for players and Team stats for staff. A linked player sees their own averages, totals, shot charts and recent game reports. An unlinked player gets linking guidance and can switch to Team stats. Linked players can also choose View my stats in My profile to open the same Stats page. The existing Games → My stats shortcut also works. Account approval and access recovery stay available to the owner. Stats shows each player’s per-game averages, player and team totals, and filterable game shot charts from published results. Practice drills, recording and results belong inside their practice.
+Players open Games for box scores and shot charts, Practices for the plan and drill results, Announcements for team messages, or Roster. Staff open Games for Results or Record stats. Game shot recording opens from the selected game. Coaches and managers can post team announcements; approved players can read them. Stats opens to My stats for players and Team stats for staff. A linked player sees their own averages, totals, shot charts and recent game reports. An unlinked player gets linking guidance and can switch to Team stats. Linked players can also choose View my stats in My profile to open the same Stats page. The existing Games → My stats shortcut also works. Account approval and access recovery stay available to the owner. Stats shows each player’s per-game averages, player and team totals, and filterable game shot charts from published results. Drill recording and team results live inside the dated practice. Linked players can also open My stats → Practices and filter their combined shooting chart by drill and practice date.
 
 ## Operating context
 
@@ -76,3 +76,7 @@ proposals require review. Preserve native work and original records.
 
 Unknown owner facts stay visible: TODO_DRILL_PROTOCOL for future drills,
 TODO_TEAM_ROSTER, TODO_OFFICIAL_MAROON_HEX.
+
+## Recording a game at two stations
+
+Select the game-day roster, then claim Box score stats or Shot chart. Each station saves its own observations and confirms End game. The coach can read the first finished station immediately. Both stations record our players individually and the opponent as a team. The owner can reassign either seat. A person can sign only one side of the same current report. When both finish, the report lists shooting differences and uses chart shooting alongside the remaining box stats. Players marked DNP stay in the game archive and do not count toward per-game averages.

@@ -1,3 +1,5 @@
+import { GameEnd } from "./GameEnd.tsx";
+import type { GameSeats } from "./GameAssignments.tsx";
 import { practiceCalendar, readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
@@ -179,6 +181,20 @@ export function WebSessions({
   const [nextPlan,setNextPlan]=useState("");
   const [planCopy, setPlanCopy] = useState<(Pick<Session, "plan" | "spots" | "protocol"> & { seedTitle: string }) | null>(null);
   const followedSession=useRef("");
+  const [chartSeat, setChartSeat] = useState<GameSeats["chart"] | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!chartGame?.game_roster) return;
+    function refresh() {
+      server.command<GameSeats>(team, "web_game_seats", {p_game_id: chartGame!.id})
+        .then(s => { if (active) setChartSeat(s.chart); })
+        .catch(() => { if (active) setChartSeat(null); });
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => { active = false; window.removeEventListener("focus", refresh); };
+  }, [server, team, chartGame?.id, actor]);
+  const chartAllowed = !chartGame?.game_roster || chartSeat?.user_id === actor;
   const [useBoxShooting, setUseBoxShooting] = useState(true);
   const [station, setStation] = useState<{ practice: string; occurrence?: ShootingOccurrence; assignedHoop?: string } | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
@@ -696,10 +712,6 @@ export function WebSessions({
         p_document: pending.document,
         p_argument: pending.argument,
       });
-      if (r.operation_id !== pending.id)
-        throw Error(
-          "The reply could not be matched to this change. Keep your backup and check again.",
-        );
       if (r.operation_id !== pending.id || r.session.id !== pending.session)
         throw Error(
           "The saved result could not be matched to this change. Keep your backup and check again.",
@@ -720,7 +732,7 @@ export function WebSessions({
     editableSession = isWorking && (shareOnSave || current?.status === "draft"),
     canRecord =
       !!current &&
-      current.recorder_user_id === actor &&
+      current.recorder_user_id === actor && chartAllowed &&
       can("sessions.record") &&
       editableSession;
   const entriesLabel = reply?.document_scope === "accepted" ||
@@ -1022,7 +1034,7 @@ export function WebSessions({
       {!courtStatus && recovery}
       {!selected ? (
         <>
-          {available && can("sessions.manage") && (
+          {available && can("sessions.manage") && chartAllowed && !(chartGame?.game_roster && existingBoxChart) && (
             <details
               key={chartGame?.id ?? "practice"}
               open={planCopy || (chartGame && !listedRows.length) ? true : undefined}
@@ -1057,19 +1069,20 @@ export function WebSessions({
                       chartGame ? "game" : "practice",
                       title.trim() || chartGame?.opponent || "Practice",
                       chartGame?.date ?? date,
-                      roster,
+                      roster.map(({id,name,version,number}) => ({id,name,version,number})),
                     );
+                    if (chartGame) { s.venue = chartGame.home_away; s.season = chartGame.game_type; }
                     if (!chartGame && planCopy) {
                       s.plan=planCopy.plan.map(row=>({...row,id:id()}));
                       s.spots=planCopy.spots;
                       s.protocol=planCopy.protocol;
                     }
-                    if (chartGame && useBoxShooting && !existingBoxChart)
+                    if (chartGame && (chartGame.game_roster || useBoxShooting) && !existingBoxChart)
                       s.courtBox = true;
                     void command(
                       shareOnSave ? "create_shared" : "create",
                       sessionDocument(s),
-                      chartGame ? { game_id: chartGame.id } : {},
+                      chartGame ? { game_id: chartGame.id, ...(chartGame.game_roster ? {seat_revision:chartSeat?.revision} : {}) } : {},
                       s.id,
                       0,
                     );
@@ -1100,7 +1113,7 @@ export function WebSessions({
                     </label>
                   )}
                 </div>
-                {chartGame &&
+                {chartGame && !chartGame.game_roster &&
                   (existingBoxChart ? (
                     <p className="muted">
                       This game already has a chart for box-score shooting.
@@ -1543,6 +1556,7 @@ export function WebSessions({
                                 </div>
                               )}
                               session={withClock}
+                              eligiblePlayers={chartGame?.game_roster?.filter(p => p.available)}
                               confirmedChanges={reply.document?.session.changes}
                               save={captureSave}
                               templates={templates}
@@ -1616,25 +1630,25 @@ export function WebSessions({
                   but not these entries.
                 </Empty>
               )}
+              {chartGame?.game_roster && current?.box_shooting && <GameEnd server={server} team={team} game={chartGame}
+                role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>}
               {current!.kind === "practice" && <div className="actions">
                 <a href={teamLink(team,"practice",current!.id)}>Link to this practice</a>
                 <button type="button" onClick={()=>calendar(current!)}>Add practice date to calendar</button>
               </div>}
-              {isWorking && can("sessions.manage") && current!.status === "draft" && (
+              {isWorking && can("sessions.manage") && (chartGame?.game_roster || current!.status === "draft") && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {
                   setRecorder(current!.recorder_user_id);
                   setClockUser(current!.clock_user_id);
                   void loadAssignmentStaff();
                 } }}>
-                  <summary>Assign recording staff</summary>
+                  <summary>{chartGame?.game_roster ? "Assign clock operator" : "Assign recording staff"}</summary>
                   <p>
-                    Choose existing team accounts with recording or clock
-                    access. Changing the assignment stops the clock and ends the
-                    previous recorder’s editing access.
+                    Changing the assignment stops the clock.
                   </p>
                   <label className="field">
                     Recorder
-                    <select value={recorder} disabled={!assignmentStaff || busy} onChange={(e) => setRecorder(e.target.value)}>
+                    <select value={recorder} disabled={!!chartGame?.game_roster || !assignmentStaff || busy} onChange={(e) => setRecorder(e.target.value)}>
                       <option value="">Choose a recorder</option>
                       {assignmentStaff?.filter((staff) => staff.record).map((staff) => <option key={staff.id} value={staff.id}>{staff.label}</option>)}
                     </select>
@@ -1660,7 +1674,7 @@ export function WebSessions({
                       })
                     }
                   >
-                    Assign recorder & clock operator
+                    {chartGame?.game_roster ? "Assign clock operator" : "Assign recorder & clock operator"}
                   </button>
                 </details>
               )}

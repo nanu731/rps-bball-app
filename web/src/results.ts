@@ -3,8 +3,9 @@ import type { Player, Capture } from "./domain.ts";
 import { safeValue } from "./server.ts";
 import type { StatLine } from "./box-score.ts";
 import { chartShooting } from "./chart-box.ts";
+import { gameFinishInput, mergeGameFinish, type FinishedGame } from "./game-finish.ts";
 export type Results = {
-  games: { id: string; opponent: string; date: string; game_roster?: unknown }[];
+  games: { id: string; opponent: string; date: string; game_roster?: unknown; finish_report?: FinishedGame | null }[];
   versions: {
     id: string;
     game_id: string;
@@ -27,6 +28,27 @@ export type Results = {
     events: Capture[];
   }[];
 };
+// Use the finished sources for every team-facing read, retaining the independent originals inside the report.
+export function finishedStatResults(raw: Results): Results {
+  if (!raw.games.some(g => g.finish_report?.started)) return raw;
+  let versions = [...raw.versions], charts = [...raw.charts];
+  for (const game of raw.games) {
+    const report = game.finish_report;
+    if (!report?.started) continue;
+    versions = versions.filter(v => v.game_id !== game.id || v.dataset_type !== "box_scores");
+    charts = charts.filter(c => c.game_id !== game.id || c.snapshot_id === report.chart?.snapshot_id);
+    const source = report.box?.version_id ?? report.chart?.snapshot_id;
+    if (!source) continue;
+    const { rows } = mergeGameFinish(gameFinishInput(report));
+    versions.push({ id: source, game_id: game.id, dataset_type: "box_scores",
+      records: rows.filter(r => r.participation !== "unknown").map(r => ({
+        playerID: r.id, values: Object.fromEntries(Object.entries(r.lines[0] ?? {})
+          .map(([key, value]) => [key, value == null || value === "" ? null : Number(value)])),
+      })),
+    });
+  }
+  return { ...raw, versions, charts };
+}
 export type Subtotal = {
   value: number | null;
   known: number;
@@ -49,6 +71,12 @@ function boxParticipation(results: Results) {
     for (const event of chart.events) {
       if (event.team === "ours" && event.playerID && (event.kind === "event" || event.made != null))
         status.set(chart.game_id + ":" + event.playerID.toLowerCase(), "played");
+    }
+  }
+  for (const game of results.games) {
+    if (!game.finish_report?.started) continue;
+    for (const [player, value] of Object.entries(gameFinishInput(game.finish_report).participation ?? {})) {
+      if (value !== "unknown") status.set(game.id + ":" + player.toLowerCase(), value);
     }
   }
   return status;
@@ -349,7 +377,7 @@ export function publishedBoxRows(
     for (const record of box?.records ?? []) {
       if (!record.playerID) continue;
       const id = record.playerID.toLowerCase();
-      add(game.id, id, { ...record.values, ...shooting.get(id) }, roster);
+      add(game.id, id, { ...record.values, ...shooting.get(id) }, game.finish_report?.game_roster ?? roster);
       shooting.delete(id);
     }
     for (const [id, line] of shooting) add(game.id, id, line, chart?.players ?? []);

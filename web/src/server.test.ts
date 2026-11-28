@@ -6,6 +6,8 @@ import {
   safeValue,
   decodeManual,
   encodeRecords,
+  encodeOpponentBox,
+  operationConfirmed,
   ServerError,
   CoreServer,
   recordChanges,
@@ -588,4 +590,20 @@ test("box attempts translate to legacy misses while missing makes cannot reach a
       }),
     /disagree with saved misses/,
   );
+});
+
+test("opponent shooting preserves partial counts, explicit zero and version-bound recovery", () => {
+  assert.equal(encodeOpponentBox({ twosMade: "" }), null);
+  assert.deepEqual(encodeOpponentBox({ twosMade: "0", freeThrowsAttempts: "3" }), { twosMade: 0, freeThrowsAttempts: 3 });
+  assert.throws(() => encodeOpponentBox({ threesMade: "2", threesAttempts: "1" }));
+  assert.throws(() => encodeOpponentBox({ points: "1" }));
+  const v = { id: "published-box", team_id: "t", game_id: "g", dataset_id: "d", dataset_type: "box_scores",
+    author_user_id: "a", revision: 2, status: "published", records: [], covered_roster: [],
+    base_published_version_id: null, opponent_box: { twosMade: 0 } } satisfies Version;
+  assert.deepEqual(decodeManual([v], "g").opponentBox, { twosMade: "0" });
+  assert.throws(() => decodeManual([v], "other-game"));
+  const item = { result_id: v.id, records: [], covered_roster: [], opponent_box: v.opponent_box };
+  const op = { actor: "a", name: "web_save_game_stats", args: { p_game_id: "g", p_items: [item] } };
+  assert.ok(operationConfirmed(op, [v], []));
+  assert.equal(operationConfirmed(op, [{ ...v, opponent_box: null }], []), false);
 });

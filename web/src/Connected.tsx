@@ -1,3 +1,8 @@
+import { OpponentShootingEntry } from "./OpponentShootingEntry.tsx";
+import { encodeOpponentBox } from "./server.ts";
+import { CreateGameAssignments, GameAssignments, type GameSeats } from "./GameAssignments.tsx";
+import { GameEnd } from "./GameEnd.tsx";
+import { GameRosterAdd } from "./GameRosterAdd.tsx";
 import { shootingHoopLabel } from "./practice-shooting.ts";
 import { readPreference, rememberPreference, readTeamLink, teamLink, uuidPattern } from "./team-tools.ts";
 import { Announcements } from "./Announcements.tsx";
@@ -12,7 +17,7 @@ import { GameSeasons, Results } from "./Results.tsx";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
 import {
-  publishedBoxRows,
+  finishedStatResults, publishedBoxRows,
   boxHasShooting,
   linkedBoxChart,
   type Results as PublishedResults,
@@ -1018,6 +1023,8 @@ function SharedTeam({
     [venue, setVenue] = useState("home"),
     [type, setType] = useState("regularSeason"),
     [newID, setNewID] = useState(id),
+    [boxUser, setBoxUser] = useState(""),
+    [chartUser, setChartUser] = useState(""),
     [playing, setPlaying] = useState<string[]>([]),
     [uncertain, setUncertain] = useState(false),
     [section, setSection] = useState("Announcements"),
@@ -1179,7 +1186,7 @@ function SharedTeam({
       const [list, players, history] = await Promise.all([
         server.rows<Game>(
           "games",
-          "id,team_id,date,opponent,home_away,game_type,publication_generation,game_roster",
+          "id,team_id,date,opponent,home_away,game_type,publication_generation,game_roster,box_user_id,chart_user_id",
           { team_id: team.id },
         ),
         server.rows<{
@@ -1208,6 +1215,8 @@ function SharedTeam({
       if (g !== generation.current) return;
       setAccess(a);
       setGames(list);
+      setGame(previous => previous && (list.find(item => item.id === previous.id) ?? previous));
+      setChartGame(previous => previous && (list.find(item => item.id === previous.id) ?? previous));
       followTeamLink(list, a);
       setRoster(
         players
@@ -1313,7 +1322,8 @@ function SharedTeam({
     try {
       if (!opponent.trim()) throw Error("Enter an opponent.");
       if (!playing.length) throw Error("Select the players available for this game.");
-      const row = await server.command<Game>(team.id, "web_create_rostered_game", {
+      const row = await server.command<Game>(team.id, "web_create_assigned_game", {
+        p_box_user_id: boxUser || null, p_chart_user_id: chartUser || null,
         p_player_ids: playing,
         p_game_id: newID,
         p_date: date,
@@ -1326,6 +1336,8 @@ function SharedTeam({
       setGame(row);
       setNewID(id());
       setPlaying([]);
+      setBoxUser("");
+      setChartUser("");
       setOpponent("");
       await load();
     } catch (e) {
@@ -1989,7 +2001,7 @@ function SharedTeam({
           team={team.id}
           actor={actor}
           access={access}
-          roster={chartGame?.game_roster?.filter(player => player.available) ?? roster}
+          roster={chartGame?.game_roster ?? roster}
           onDenied={conceal}
           navigationGuard={navigationGuard}
           chartGame={chartGame}
@@ -2037,6 +2049,7 @@ function SharedTeam({
             actor={actor}
             access={access}
             roster={game.game_roster?.filter(player => player.available) ?? roster}
+            onRosterChange={(updated) => { setGame(updated); setGames(list => list.map(g => g.id === updated.id ? updated : g)); }}
             rosterHistory={revisions}
             onOpenCharts={() => {
               if (!navigationGuard.current()) return;
@@ -2092,6 +2105,7 @@ function SharedTeam({
                       </label>)}
                     </> : <p>Add players in Roster before creating a game.</p>}
                   </fieldset>
+                  {access.is_owner && <CreateGameAssignments server={server} team={team.id} box={boxUser} chart={chartUser} onBox={setBoxUser} onChart={setChartUser}/>}
                   {duplicateGame && <Notice>
                     {duplicateGame.opponent} is already on the schedule for {duplicateGame.date}.
                     <button type="button" disabled={busy || uncertain} onClick={() => {setReviewLink(false); setGame(duplicateGame);}}>Open existing game</button>
@@ -2131,6 +2145,7 @@ function SharedTeam({
                 >
                   <span className="session-title">
                     <strong>{g.opponent}</strong>
+                    {g.box_user_id === actor ? <small>Your assignment · Box score stats</small> : g.chart_user_id === actor ? <small>Your assignment · Shot chart</small> : null}
                     <small>
                       {g.date} · {g.home_away === "home" ? "Home" : "Away"}
                     </small>
@@ -2156,6 +2171,7 @@ function SharedGame({
   access,
   roster,
   rosterHistory,
+  onRosterChange,
   onOpenCharts,
   onDenied,
 }: {
@@ -2166,11 +2182,16 @@ function SharedGame({
   access: Access;
   roster: Player[];
   rosterHistory: Player[];
+  onRosterChange: (game: Game) => void;
   onOpenCharts: () => void;
   onDenied: () => void;
   navigationGuard: NavigationGuard;
 }) {
   const directSave = access.can_propose_stats && (access.is_owner || access.capabilities.includes("stats.publish"));
+  const [seats, setSeats] = useState<GameSeats | null>(null);
+  const [boxEpoch, setBoxEpoch] = useState<number | null>(null);
+  const rostered = !!game.game_roster;
+  const boxAllowed = !rostered || seats?.box.user_id === actor;
   const pendingKey = `teamstats-manual-pending:${encodeURIComponent(server.namespace)}:${actor}:${game.team_id}:${game.id}`;
   const [retainedOperation] = useState<PendingOperation | null>(() => {
     try {
@@ -2256,7 +2277,7 @@ function SharedGame({
                 "The published charts could not be matched to this game.",
               );
             publishedBoxRows(result, roster);
-            return { result, failure: "" };
+            return { result: finishedStatResults(result), failure: "" };
           })
           .catch((reason) => {
             if (
@@ -2416,6 +2437,7 @@ function SharedGame({
           : [];
       setPaired(both);
       setEditing(v);
+      setBoxEpoch(seats?.box.revision ?? null);
       setKind(v.dataset_type);
       setManual(decodeManual(both.length ? both : [v], game.id));
       setDirty(false);
@@ -2427,7 +2449,7 @@ function SharedGame({
     }
   };
   const players =
-    editing && (kind === "box_scores" || kind === "player_paint_touches")
+    !rostered && editing && (kind === "box_scores" || kind === "player_paint_touches")
       ? editing.covered_roster.length
         ? labelsFor(editing)
         : roster
@@ -2444,6 +2466,7 @@ function SharedGame({
           game: game.id,
           team: game.team_id,
           version: editing,
+          seatRevision: boxEpoch,
           manual: m,
         }),
       );
@@ -2490,7 +2513,7 @@ function SharedGame({
       ? linkedBoxChart(published, game.id)
       : undefined;
   const canUseChartShooting =
-    linkedChart && !Object.values(manual.box).some(boxHasShooting);
+    !rostered && linkedChart && !Object.values(manual.box).some(boxHasShooting);
   const draftChartShooting =
     canUseChartShooting && !manualShooting
       ? chartShooting(linkedChart.events)
@@ -2557,7 +2580,7 @@ function SharedGame({
     }
   };
   const openWorking = async (target: Kind = kind) => {
-    if (busyRef.current || uncertain) return;
+    if (busyRef.current || uncertain || (target === "box_scores" && !boxAllowed)) return;
     busyRef.current = true;
     setBusy(true);
     setError("");
@@ -2621,6 +2644,10 @@ function SharedGame({
         const selected = paired.length ? paired : [editing];
         const items = selected.map((v) => ({
           result_id: id(), version_id: v.id, expected_revision: v.revision,
+          ...(rostered && v.dataset_type === "box_scores" ? {
+            seat_revision: boxEpoch,
+            ...(manual.opponentBox !== undefined ? {opponent_box: encodeOpponentBox(manual.opponentBox)} : {}),
+          } : {}),
           records: encodeRecords(manual, v.dataset_type, game.id, players),
           covered_roster: paired.length ? [] : players.map((p) => ({ id: p.id, version: p.version })),
         })).filter((_, i) => selected.length === 1 ||
@@ -2712,10 +2739,18 @@ function SharedGame({
           </p>
         </div>
         <a href={teamLink(game.team_id, view === "Review & history" ? "review" : "game", game.id)}>Link to this game</a>
-        <button type="button" onClick={onOpenCharts}>
-          Game shot recording
-        </button>
+        {!rostered && <button type="button" onClick={onOpenCharts}>Game shot recording</button>}
       </div>
+      {rostered && <>
+        {access.can_propose_stats && <GameAssignments server={server} team={game.team_id} game={game.id} actor={actor}
+          onOpenBox={() => {
+            if (editing && kind === "box_scores" && boxEpoch === seats?.box.revision) setView("Draft entry");
+            else if (navigationGuard.current()) void openWorking("box_scores");
+          }} onOpenChart={onOpenCharts} onChange={setSeats}/>}
+        {access.can_propose_stats && <GameRosterAdd server={server} game={game} onChange={onRosterChange}/>}
+        <GameEnd server={server} team={game.team_id} game={game} role={boxAllowed ? "box" : null}
+          disabled={busy || dirty || uncertain} onDenied={onDenied}/>
+      </>}
       {access.can_propose_stats && !directSave && <details>
         <summary>Save, finish and publish</summary>
         <ol>
@@ -2793,7 +2828,7 @@ function SharedGame({
           )}
         </Notice>
       )}
-      {view === "Accepted summary" && loaded && (
+      {view === "Accepted summary" && loaded && !published?.games[0]?.finish_report?.started && (
         <>
           {showCombinedBox && combinedBox && (
             <>
@@ -2876,7 +2911,7 @@ function SharedGame({
               </p>
               <button
                 type="button"
-                disabled={busy || uncertain || !access.can_propose_stats}
+                disabled={busy || uncertain || !access.can_propose_stats || (kind === "box_scores" && !boxAllowed)}
                 onClick={() => void openWorking()}
               >
                 {directSave ? "Open stat sheet" : "Open my draft"}
@@ -2910,7 +2945,7 @@ function SharedGame({
               {directSave || editing.status === "draft" ? (
                 <>
                   <fieldset
-                    disabled={busy || uncertain}
+                    disabled={busy || uncertain || (rostered && kind === "box_scores" && (!boxAllowed || boxEpoch !== seats?.box.revision))}
                     className="entry-fields"
                   >
                     {kind === "box_scores" && canUseChartShooting && (
@@ -2947,12 +2982,15 @@ function SharedGame({
                             : "opponent",
                         )}
                     />
+                    {rostered && kind === "box_scores" && <details><summary>Opponent team shooting</summary>
+                      <OpponentShootingEntry values={manual.opponentBox ?? {}} onChange={opponentBox => buffer({...manual,opponentBox})}/>
+                    </details>}
                   </fieldset>
                   <div className="shared-save">
                     <button
                       type="button"
                       className="primary"
-                      disabled={busy || uncertain || (!dirty && !(directSave && editing.status !== "published" && editing.records.length))}
+                      disabled={busy || uncertain || (rostered && kind === "box_scores" && (!boxAllowed || boxEpoch !== seats?.box.revision)) || (!dirty && !(directSave && editing.status !== "published" && editing.records.length))}
                       onClick={saveWorking}
                     >
                       {directSave ? "Save" : "Save team draft"}
@@ -2993,7 +3031,8 @@ function SharedGame({
                             b.actor !== actor ||
                             b.team !== game.team_id ||
                             b.game !== game.id ||
-                            b.version?.id !== editing.id
+                            b.version?.id !== editing.id || b.version?.revision !== editing.revision ||
+                            (rostered && kind === "box_scores" && (b.seatRevision !== boxEpoch || !boxAllowed || boxEpoch !== seats?.box.revision))
                           )
                             throw Error(
                               "These unsaved entries belong to a different draft. Nothing was imported.",

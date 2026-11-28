@@ -72,6 +72,8 @@ export type Game = {
   home_away: "home" | "away";
   game_type: "regularSeason" | "playoff";
   publication_generation: number;
+  box_user_id?: string | null;
+  chart_user_id?: string | null;
   game_roster?: (Player & { available: boolean; selectedAtCreation: boolean })[] | null;
 };
 export type Kind =
@@ -95,6 +97,7 @@ export type Version = {
     | "rejected"
     | "superseded";
   records: Record<string, unknown>[];
+  opponent_box?: Record<string, number> | null;
   covered_roster: { id: string; version: number }[];
   base_published_version_id: string | null;
 };
@@ -205,9 +208,32 @@ export function safeValue(v: unknown): string {
     );
   return String(v);
 }
+export function encodeOpponentBox(values: Values) {
+  const fields = new Set<string>(BOX_SHOTS.flatMap(shot => [shot.made, shot.attempted]));
+  const line: Record<string, number> = {};
+  for (const [key, raw] of Object.entries(values)) {
+    if (!fields.has(key)) throw Error("Unknown opponent shooting field.");
+    const n = count(raw);
+    if (n !== null) line[key] = n;
+  }
+  for (const shot of BOX_SHOTS) {
+    if (line[shot.made] > line[shot.attempted]) {
+      throw Error(`Opponent ${shot.label.toLowerCase()} made cannot exceed attempts.`);
+    }
+  }
+  return Object.keys(line).length ? line : null;
+}
 export function decodeManual(versions: Version[], game: string): Manual {
   const m: Manual = { box: {}, paint: {}, ours: [], opponent: [] };
   for (const v of versions) {
+    if (v.opponent_box != null) {
+      if (v.dataset_type !== "box_scores" || v.game_id.toLowerCase() !== game.toLowerCase() ||
+          typeof v.opponent_box !== "object" || Array.isArray(v.opponent_box)) {
+        throw Error("Opponent shooting could not be matched to this box score.");
+      }
+      m.opponentBox = Object.fromEntries(Object.entries(v.opponent_box).map(([k,n]) => [k,safeValue(n)]));
+      encodeOpponentBox(m.opponentBox);
+    }
     for (const r of v.records) {
       if (String(r.gameID).toLowerCase() !== game.toLowerCase())
         throw Error(
@@ -601,6 +627,7 @@ export class CoreServer {
   ): Promise<T> {
     const readOnly = [
       "web_results",
+      "web_game_seats", "web_game_seat_candidates", "web_game_end_review", "web_game_report",
       "web_announcements",
       "web_roster",
       "web_plan_list",
@@ -675,7 +702,8 @@ export function operationConfirmed(
       versions.some((v) => v.id === item.result_id && v.game_id === a.p_game_id &&
         v.author_user_id === op.actor && v.status === "published" &&
         canonical(normalizedRecords(v.records)) === canonical(normalizedRecords(item.records)) &&
-        canonical(v.covered_roster) === canonical(item.covered_roster)));
+        canonical(v.covered_roster) === canonical(item.covered_roster) &&
+        (!("opponent_box" in item) || canonical(v.opponent_box ?? null) === canonical(item.opponent_box))));
   if (op.name === "stats_save_draft")
     return saved(
       a.p_version_id,

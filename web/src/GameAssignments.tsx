@@ -6,7 +6,7 @@ type Candidate = { id: string; label: string; box: boolean; chart: boolean };
 type Assignment = { user_id: string | null; label: string | null; revision: number; eligible: boolean };
 export type GameSeats = { box: Assignment; chart: Assignment; owner: boolean; candidates: Candidate[] };
 const seats = ["box", "chart"] as const;
-const labels = { box: "Box score", chart: "Shot chart" };
+const labels = { box: "Box score stats", chart: "Shot chart" };
 
 function ManagerPicker({ seat, candidates, value, other, change }: {
   seat: Seat; candidates: Candidate[]; value: string; other: string; change: (id: string) => void;
