@@ -7,7 +7,7 @@ import {
   OwnerApplications,
   type ApplicantDraft,
 } from "./Admission.tsx";
-import { Stats } from "./Stats.tsx";
+import { ProfileStatsShortcut, Stats } from "./Stats.tsx";
 import { Results } from "./Results.tsx";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
@@ -1521,6 +1521,8 @@ function SharedTeam({
         <h1>My profile</h1>
         {applicant && <h2>{applicant.first_name} {applicant.last_name}</h2>}
         {(access.is_owner || applicant?.confirmed_role) && <p className="profile-role">{access.is_owner ? "Team owner" : applicant?.confirmed_role}</p>}
+        {!access.is_owner && <ProfileStatsShortcut key={access.access_revision} server={server} team={team.id} actor={actor}
+          onOpen={() => navigate("Stats")} onDenied={conceal} />}
         {accountControls}
       </section>}
       {error && <Notice error>{error}</Notice>}

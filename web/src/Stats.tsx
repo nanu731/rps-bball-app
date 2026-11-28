@@ -19,6 +19,33 @@ function accessDenied(e: unknown) {
   );
 }
 
+async function statsIdentity(server: CoreServer, team: string, actor: string) {
+  const [links, staff] = await Promise.all([
+    server.rows<{ player_id: string }>("team_player_accounts", "player_id", { team_id: team, user_id: actor }, "user_id"),
+    // This read reflects the current coach/manager preset, including later role changes.
+    server.command<{ can_post: boolean }>(team, "web_announcements", {}),
+  ]);
+  if (links.length > 1) throw Error("Your roster link could not be confirmed. Ask the team owner for help.");
+  if (typeof staff.can_post !== "boolean") throw Error("Your team role could not be confirmed.");
+  return { ownPlayer: links[0]?.player_id.toLowerCase() ?? "", playerView: !staff.can_post };
+}
+
+export function ProfileStatsShortcut({ server, team, actor, onOpen, onDenied }: {
+  server: CoreServer; team: string; actor: string; onOpen: () => void; onDenied: () => void;
+}) {
+  const [linked, setLinked] = useState(false);
+  useEffect(() => {
+    let current = true;
+    statsIdentity(server, team, actor).then(({ ownPlayer, playerView }) => {
+      if (current) setLinked(playerView && !!ownPlayer);
+    }).catch((error) => {
+      if (current && accessDenied(error)) onDenied();
+    });
+    return () => { current = false; };
+  }, [server, team, actor]);
+  return linked ? <button type="button" onClick={onOpen}>View my stats</button> : null;
+}
+
 const averages = ["PTS", "REB", "AST", "STL", "BLK", "TOV"] as const;
 
 export function Stats({
@@ -70,39 +97,16 @@ export function Stats({
     setData(null);
     setError("");
     async function identify() {
-      const [seasons, links, staff] = await Promise.all([
+      const [seasons, identity] = await Promise.all([
         server.rows<{ id: string; name: string }>(
           "web_seasons",
           "id,name",
           { team_id: team },
           "created_at,id",
         ),
-        isOwner
-          ? []
-          : server.rows<{ player_id: string }>(
-              "team_player_accounts",
-              "player_id",
-              { team_id: team, user_id: actor },
-              "user_id",
-            ),
-        // This existing read identifies the team's current coach/manager preset, even after a role change.
-        isOwner
-          ? { can_post: true }
-          : server.command<{ can_post: boolean }>(
-              team,
-              "web_announcements",
-              {},
-            ),
+        isOwner ? { ownPlayer: "", playerView: false } : statsIdentity(server, team, actor),
       ]);
-      if (!current) return;
-      if (links.length > 1)
-        throw Error(
-          "Your roster link could not be confirmed. Ask the team owner for help.",
-        );
-      const ownPlayer = links[0]?.player_id.toLowerCase() ?? "";
-      if (typeof staff.can_post !== "boolean")
-        throw Error("Your team role could not be confirmed.");
-      setSetup({ ownPlayer, seasons, playerView: !staff.can_post });
+      if (current) setSetup({ ...identity, seasons });
     }
     identify().catch((e) => {
       if (current) {

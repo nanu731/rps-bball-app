@@ -39,6 +39,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     );
     const players: {id:string; first_name:string; last_name:string; display_name:string; number:string; version:number}[] = [];
     if (role === "player") players.push({ id: "sample-player", first_name: "Sample", last_name: "Player", display_name: "Sample Player", number: "12", version: 1 });
+    let hasRosterLink = role === "player";
     const posts = [
       {
         id: "test-post",
@@ -129,7 +130,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
         roster_entry_revisions: [],
         web_seasons: [],
         web_season_games: [],
-        team_player_accounts: role === "player" ? [{player_id:"sample-player"}] : [],
+        team_player_accounts: hasRosterLink ? [{player_id:"sample-player"}] : [],
         web_sessions: [],
         web_team_work: [],
       };
@@ -168,6 +169,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await expect(page.getByRole("button", { name: "Manage team", exact: true })).toHaveCount(0);
     await goToTeamPage(page, "My profile");
     await expect(page.getByRole("heading", { name: "My profile", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "View my stats", exact: true })).toHaveCount(role === "player" ? 1 : 0);
     await expect(page.getByText("Account verified", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign out of this browser" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Team", exact: true })).toHaveCount(0);
@@ -289,5 +291,11 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await feed.getByRole("button", { name: "Confirm withdraw" }).click();
     await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toHaveCount(0);
     expect(posts).toHaveLength(role === "manager" ? 2 : 1);
+    // A coach or manager may retain a roster link from a previous role.
+    hasRosterLink = true;
+    const lookup = page.waitForResponse(response => response.url().includes("/team_player_accounts?"));
+    await goToTeamPage(page, "My profile");
+    await lookup;
+    await expect(page.getByRole("button", { name: "View my stats" })).toHaveCount(0);
   });
 }

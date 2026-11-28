@@ -89,7 +89,8 @@ test("the printed scorebook contains only the selected published game or season"
   await page.getByRole("button", { name: "My stats", exact: true }).click();
   await expect(page.locator("#published-box-score")).toContainText("TEST ONLY player");
   await expect(page.getByRole("heading", { name: "No personal stats published for this selection" })).toHaveCount(0);
-  await goToTeamPage(page, "Stats");
+  await goToTeamPage(page, "My profile");
+  await page.getByRole("button", { name: "View my stats", exact: true }).click();
   const stats = page.locator(".team-stats");
   const row = stats.getByRole("row", { name: /^TEST ONLY player/ });
   await expect(row.getByRole("cell").nth(0)).toHaveText("2");
@@ -131,7 +132,10 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.getByText(/Ask the team owner to link/)).toHaveCount(0);
   await expect(stats.getByRole("heading",{name:"Recent games"})).toHaveCount(0);
   linkedPlayer = "";
-  await goToTeamPage(page, "Announcements");
+  const lookup = page.waitForResponse(response => response.url().includes("/team_player_accounts?"));
+  await goToTeamPage(page, "My profile");
+  await lookup;
+  await expect(page.getByRole("button", { name: "View my stats" })).toHaveCount(0);
   await goToTeamPage(page, "Stats");
   await expect(stats.getByText(/Ask the team owner to link/)).toBeVisible();
   await expect(stats.getByRole("table")).toHaveCount(0);
