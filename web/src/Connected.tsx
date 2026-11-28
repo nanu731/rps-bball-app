@@ -8,7 +8,7 @@ import {
   type ApplicantDraft,
 } from "./Admission.tsx";
 import { ProfileStatsShortcut, Stats } from "./Stats.tsx";
-import { Results } from "./Results.tsx";
+import { GameSeasons, Results } from "./Results.tsx";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
 import {
@@ -51,6 +51,7 @@ import { ManualEntry, ManualSummary } from "./Manual.tsx";
 import {
   Empty,
   Icon,
+  GameChoices,
   TeamLogo,
   Notice,
   Tabs,
@@ -949,6 +950,7 @@ function SharedTeam({
     [game, setGame] = useState<Game | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+    [showSeasons, setShowSeasons] = useState(false),
     [manage, setManage] = useState(false),
     [members, setMembers] = useState<{ status: string; user_id: string }[]>([]),
     [requestedApplicants, setRequestedApplicants] = useState<string[] | null>(
@@ -1452,12 +1454,13 @@ function SharedTeam({
           c === "stats.review" ||
           c === "stats.publish",
       ));
-  const duplicateGame = games.some((g) => g.date === date && g.opponent.trim().toLowerCase() === opponent.trim().toLowerCase());
+  const duplicateGame = games.find((g) => g.date === date && g.opponent.trim().toLowerCase() === opponent.trim().toLowerCase());
   const gameMatches = games.filter((g) => (g.opponent + " " + g.date).toLowerCase().includes(gameSearch.trim().toLowerCase()));
   const navigate = (next: string) => {
     if (section !== next) {
       if (!navigationGuard.current()) return;
       setChartGame(null);
+      setShowSeasons(false);
       setManage(false);
       setSection(next);
       if (readTeamLink(location.hash) || location.hash === "#access-requests")
@@ -1515,6 +1518,10 @@ function SharedTeam({
               Manage team
             </button>
           )}
+        {access.is_owner && <>
+          <button type="button" aria-expanded={showSeasons} onClick={() => setShowSeasons(!showSeasons)}>Game seasons</button>
+          {showSeasons && <GameSeasons server={server} team={team.id} access={access} games={games} onDenied={conceal} />}
+        </>}
         {openDrafts && <button type="button" onClick={() => { if (navigationGuard.current()) openDrafts(); }}>My drafts</button>}
       </section>}
       {access && section === "My profile" && <section className="hub-utility">
@@ -1869,7 +1876,7 @@ function SharedTeam({
           </>}
         </section>
       ) : null}
-      {gameTools && !chartGame && (section === "Published results" || section === "Game stats") && (
+      {gameTools && !chartGame && !(game && section === "Game stats") && (section === "Published results" || section === "Game stats") && (
         <Tabs items={["Published results", "Game stats"]} value={section}
           labels={{"Published results":"Results", "Game stats":"Record stats"}}
           label="Game workspace" onChange={(next) => { if (next !== section && navigationGuard.current()) setSection(next); }} />
@@ -1991,7 +1998,7 @@ function SharedTeam({
                   className="create-form"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void create();
+                    if (!duplicateGame || window.confirm(`Create a second game against ${duplicateGame.opponent} on ${date}?`)) void create();
                   }}
                 >
                   <div className="field-grid">
@@ -2013,28 +2020,12 @@ function SharedTeam({
                         onChange={(e) => setDate(e.target.value)}
                       />
                     </label>
-                    <label className="field">
-                      Our team
-                      <select
-                        value={venue}
-                        onChange={(e) => setVenue(e.target.value)}
-                      >
-                        <option value="home">Home</option>
-                        <option value="away">Away</option>
-                      </select>
-                    </label>
-                    <label className="field">
-                      Game type
-                      <select
-                        value={type}
-                        onChange={(e) => setType(e.target.value)}
-                      >
-                        <option value="regularSeason">Regular season</option>
-                        <option value="playoff">Playoff</option>
-                      </select>
-                    </label>
+                    <GameChoices venue={venue} setVenue={setVenue} gameType={type} setGameType={setType} />
                   </div>
-                  {duplicateGame && <Notice>This opponent is already listed for this date. Check the existing game before creating another.</Notice>}
+                  {duplicateGame && <Notice>
+                    {duplicateGame.opponent} is already on the schedule for {duplicateGame.date}.
+                    <button type="button" disabled={busy || uncertain} onClick={() => {setReviewLink(false); setGame(duplicateGame);}}>Open existing game</button>
+                  </Notice>}
                   <button
                     type="submit"
                     className="primary"

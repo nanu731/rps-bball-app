@@ -1,6 +1,6 @@
 import { parseShootingHoop, shootingFormats, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
 import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { Pair, PlanItem, Session, Template, Values } from "./domain.ts";
 import {
   completedActivity,
@@ -42,7 +42,9 @@ export function Practice({
   provenance?: string;
 }) {
   const planNamesID = useId();
-  const newActivity = useRef<string | null>(null);
+  const logInputID = useId();
+  const [lastPlannedID, setLastPlannedID] = useState("");
+  const [plannedName, setPlannedName] = useState<string | null>(null);
   const [spotMode, setSpotMode] = useState(true);
   const [activity, setActivity] = useState("");
   const [addingActivity, setAddingActivity] = useState(false);
@@ -83,16 +85,17 @@ export function Practice({
       (p) => p.name.trim().toLowerCase() === "free-throw conditioning",
     );
   const shootingTemplates = [spotShootingDrill, longShootingDrill];
-  const otherTemplates = templates.filter(t => !shootingTemplates.some(drill => drill.id === t.id));
-  function appendDrill(template?: Template) {
+  const otherTemplates = [...new Map(templates.filter(t => !shootingTemplates.some(drill => drill.id === t.id)).map(t => [t.id, t])).values()];
+  const lastAdded = s.plan.find(row => row.id === lastPlannedID);
+  function appendDrill(template?: Template, name = "") {
     const row = {
-      id: id(), name: template?.name ?? "",
+      id: id(), name: template?.name ?? name,
       minutes: template?.id === spotShootingDrill.id ? "12" : template?.id === longShootingDrill.id ? "25" : "",
       instructions: template?.definition ?? "",
       template: template && structuredClone(template),
     };
-    if (!template) newActivity.current = row.id;
     onChange({ ...s, plan: [...s.plan, row] });
+    setLastPlannedID(row.id);
   }
   const addActivity = async () => {
     if (!activityName || addingActivity) return;
@@ -222,6 +225,161 @@ export function Practice({
   }
   return (
     <>
+      {tab === "Plan" && (
+        <>
+          <div className="section-heading">
+            <h2>Practice plan</h2>
+            {s.plan.length > 1 && (!shared || onAddActivity) && <button type="button" onClick={() => document.getElementById(logInputID)?.focus()}>Jump to activity log</button>}
+            <button type="button" onClick={() => window.print()}>
+              Print / Save PDF
+            </button>
+          </div>
+          <div className="print-plan">
+            <div className="print-heading">
+              <h2>{s.title}</h2>
+              <p>{s.date} · Practice plan</p>
+            </div>
+            {s.plan.length === 0 && (
+              <p className="muted">Choose a shooting drill or name another activity below.</p>
+            )}
+            {s.plan.map((row, i) => (
+              <section className="plan-row" key={row.id}>
+                <div className="plan-number">{i + 1}</div>
+                <div>
+                  <fieldset disabled={!canEditPlan} className="entry-fields">
+                    <label className="field">
+                      Activity or drill
+                      <input
+                        value={shootingPlanName(row)}
+                        maxLength={100}
+                        onChange={(e) =>
+                          onChange({
+                            ...s,
+                            plan: s.plan.map((r) =>
+                              r.id === row.id
+                                ? { ...r, name: e.target.value }
+                                : r,
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                    <details className="plan-item-options">
+                      <summary>{row.minutes ? row.minutes + " min · " : ""}Edit details</summary>
+                      <div className="plan-meta">
+                        <label className="field">
+                          Minutes
+                          <input
+                            value={row.minutes}
+                            inputMode="numeric"
+                            onChange={(e) =>
+                              onChange({
+                                ...s,
+                                plan: s.plan.map((r) =>
+                                  r.id === row.id
+                                    ? { ...r, minutes: e.target.value }
+                                    : r,
+                                ),
+                              })
+                            }
+                          />
+                        </label>
+                        {s.plan.length > 1 && <>
+                        <button
+                          type="button"
+                          disabled={i === 0}
+                          onClick={() => {
+                            const plan = [...s.plan];
+                            [plan[i - 1], plan[i]] = [plan[i], plan[i - 1]];
+                            onChange({ ...s, plan });
+                          }}
+                        >
+                          Move earlier
+                        </button>
+                        <button
+                          type="button"
+                          disabled={i === s.plan.length - 1}
+                          onClick={() => {
+                            const plan = [...s.plan];
+                            [plan[i + 1], plan[i]] = [plan[i], plan[i + 1]];
+                            onChange({ ...s, plan });
+                          }}
+                        >
+                          Move later
+                        </button>
+                        </>}
+                      </div>
+                      <label className="field">
+                        Coach’s instructions
+                        <textarea
+                          rows={3}
+                          value={row.instructions}
+                          maxLength={4000}
+                          placeholder="Instructions not supplied"
+                          onChange={(e) =>
+                            onChange({
+                              ...s,
+                              plan: s.plan.map((r) =>
+                                r.id === row.id
+                                  ? { ...r, instructions: e.target.value }
+                                  : r,
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                    </details>
+                    <div className="print-item-details">
+                      {row.minutes && <p>{row.minutes} min</p>}
+                      {row.instructions && <p>{row.instructions}</p>}
+                    </div>
+                  </fieldset>
+                  {!shared && recordDrill(row)}
+                </div>
+              </section>
+            ))}
+          </div>
+          <fieldset disabled={!canEditPlan} className="entry-fields">
+            <div className="drill-picker" role="group" aria-label="Add to plan">
+              <h3>Add to plan</h3>
+              <div className="actions">
+                {shootingTemplates.map(template => (
+                  <button key={template.id} type="button" onClick={() => appendDrill(template)}>
+                    {template.name}
+                  </button>
+                ))}
+                <button type="button" aria-expanded={plannedName !== null} onClick={() => setPlannedName(plannedName === null ? "" : null)}>Name an activity</button>
+              </div>
+              {plannedName !== null && <form className="actions" onSubmit={event => {
+                event.preventDefault();
+                if (!plannedName.trim()) return;
+                appendDrill(undefined, plannedName.trim());
+                setPlannedName(null);
+              }}>
+                <label className="field">Activity to plan
+                  <input autoFocus maxLength={100} value={plannedName} onChange={event => setPlannedName(event.target.value)} />
+                </label>
+                <button type="submit" disabled={!plannedName.trim()}>Add to plan</button>
+              </form>}
+              <p role="status">{lastAdded && `${shootingPlanName(lastAdded)} added to the plan.`}</p>
+              {otherTemplates.length > 0 && <details>
+                <summary>Saved drill templates</summary>
+                <div className="actions">{otherTemplates.map(template =>
+                  <button key={template.id} type="button" onClick={() => appendDrill(template)}>{template.name}</button>
+                )}</div>
+              </details>}
+            </div>
+            <label className="field">
+              Practice instructions (optional)
+              <textarea
+                value={s.protocol}
+                maxLength={4000}
+                onChange={(e) => onChange({ ...s, protocol: e.target.value })}
+              />
+            </label>
+          </fieldset>
+        </>
+      )}
       {(tab === "Plan" || tab === "Results") && (
         <section className="practice-timeline" aria-label="Practice timeline">
           <h2>Practice timeline</h2>
@@ -247,7 +405,7 @@ export function Practice({
               ))}
             </ol>
           ) : (
-            <p className="muted">Activities appear here as practice happens.</p>
+            <p className="muted">Completed activities appear here as practice happens.</p>
           )}
           {tab === "Plan" && focusedRun && (
             <SpotShooting key={focusedRun.scope} session={s} startRun={focusedRun.run} occurrence={focusedRun.drill} />
@@ -263,6 +421,7 @@ export function Practice({
               <label className="field">
                 Activity name
                 <input
+                  id={logInputID}
                   list={planNamesID}
                   maxLength={100}
                   value={activity}
@@ -284,160 +443,12 @@ export function Practice({
                 ))}
               </datalist>
               <button disabled={!activityName || addingActivity}>
-                {addingActivity ? "Logging…" : "Log activity"}
+                {addingActivity ? "Logging…" : "Log completed activity"}
               </button>
               {activityIssue && <Notice error>{activityIssue}</Notice>}
             </form>
           )}
         </section>
-      )}
-      {tab === "Plan" && (
-        <>
-          <div className="section-heading">
-            <h2>Practice plan</h2>
-            <button type="button" onClick={() => window.print()}>
-              Print / Save PDF
-            </button>
-          </div>
-          <div className="print-plan">
-            <div className="print-heading">
-              <h2>{s.title}</h2>
-              <p>{s.date} · Practice plan</p>
-            </div>
-            {s.plan.length === 0 && (
-              <Empty title="Build the practice plan">
-                Add a drill, order the work, and write the coach’s instructions.
-              </Empty>
-            )}
-            {s.plan.map((row, i) => (
-              <section className="plan-row" key={row.id}>
-                <div className="plan-number">{i + 1}</div>
-                <div>
-                  <fieldset disabled={!canEditPlan} className="entry-fields">
-                    <label className="field">
-                      Drill name
-                      <input
-                        ref={(input) => {
-                          if (input && row.id === newActivity.current) {
-                            newActivity.current = null;
-                            input.focus();
-                          }
-                        }}
-                        value={shootingPlanName(row)}
-                        maxLength={100}
-                        onChange={(e) =>
-                          onChange({
-                            ...s,
-                            plan: s.plan.map((r) =>
-                              r.id === row.id
-                                ? { ...r, name: e.target.value }
-                                : r,
-                            ),
-                          })
-                        }
-                      />
-                    </label>
-                    <div className="plan-meta">
-                      <label className="field">
-                        Minutes
-                        <input
-                          value={row.minutes}
-                          inputMode="numeric"
-                          onChange={(e) =>
-                            onChange({
-                              ...s,
-                              plan: s.plan.map((r) =>
-                                r.id === row.id
-                                  ? { ...r, minutes: e.target.value }
-                                  : r,
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-                      {row.template && (
-                        <span className="badge">{row.template.name}</span>
-                      )}
-                      <button
-                        type="button"
-                        disabled={i === 0}
-                        onClick={() => {
-                          const plan = [...s.plan];
-                          [plan[i - 1], plan[i]] = [plan[i], plan[i - 1]];
-                          onChange({ ...s, plan });
-                        }}
-                      >
-                        Move earlier
-                      </button>
-                      <button
-                        type="button"
-                        disabled={i === s.plan.length - 1}
-                        onClick={() => {
-                          const plan = [...s.plan];
-                          [plan[i + 1], plan[i]] = [plan[i], plan[i + 1]];
-                          onChange({ ...s, plan });
-                        }}
-                      >
-                        Move later
-                      </button>
-                    </div>
-                    <label className="field">
-                      Coach’s instructions
-                      <textarea
-                        rows={3}
-                        value={row.instructions}
-                        maxLength={4000}
-                        placeholder="Instructions not supplied"
-                        onChange={(e) =>
-                          onChange({
-                            ...s,
-                            plan: s.plan.map((r) =>
-                              r.id === row.id
-                                ? { ...r, instructions: e.target.value }
-                                : r,
-                            ),
-                          })
-                        }
-                      />
-                    </label>
-                  </fieldset>
-                  {!shared && recordDrill(row)}
-                </div>
-              </section>
-            ))}
-          </div>
-          <fieldset disabled={!canEditPlan} className="entry-fields">
-            <div className="drill-picker" role="group" aria-label="Add a drill">
-              <h3>Add a drill</h3>
-              <div className="actions">
-                {shootingTemplates.map(template => (
-                  <button key={template.id} type="button" onClick={() => appendDrill(template)}>
-                    {template.name}
-                  </button>
-                ))}
-                <select aria-label="Add drill" value="" onChange={event => {
-                  if (event.target.value === "custom") appendDrill();
-                  else {
-                    const template = otherTemplates.find(t => t.id === event.target.value);
-                    if (template) appendDrill(template);
-                  }
-                }}>
-                  <option value="" disabled>Other activity…</option>
-                  {otherTemplates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                  <option value="custom">Custom activity</option>
-                </select>
-              </div>
-            </div>
-            <label className="field">
-              Practice instructions (optional)
-              <textarea
-                value={s.protocol}
-                maxLength={4000}
-                onChange={(e) => onChange({ ...s, protocol: e.target.value })}
-              />
-            </label>
-          </fieldset>
-        </>
       )}
       {tab === "Shooting" && legacyShooting && (
         <div className="actions" role="group" aria-label="Shooting drill">

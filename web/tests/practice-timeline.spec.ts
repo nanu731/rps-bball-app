@@ -14,23 +14,27 @@ test("planned drills and recorded activities remain separate when the practice i
   const timeline = page.getByRole("region", { name: "Practice timeline" });
   await expect(timeline.getByRole("listitem")).toHaveCount(0);
   await expect(page.getByText("Name the nine shooting spots")).toHaveCount(0);
-  await expect(page.getByLabel("Drill name", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Activity or drill", { exact: true })).toHaveValue(
     "12 minute shooting",
   );
   await page
     .getByRole("button", { name: "12 minute shooting", exact: true })
     .click();
-  await expect(page.getByLabel("Drill name", { exact: true })).toHaveCount(2);
+  await expect(page.getByLabel("Activity or drill", { exact: true })).toHaveCount(2);
   await expect(timeline.getByRole("listitem")).toHaveCount(0);
-  const addDrill = page.getByRole("combobox", { name: "Add drill", exact: true });
-  await addDrill.selectOption("custom");
-  const customName = page.getByLabel("Drill name", { exact: true }).last();
+  await page.getByRole("button", {name: "Name an activity"}).click();
+  const customName = page.getByLabel("Activity to plan");
+  await expect(page.getByRole("button", {name: "Add to plan", exact: true})).toBeDisabled();
   await expect(customName).toBeFocused();
   await customName.fill("Walkthrough");
+  await customName.press("Enter");
+  await expect(page.getByLabel("Activity or drill").last()).toHaveValue("Walkthrough");
+  await page.getByRole("button", {name: "Jump to activity log"}).click();
+  await expect(timeline.getByLabel("Activity name")).toBeFocused();
   await page.clock.setFixedTime(new Date("2030-11-20T14:00:00Z"));
   await timeline.getByLabel("Activity name").fill("  Stretches  ");
   await timeline
-    .getByRole("button", { name: "Log activity", exact: true })
+    .getByRole("button", { name: "Log completed activity", exact: true })
     .click();
   await expect(timeline.getByRole("listitem")).toHaveText("Stretches");
   await expect(timeline.getByLabel("Activity name")).toHaveValue("");

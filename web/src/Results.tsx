@@ -45,7 +45,6 @@ export function Results({
   const [comparisonNotice, setComparisonNotice] = useState("");
   const [ownPlayer, setOwnPlayer] = useState(""),
     [seasons, setSeasons] = useState<Season[]>([]),
-    [assignments, setAssignments] = useState<Assignment[]>([]),
     [preferredScope, setScope] = useState(initialGame ? "Game" : readPreference(prefs+":scope") === "Season" ? "Season" : "Game"),
     [setupLoaded, setSetupLoaded] = useState(false),
     [seasonID, setSeasonID] = useState(""),
@@ -62,27 +61,14 @@ export function Results({
     [choices, setChoices] = useState<Record<string, string>>({}),
     [data, setData] = useState<ResultData | null>(null),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    [seasonName, setSeasonName] = useState(""),
-    [newID, setNewID] = useState<string>(id),
-    [assignGame, setAssignGame] = useState(""),
-    [assignSeason, setAssignSeason] = useState(""),
-    [uncertain, setUncertain] = useState(false);
+    [busy, setBusy] = useState(false);
   const myStats = personal && !!ownPlayer;
   const player = myStats ? ownPlayer : selectedPlayer;
   const scope = setupLoaded && !seasons.length ? "Game" :
     !games.length && seasons.length ? "Season" : preferredScope;
   const gamesByDate = [...games].sort((a, b) => b.date.localeCompare(a.date));
   const generation = useRef(0),
-    active = useRef(true),
-    setupAttempt = useRef<SetupAttempt | null>(null);
-  const setupKey = `teamstats-season-setup:${encodeURIComponent(server.namespace)}:${team}:${access.user_id}`;
-  const rememberSetup = (value: SetupAttempt | null) => {
-    if (value) sessionStorage.setItem(setupKey, JSON.stringify(value));
-    else sessionStorage.removeItem(setupKey);
-    setupAttempt.current = value;
-    setUncertain(value !== null);
-  };
+    active = useRef(true);
   const fail = (e: unknown) => {
     if (e instanceof ServerError && ["401", "403", "42501"].includes(e.code)) {
       setData(null);
@@ -94,16 +80,8 @@ export function Results({
     const epoch = server.epoch;
     try {
       await server.access(team);
-      const [s, a, links, charts] = await Promise.all([
+      const [s, links, charts] = await Promise.all([
         server.rows<Season>("web_seasons", "id,name", { team_id: team }),
-        server.rows<Assignment>(
-          "web_season_games",
-          "game_id,season_id",
-          {
-            team_id: team,
-          },
-          "game_id",
-        ),
         server.rows<{ player_id: string }>(
           "team_player_accounts",
           "player_id",
@@ -136,25 +114,7 @@ export function Results({
         s.find(season => season.id === savedSeason)?.id ?? (s.length === 1 ? s[0].id : ""));
       setSetupLoaded(true);
       setSeasons(s);
-      setAssignments(a);
       setOwnPlayer(links[0]?.player_id ?? "");
-      const attempt = setupAttempt.current;
-      if (attempt) {
-        const confirmed =
-          attempt.name === "team_save_season"
-            ? s.some((row) => row.id === attempt.args.p_season_id)
-            : a.some(
-                (row) =>
-                  row.game_id === attempt.args.p_game_id &&
-                  row.season_id === attempt.args.p_season_id,
-              );
-        if (confirmed) {
-          rememberSetup(null);
-          setNewID(id());
-          setSeasonName("");
-          setError("");
-        }
-      }
       return true;
     } catch (e) {
       if (active.current && epoch === server.epoch) {
@@ -201,32 +161,6 @@ export function Results({
   };
   useEffect(() => {
     active.current = true;
-    try {
-      const raw = sessionStorage.getItem(setupKey);
-      if (raw) {
-        const value = JSON.parse(raw) as SetupAttempt;
-        if (
-          !["team_save_season", "team_assign_season_game"].includes(
-            value.name,
-          ) ||
-          !value.args ||
-          typeof value.args.p_season_id !== "string" ||
-          !Number.isSafeInteger(value.args.p_expected_access_revision)
-        )
-          throw Error(
-            "Unreadable season recovery details. Keep this tab and ask for help before another change.",
-          );
-        setupAttempt.current = value;
-        setUncertain(true);
-        if (value.name === "team_save_season") {
-          setNewID(String(value.args.p_season_id));
-          setSeasonName(String(value.args.p_name ?? ""));
-        }
-      }
-    } catch (e) {
-      setUncertain(true);
-      fail(e);
-    }
     void loadSetup();
     return () => {
       active.current = false;
@@ -260,66 +194,6 @@ export function Results({
     }
     return ()=>{current=false;};
   }, [team, player, myStats, scope, gameID, comparisonID]);
-  const command = async (
-    name: string,
-    args: Record<string, unknown>,
-    frozen?: SetupAttempt,
-  ) => {
-    if (busy || (uncertain && !frozen)) return;
-    setBusy(true);
-    setError("");
-    try {
-      let attempt = frozen;
-      if (!attempt) {
-        const current = await server.access(team);
-        attempt = {
-          name,
-          args: {
-            ...args,
-            p_expected_access_revision: current.access_revision,
-          },
-        };
-        rememberSetup(attempt);
-      }
-      await server.command(team, attempt.name, attempt.args);
-      if (!active.current) return;
-      rememberSetup(null);
-      if (name === "team_save_season") {
-        setSeasonName("");
-        setNewID(id());
-      }
-      await loadSetup();
-      await load();
-    } catch (e) {
-      if (active.current) {
-        try {
-          if (e instanceof ServerError && !e.uncertain && !frozen)
-            rememberSetup(null);
-          if (
-            frozen &&
-            e instanceof ServerError &&
-            ["PT409", "409"].includes(e.code)
-          ) {
-            const readback = await loadSetup();
-            if (readback && setupAttempt.current) {
-              const current = await server.access(team);
-              if (
-                current.access_revision !==
-                frozen.args.p_expected_access_revision
-              )
-                rememberSetup(null);
-            }
-          }
-        } catch (recoveryError) {
-          fail(recoveryError);
-          return;
-        }
-        fail(e);
-      }
-    } finally {
-      if (active.current) setBusy(false);
-    }
-  };
   let totals: ReturnType<typeof summarizeResults> | null = null,
     box: ReturnType<typeof publishedBoxRows> | null = null,
     calculationError = "";
@@ -945,130 +819,258 @@ export function Results({
         </div>
       )}
       </details>}
-      {access.is_owner && (
-        <details>
-          <summary>Season setup</summary>
-          <p>
-            Name each season and choose its games explicitly. Regular
-            season/playoff is a game type, not a season boundary.
-          </p>
-          {uncertain && (
-            <Notice error>
-              This setup change is unconfirmed. Reload and inspect the current
-              season/game assignments before another change.
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void loadSetup()}
-              >
-                Check season setup
-              </button>
-              {setupAttempt.current && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void command(
-                      setupAttempt.current!.name,
-                      setupAttempt.current!.args,
-                      setupAttempt.current!,
-                    )
-                  }
-                >
-                  Retry same setup request
-                </button>
-              )}
-            </Notice>
-          )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void command("team_save_season", {
-                p_season_id: newID,
-                p_name: seasonName.trim(),
-              });
-            }}
-          >
-            <label className="field">
-              Season name
-              <input
-                required
-                maxLength={100}
-                value={seasonName}
-                onChange={(e) => setSeasonName(e.target.value)}
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={busy || uncertain || !seasonName.trim()}
-            >
-              Create season
-            </button>
-          </form>
-          <div className="field-grid">
-            <label className="field">
-              Game to assign
-              <select
-                value={assignGame}
-                onChange={(e) => setAssignGame(e.target.value)}
-              >
-                <option value="">Choose a game</option>
-                {games.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.opponent} · {g.date}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              Assign to season
-              <select
-                value={assignSeason}
-                onChange={(e) => setAssignSeason(e.target.value)}
-              >
-                <option value="">Choose a season</option>
-                {seasons.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+    </section>
+  );
+}
+
+export function GameSeasons({server, team, access, games, onDenied}: {
+  server: CoreServer; team: string; access: Access; games: Game[]; onDenied: () => void;
+}) {
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [seasonName, setSeasonName] = useState("");
+  const [newID, setNewID] = useState<string>(id);
+  const [chosen, setChosen] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState("");
+  const [uncertain, setUncertain] = useState(false);
+  const active = useRef(true);
+  const setupAttempt = useRef<SetupAttempt | null>(null);
+  const selectedSeason = seasons.find(s => s.id === chosen) ?? (seasons.length === 1 ? seasons[0] : undefined);
+  const setupKey = `teamstats-season-setup:${encodeURIComponent(server.namespace)}:${team}:${access.user_id}`;
+  const rememberSetup = (value: SetupAttempt | null) => {
+    if (value) sessionStorage.setItem(setupKey, JSON.stringify(value));
+    else sessionStorage.removeItem(setupKey);
+    setupAttempt.current = value;
+    setUncertain(value !== null);
+  };
+  const fail = (e: unknown) => {
+    if (e instanceof ServerError && ["401", "403", "42501"].includes(e.code)) onDenied();
+    setError(entryError(e));
+  };
+  const loadSetup = async () => {
+    const epoch = server.epoch;
+    try {
+      await server.access(team);
+      const [s, a] = await Promise.all([
+        server.rows<Season>("web_seasons", "id,name", { team_id: team }),
+        server.rows<Assignment>("web_season_games", "game_id,season_id", { team_id: team }, "game_id"),
+      ]);
+      if (!active.current || epoch !== server.epoch) return false;
+      setSeasons(s);
+      setAssignments(a);
+      setLoaded(true);
+      if (setupAttempt.current || !sessionStorage.getItem(setupKey)) setError("");
+      const attempt = setupAttempt.current;
+      if (attempt) {
+        const confirmed =
+          attempt.name === "team_save_season"
+            ? s.some((row) => row.id === attempt.args.p_season_id)
+            : a.some(
+                (row) =>
+                  row.game_id === attempt.args.p_game_id &&
+                  row.season_id === attempt.args.p_season_id,
+              );
+        if (confirmed) {
+          rememberSetup(null);
+          setNewID(id());
+          setSeasonName("");
+          setError("");
+        }
+      }
+      return true;
+    } catch (e) {
+      if (active.current && epoch === server.epoch) {setLoaded(false); fail(e);}
+      return false;
+    }
+  };
+  useEffect(() => {
+    active.current = true;
+    try {
+      const raw = sessionStorage.getItem(setupKey);
+      if (raw) {
+        const value = JSON.parse(raw) as SetupAttempt;
+        if (
+          !["team_save_season", "team_assign_season_game"].includes(
+            value.name,
+          ) ||
+          !value.args ||
+          typeof value.args.p_season_id !== "string" ||
+          !Number.isSafeInteger(value.args.p_expected_access_revision)
+        )
+          throw Error(
+            "Unreadable season recovery details. Keep this tab and ask for help before another change.",
+          );
+        setupAttempt.current = value;
+        setUncertain(true);
+        if (value.name === "team_save_season") {
+          setNewID(String(value.args.p_season_id));
+          setSeasonName(String(value.args.p_name ?? ""));
+        }
+      }
+    } catch (e) {
+      setUncertain(true);
+      fail(e);
+    }
+    void loadSetup();
+    return () => { active.current = false; };
+  }, [team]);
+  const command = async (
+    name: string,
+    args: Record<string, unknown>,
+    frozen?: SetupAttempt,
+  ) => {
+    if (busy || (uncertain && !frozen)) return;
+    setBusy(true);
+    setError("");
+    try {
+      let attempt = frozen;
+      if (!attempt) {
+        const current = await server.access(team);
+        attempt = {
+          name,
+          args: {
+            ...args,
+            p_expected_access_revision: current.access_revision,
+          },
+        };
+        rememberSetup(attempt);
+      }
+      await server.command(team, attempt.name, attempt.args);
+      if (!active.current) return;
+      rememberSetup(null);
+      if (name === "team_save_season") {
+        setChosen(String(attempt.args.p_season_id));
+        setSeasonName("");
+        setNewID(id());
+      }
+      await loadSetup();
+    } catch (e) {
+      if (active.current) {
+        try {
+          if (e instanceof ServerError && !e.uncertain && !frozen)
+            rememberSetup(null);
+          if (
+            frozen &&
+            e instanceof ServerError &&
+            ["PT409", "409"].includes(e.code)
+          ) {
+            const readback = await loadSetup();
+            if (readback && setupAttempt.current) {
+              const current = await server.access(team);
+              if (
+                current.access_revision !==
+                frozen.args.p_expected_access_revision
+              )
+                rememberSetup(null);
+            }
+          }
+        } catch (recoveryError) {
+          fail(recoveryError);
+          return;
+        }
+        fail(e);
+      }
+    } finally {
+      if (active.current) setBusy(false);
+    }
+  };
+  const duplicateName = seasons.some(season => season.name.toLowerCase() === seasonName.trim().toLowerCase());
+  const canCreate = loaded && !busy && !uncertain && !!seasonName.trim() && !duplicateName;
+  const createForm = (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!canCreate) return;
+        void command("team_save_season", {
+          p_season_id: newID,
+          p_name: seasonName.trim(),
+        });
+      }}
+    >
+      <label className="field">
+        Season name
+        <input
+          required
+          maxLength={100}
+          value={seasonName}
+          onChange={(e) => setSeasonName(e.target.value)}
+        />
+      </label>
+      {duplicateName && <p>This season already exists.</p>}
+      <button
+        type="submit"
+        disabled={!canCreate}
+      >
+        Create season
+      </button>
+    </form>
+  );
+  return (
+    <section aria-label="Game seasons">
+      <p>Group games by season to see their combined stats.</p>
+      {error && <Notice error>{error} <button type="button" disabled={busy} onClick={() => void loadSetup()}>Reload seasons</button></Notice>}
+      {uncertain && (
+        <Notice error>
+          This setup change is unconfirmed. Reload and inspect the current
+          season/game assignments before another change.
           <button
             type="button"
-            disabled={busy || uncertain || !assignGame || !assignSeason}
-            onClick={() => {
-              const previous =
-                assignments.find((a) => a.game_id === assignGame)?.season_id ??
-                null;
-              if (
-                window.confirm(
-                  "Assign this game to the selected season? If already assigned, it will move; game records remain unchanged.",
-                )
-              )
-                void command("team_assign_season_game", {
-                  p_game_id: assignGame,
-                  p_season_id: assignSeason,
-                  p_expected_season_id: previous,
-                });
-            }}
+            disabled={busy}
+            onClick={() => void loadSetup()}
           >
-            Assign game to season
+            Check season setup
           </button>
-          <ul>
-            {assignments.map((a) => (
-              <li key={a.game_id}>
-                {games.find((g) => g.id === a.game_id)?.opponent ??
-                  "Game unavailable"}{" "}
-                ·{" "}
-                {seasons.find((s) => s.id === a.season_id)?.name ??
-                  "Season unavailable"}
-              </li>
-            ))}
-          </ul>
-        </details>
+          {setupAttempt.current && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void command(
+                  setupAttempt.current!.name,
+                  setupAttempt.current!.args,
+                  setupAttempt.current!,
+                )
+              }
+            >
+              Retry same setup request
+            </button>
+          )}
+        </Notice>
       )}
+
+      {!loaded && !error && !uncertain && <p role="status">Loading seasons…</p>}
+      {!seasons.length && (loaded || uncertain) && createForm}
+      {seasons.length > 0 && <details open={uncertain && setupAttempt.current?.name === "team_save_season" || undefined}>
+        <summary>New season</summary>
+        {createForm}
+      </details>}
+      {seasons.length > 1 && <label className="field">Season
+        <select value={selectedSeason?.id ?? ""} onChange={event => setChosen(event.target.value)}>
+          <option value="">Choose a season</option>
+          {seasons.map(season => <option key={season.id} value={season.id}>{season.name}</option>)}
+        </select>
+      </label>}
+      {selectedSeason && <>
+        <h3>Choose games for {selectedSeason.name}</h3>
+        {!games.length && <p>Games you create will appear here.</p>}
+        <ul className="ledger-rows">{games.map(game => {
+          const previous = assignments.find(a => a.game_id === game.id)?.season_id ?? null;
+          const previousName = seasons.find(s => s.id === previous)?.name;
+          return <li key={game.id} className="observation">
+            <span><strong>{game.opponent}</strong> · {game.date}</span>
+            {previous === selectedSeason.id ? <span>In this season</span> : <button type="button"
+              aria-label={`${previous ? "Move" : "Add"} ${game.opponent} on ${game.date} to ${selectedSeason.name}`}
+              disabled={busy || uncertain || !loaded} onClick={() => {
+                if (previous && !window.confirm(`Move ${game.opponent} on ${game.date} from ${previousName ?? "its current season"} to ${selectedSeason.name}?`)) return;
+                void command("team_assign_season_game", {
+                  p_game_id: game.id, p_season_id: selectedSeason.id, p_expected_season_id: previous,
+                });
+              }}>{previous ? `Move from ${previousName ?? "another season"}` : "Add to season"}</button>}
+          </li>;
+        })}</ul>
+      </>}
     </section>
   );
 }

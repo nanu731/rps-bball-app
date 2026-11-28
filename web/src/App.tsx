@@ -23,7 +23,7 @@ import { PreviewHome } from "./PreviewHome.tsx";
 import { Practice } from "./Practice.tsx";
 import { readPreference, rememberPreference } from "./team-tools.ts";
 import { Connected } from "./Connected.tsx";
-import { Empty, Icon, Notice, Tabs, TeamLogo, download, taskLabel } from "./ui.tsx";
+import { GameChoices, Empty, Icon, Notice, Tabs, TeamLogo, download, taskLabel } from "./ui.tsx";
 const tabletPreview = import.meta.env.MODE === "tablet-preview";
 const localTools =
   tabletPreview || ["127.0.0.1", "localhost"].includes(location.hostname);
@@ -866,17 +866,18 @@ function CreateSession({
         e.preventDefault();
         if (pending) return;
         setPending(true);
-        await create(title, date, venue, season);
+        await create(title.trim() || (kind === "practice" ? "Practice" : ""), date, venue, season);
         setPending(false);
       }}
     >
       <h2>Add {kind}</h2>
       <div className="field-grid">
         <label className="field">
-          {kind === "practice" ? "Practice name" : "Opponent"}
+          {kind === "practice" ? "Practice name (optional)" : "Opponent"}
           <input
             autoFocus
-            required
+            required={kind === "game"}
+            placeholder={kind === "practice" ? "Practice" : undefined}
             value={title}
             maxLength={100}
             onChange={(e) => setTitle(e.target.value)}
@@ -892,30 +893,7 @@ function CreateSession({
           />
         </label>
         {kind === "game" && (
-          <>
-            <label className="field">
-              Our team is
-              <select
-                value={venue}
-                onChange={(e) => setVenue(e.target.value as "home" | "away")}
-              >
-                <option value="home">Home</option>
-                <option value="away">Away</option>
-              </select>
-            </label>
-            <label className="field">
-              Game type
-              <select
-                value={season}
-                onChange={(e) =>
-                  setSeason(e.target.value as "regularSeason" | "playoff")
-                }
-              >
-                <option value="regularSeason">Regular season</option>
-                <option value="playoff">Playoff</option>
-              </select>
-            </label>
-          </>
+          <GameChoices venue={venue} setVenue={setVenue} gameType={season} setGameType={setSeason} />
         )}
       </div>
       <div className="actions">

@@ -742,6 +742,7 @@ export function WebSessions({
   const listedRows = chartGame
     ? rows.filter((row) => row.kind === "game" && row.game_id === chartGame.id)
     : rows.filter((row) => row.kind === "practice");
+  const samePractice = !chartGame && listedRows.find(row => row.session_date === date && row.title.trim().toLowerCase() === (title.trim() || "Practice").toLowerCase());
   const today=new Date().toLocaleDateString("en-CA");
   const nextPractice=chartGame?undefined:listedRows.filter(r=>r.session_date>=today).sort((a,b)=>a.session_date.localeCompare(b.session_date))[0];
   const visibleRows=chartGame || upcomingMode==="All"?listedRows:listedRows.filter(r=>upcomingMode==="Upcoming"?r.session_date>=today:r.session_date<today);
@@ -1021,6 +1022,113 @@ export function WebSessions({
       {!courtStatus && recovery}
       {!selected ? (
         <>
+          {available && can("sessions.manage") && (
+            <details
+              key={chartGame?.id ?? "practice"}
+              open={planCopy || (chartGame && !listedRows.length) ? true : undefined}
+            >
+              <summary>
+                {chartGame
+                  ? listedRows.length
+                    ? "Add another shot chart"
+                    : "Set up shot recording"
+                  : "Add practice"}
+              </summary>
+              {planCopy && (
+                <Notice>
+                  <p>Copied builder drills and instructions. Choose the new date and save this draft. No results or PDFs are copied.</p>
+                  <button type="button" disabled={busy || !!pending} onClick={(event) => {
+                    if (gate.current || pending) return;
+                    event.currentTarget.closest("details")?.querySelector("summary")?.focus();
+                    setTitle((current) => current === planCopy.seedTitle ? "" : current);
+                    setPlanCopy(null);
+                  }}>
+                    Cancel copy
+                  </button>
+                </Notice>
+              )}
+              <form
+                className="create-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  try {
+                    if (samePractice && !window.confirm(`Create another “${samePractice.title}” on ${date}?`)) return;
+                    const s = newSession(
+                      chartGame ? "game" : "practice",
+                      title.trim() || chartGame?.opponent || "Practice",
+                      chartGame?.date ?? date,
+                      roster,
+                    );
+                    if (!chartGame && planCopy) {
+                      s.plan=planCopy.plan.map(row=>({...row,id:id()}));
+                      s.spots=planCopy.spots;
+                      s.protocol=planCopy.protocol;
+                    }
+                    if (chartGame && useBoxShooting && !existingBoxChart)
+                      s.courtBox = true;
+                    void command(
+                      shareOnSave ? "create_shared" : "create",
+                      sessionDocument(s),
+                      chartGame ? { game_id: chartGame.id } : {},
+                      s.id,
+                      0,
+                    );
+                  } catch (e) {
+                    fail(e);
+                  }
+                }}
+              >
+                <div className="field-grid">
+                  <label className="field">
+                    {chartGame ? "Chart name" : "Practice name (optional)"}
+                    <input
+                      placeholder={chartGame ? chartGame.opponent : "Practice"}
+                      maxLength={100}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                    />
+                  </label>
+                  {!chartGame && (
+                    <label className="field">
+                      Date
+                      <input
+                        required
+                        type="date"
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                      />
+                    </label>
+                  )}
+                </div>
+                {chartGame &&
+                  (existingBoxChart ? (
+                    <p className="muted">
+                      This game already has a chart for box-score shooting.
+                    </p>
+                  ) : (
+                    <label className="checkbox">
+                      <input
+                        type="checkbox"
+                        checked={useBoxShooting}
+                        onChange={(e) => setUseBoxShooting(e.target.checked)}
+                      />
+                      Use this chart for box-score shooting
+                    </label>
+                  ))}
+                {samePractice && <Notice>
+                  This practice is already listed for {date}.
+                  <button type="button" disabled={busy || !!pending} onClick={() => {setSelected(samePractice.id); void state(samePractice.id);}}>Open existing practice</button>
+                </Notice>}
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={busy || !!pending}
+                >
+                  Create {chartGame ? "team shot chart" : "team practice"}
+                </button>
+              </form>
+            </details>
+          )}
           {!chartGame && available && <>
             {!pending && practiceWork}
             {nextPractice && <section className="next-practice" aria-label="Next practice">
@@ -1077,108 +1185,6 @@ export function WebSessions({
               )}
             </section>
           )}
-          {available && can("sessions.manage") && (
-            <details
-              key={chartGame?.id ?? "practice"}
-              open={planCopy || (chartGame && !listedRows.length) ? true : undefined}
-            >
-              <summary>
-                {chartGame
-                  ? listedRows.length
-                    ? "Add another shot chart"
-                    : "Set up shot recording"
-                  : "Add practice"}
-              </summary>
-              {planCopy && (
-                <Notice>
-                  <p>Copied builder drills and instructions. Choose the new date and save this draft. No results or PDFs are copied.</p>
-                  <button type="button" disabled={busy || !!pending} onClick={(event) => {
-                    if (gate.current || pending) return;
-                    event.currentTarget.closest("details")?.querySelector("summary")?.focus();
-                    setTitle((current) => current === planCopy.seedTitle ? "" : current);
-                    setPlanCopy(null);
-                  }}>
-                    Cancel copy
-                  </button>
-                </Notice>
-              )}
-              <form
-                className="create-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  try {
-                    const s = newSession(
-                      chartGame ? "game" : "practice",
-                      title.trim() || chartGame?.opponent || "",
-                      chartGame?.date ?? date,
-                      roster,
-                    );
-                    if (!chartGame && planCopy) {
-                      s.plan=planCopy.plan.map(row=>({...row,id:id()}));
-                      s.spots=planCopy.spots;
-                      s.protocol=planCopy.protocol;
-                    }
-                    if (chartGame && useBoxShooting && !existingBoxChart)
-                      s.courtBox = true;
-                    void command(
-                      shareOnSave ? "create_shared" : "create",
-                      sessionDocument(s),
-                      chartGame ? { game_id: chartGame.id } : {},
-                      s.id,
-                      0,
-                    );
-                  } catch (e) {
-                    fail(e);
-                  }
-                }}
-              >
-                <div className="field-grid">
-                  <label className="field">
-                    {chartGame ? "Chart name" : "Practice name"}
-                    <input
-                      required={!chartGame}
-                      maxLength={100}
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                    />
-                  </label>
-                  {!chartGame && (
-                    <label className="field">
-                      Date
-                      <input
-                        required
-                        type="date"
-                        value={date}
-                        onChange={(e) => setDate(e.target.value)}
-                      />
-                    </label>
-                  )}
-                </div>
-                {chartGame &&
-                  (existingBoxChart ? (
-                    <p className="muted">
-                      This game already has a chart for box-score shooting.
-                    </p>
-                  ) : (
-                    <label className="checkbox">
-                      <input
-                        type="checkbox"
-                        checked={useBoxShooting}
-                        onChange={(e) => setUseBoxShooting(e.target.checked)}
-                      />
-                      Use this chart for box-score shooting
-                    </label>
-                  ))}
-                <button
-                  type="submit"
-                  className="primary"
-                  disabled={busy || !!pending}
-                >
-                  Create {chartGame ? "team shot chart" : "team practice"}
-                </button>
-              </form>
-            </details>
-          )}
         </>
       ) : (
         <>
@@ -1218,18 +1224,13 @@ export function WebSessions({
                 {current!.accepted_snapshot_id && <span>Shared with team</span>}
               </div>
               {tab !== "Shooting" && scheduledRecording}
-              {editableSession && (canRecord || can("sessions.manage")) && (
+              {current!.kind === "game" && editableSession && (canRecord || can("sessions.manage")) && (
                 <details>
-                  <summary>{current!.kind === "game" ? "Pregame setup" : "Practice setup"}</summary>
+                  <summary>Pregame setup</summary>
                   <ul>
                     <li>{withClock?.players.length ? `${withClock.players.length} players in this roster snapshot` : "No players in this session roster"}</li>
-                    {current!.kind === "game" ? <>
-                      <li>{canRecord ? "You are the assigned recorder" : "Confirm the recorder assignment"}</li>
-                      <li>{withClock?.clock.configured ? "The clock is configured" : "Ask the clock operator to set the period and time"}</li>
-                    </> : <>
-                      <li>{withClock?.plan.length ? "Practice plan has activities" : "Add plan activities if needed"}</li>
-                      <li>Confirm the group and recorder at each hoop.</li>
-                    </>}
+                    <li>{canRecord ? "You are the assigned recorder" : "Confirm the recorder assignment"}</li>
+                    <li>{withClock?.clock.configured ? "The clock is configured" : "Ask the clock operator to set the period and time"}</li>
                     <li>{shareOnSave ? "Saving makes your changes visible to the team." : "Your saves are visible to staff."}</li>
                   </ul>
                 </details>
@@ -1664,11 +1665,11 @@ export function WebSessions({
                 </details>
               )}
               {can("sessions.manage") &&
-                draft && editableSession && (
+                draft && editableSession && (draft.kind !== "practice" || tab === "Collection") && (
                   <details>
                     <summary>
                       {draft.kind === "practice"
-                        ? "Create a tracked activity"
+                        ? "Create a stat to track"
                         : "Add a game tracking rule"}
                     </summary>
                     <fieldset

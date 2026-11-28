@@ -281,7 +281,7 @@ async function createShared(
   } else {
     await page.getByText("Add practice", { exact: true }).click();
     await page
-      .getByRole("textbox", { name: "Practice name", exact: true })
+      .getByRole("textbox", { name: "Practice name (optional)", exact: true })
       .fill(title);
   }
   const response = page.waitForResponse(
@@ -341,10 +341,10 @@ test("one staff save shares the plan and results, and a second save corrects the
     .fill(
       "TEST ONLY protocol: observed station totals; synthetic fixture only.",
     );
-  await page.getByRole("combobox", { name: "Add drill", exact: true }).selectOption("custom");
-  await page
-    .getByLabel("Drill name", { exact: true })
-    .fill("TEST ONLY station work");
+  await page.getByRole("button", { name: "Name an activity" }).click();
+  await page.getByLabel("Activity to plan").fill("TEST ONLY station work");
+  await page.getByRole("button", { name: "Add to plan", exact: true }).click();
+  await page.locator(".plan-item-options > summary").last().click();
   await page.getByLabel("Minutes", { exact: true }).fill("12");
   await page
     .getByLabel("Coach’s instructions", { exact: true })
@@ -986,9 +986,10 @@ for (const kind of ["practice", "game"] as const)
       const title =
         "TEST ONLY " + kind + " templates " + randomUUID().slice(0, 8);
       const session = await createShared(page, kind, title);
+      if (kind === "practice") await page.getByRole("button", { name: "Other drills", exact: true }).click();
       const settings = page.getByText(
         kind === "practice"
-          ? "Create a tracked activity"
+          ? "Create a stat to track"
           : "Add a game tracking rule",
         {
           exact: true,
@@ -1641,8 +1642,9 @@ for (const exit of ["cancel", "recover"] as const) {
     const sourceTitle = "TEST ONLY source plan " + randomUUID().slice(0, 8);
     await createShared(page, "practice", sourceTitle);
     await page.getByLabel("Practice instructions (optional)", { exact: true }).fill("TEST ONLY copied protocol");
-    await page.getByRole("combobox", { name: "Add drill", exact: true }).selectOption("custom");
-    await page.getByLabel("Drill name", { exact: true }).fill("TEST ONLY copied drill");
+    await page.getByRole("button", { name: "Name an activity" }).click();
+    await page.getByLabel("Activity to plan").fill("TEST ONLY copied drill");
+    await page.getByRole("button", { name: "Add to plan", exact: true }).click();
     await page.getByRole("button", { name: "Save to team", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Saved to team." })).toBeVisible();
 
@@ -1651,7 +1653,7 @@ for (const exit of ["cancel", "recover"] as const) {
       request.url().endsWith("/rpc/web_session_command") && request.postDataJSON()?.p_action === "create_shared";
     page.on("request", (request) => { if (isCreate(request)) requests.push(request.postDataJSON()); });
     await page.getByRole("button", { name: "Copy plan to a new practice", exact: true }).click();
-    const name = page.getByRole("textbox", { name: "Practice name", exact: true });
+    const name = page.getByRole("textbox", { name: "Practice name (optional)", exact: true });
     const addPractice = page.getByText("Add practice", { exact: true });
     const cancelCopy = page.getByRole("button", { name: "Cancel copy", exact: true });
     await expect(name).toHaveValue("Copy of " + sourceTitle);
@@ -1891,4 +1893,25 @@ test("one staff Save shares manual game stats with a separate player and keeps c
   await coverage.click();
   await expect(total).toHaveText("7");
   await player.close();
+});
+
+test("a date is enough to create a practice and the same date offers the saved practice", async ({page}) => {
+  await signed(page, "coach");
+  const date = new Date(Date.UTC(2040, 0, 1) + Math.floor(Math.random() * 3650) * 86400000).toISOString().slice(0, 10);
+  const addPractice = page.locator("summary").filter({hasText: /^Add practice$/});
+  await addPractice.click();
+  await page.getByLabel("Date", {exact: true}).fill(date);
+  const create = page.waitForResponse(response => response.url().endsWith("/rpc/web_session_command") &&
+    response.request().postDataJSON()?.p_action === "create_shared");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", {name: "Create team practice"}).click();
+  const response = await create;
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).session).toMatchObject({title:"Practice", session_date:date});
+  await expect(page.getByRole("heading", {name:"Practice",exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"Back to practices"}).click();
+  await addPractice.click();
+  await page.getByLabel("Date", {exact: true}).fill(date);
+  await page.getByRole("button", {name:"Open existing practice"}).click();
+  await expect(page.getByRole("heading", {name:"Practice",exact:true})).toBeVisible();
 });

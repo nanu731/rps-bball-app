@@ -465,8 +465,10 @@ test("unconfirmed season creation retains its identity across navigation until a
   await signed(page, "owner");
   await goToTeamPage(page, "Settings");
   await expect(page.getByRole("button", { name: "Manage team", exact: true })).toBeVisible();
-  await goToTeamPage(page, "Games");
-  await page.locator("summary").filter({ hasText: "Season setup" }).click();
+  await page.getByRole("button", { name: "Game seasons", exact: true }).click();
+  await expect(page.getByLabel("Season name")).toBeAttached();
+  const newSeason = page.locator("summary").filter({hasText: /^New season$/});
+  if (await newSeason.count()) await newSeason.click();
   const name = "TEST ONLY season recovery " + randomUUID().slice(0, 8);
   await page.getByLabel("Season name", { exact: true }).fill(name);
   let seasonID = "";
@@ -493,8 +495,8 @@ test("unconfirmed season creation retains its identity across navigation until a
     }),
   );
   await goToTeamPage(page, "Practices");
-  await goToTeamPage(page, "Games");
-  await page.locator("summary").filter({ hasText: "Season setup" }).click();
+  await goToTeamPage(page, "Settings");
+  await page.getByRole("button", { name: "Game seasons", exact: true }).click();
   await page.getByLabel("Season name", { exact: true }).fill(name);
   await expect(
     page.getByRole("button", { name: "Create season", exact: true }),
@@ -528,4 +530,54 @@ test("unconfirmed season creation retains its identity across navigation until a
   });
   expect(read.ok).toBe(true);
   expect(await read.json()).toEqual([{ id: seasonID }]);
+});
+
+test("an owner can create an away playoff game and safely group it by season on iPad", async ({browser}) => {
+  const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+  try {
+    await signed(page, "owner");
+    await goToTeamPage(page, "Games");
+    await page.getByRole("button", {name: "Record stats", exact: true}).tap();
+    await page.getByText("Add game", {exact: true}).tap();
+    const opponent = "TEST ONLY menu " + randomUUID().slice(0, 8);
+    await page.getByLabel("Opponent", {exact: true}).fill(opponent);
+    const date = await page.getByLabel("Date", {exact: true}).inputValue();
+    await page.getByRole("radio", {name: "Away", exact: true}).check();
+    await page.getByRole("radio", {name: "Playoff", exact: true}).check();
+    const create = page.waitForRequest(r => r.url().endsWith("/rpc/stats_create_game"));
+    await page.getByRole("button", {name: "Create team game"}).tap();
+    expect((await create).postDataJSON()).toMatchObject({p_home_away:"away",p_game_type:"playoff"});
+    await expect(page.getByRole("heading", {name: opponent})).toBeVisible();
+    await expect(page.getByRole("navigation", {name: "Game workspace"})).toHaveCount(0);
+    await page.getByRole("button", {name:"Back to team games"}).tap();
+    await page.getByText("Add game", {exact:true}).tap();
+    await page.getByLabel("Opponent", {exact:true}).fill(opponent);
+    await page.getByRole("button", {name:"Open existing game"}).tap();
+    await expect(page.getByRole("heading", {name: opponent})).toBeVisible();
+
+    await goToTeamPage(page, "Settings");
+    await page.getByRole("button", {name: "Game seasons", exact:true}).tap();
+    const seasons = page.getByRole("region", {name: "Game seasons"});
+    const names = ["A", "B"].map(suffix => opponent + " " + suffix);
+    for (const name of names) {
+      await expect(seasons.getByLabel("Season name")).toBeAttached();
+      if (!await seasons.getByLabel("Season name").isVisible()) await seasons.getByText("New season", {exact:true}).tap();
+      await seasons.getByLabel("Season name").fill(name);
+      await seasons.getByRole("button", {name:"Create season"}).tap();
+      await expect(seasons.getByRole("heading", {name: "Choose games for " + name})).toBeVisible();
+      if (name === names[0]) {
+        await seasons.getByRole("button", {name: `Add ${opponent} on ${date} to ${name}`,exact:true}).tap();
+        await expect(seasons.getByRole("listitem").filter({hasText:opponent})).toContainText("In this season");
+      }
+    }
+    const move = seasons.getByRole("button", {name: `Move ${opponent} on ${date} to ${names[1]}`,exact:true});
+    let prompt = "";
+    page.once("dialog", async dialog => {prompt = dialog.message(); await dialog.dismiss();});
+    await move.tap();
+    expect(prompt).toContain(`from ${names[0]} to ${names[1]}`);
+    await expect(move).toBeEnabled();
+    page.once("dialog", dialog => dialog.accept());
+    await move.tap();
+    await expect(seasons.getByRole("listitem").filter({hasText:opponent})).toContainText("In this season");
+  } finally { await page.close(); }
 });

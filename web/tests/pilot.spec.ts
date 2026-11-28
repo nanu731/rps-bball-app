@@ -34,7 +34,7 @@ test("practice timeline entry, save/reopen and plan PDF", async ({ page }) => {
     printBackground: true,
   });
   await page.getByLabel("Activity name", { exact: true }).fill("Stretches");
-  await page.getByRole("button", { name: "Log activity", exact: true }).click();
+  await page.getByRole("button", { name: "Log completed activity", exact: true }).click();
   await page
     .getByRole("button", { name: "Save in this browser", exact: true })
     .click();
@@ -1307,14 +1307,14 @@ test("team results, recording, roster and saved plan sharing", async ({
     page.getByRole("button", { name: "Shooting", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Plan", exact: true }).click();
-  await page.getByRole("textbox", { name: "Drill name", exact: true }).fill("Saved test drill");
+  await page.getByRole("textbox", { name: "Activity or drill", exact: true }).fill("Saved test drill");
   await savePlan.click();
   await expect(
     page.getByText("Current shared plan", { exact: false }),
   ).toBeVisible();
   expect(shareRequests).toBe(1);
   await page
-    .getByRole("textbox", { name: "Drill name", exact: true })
+    .getByRole("textbox", { name: "Activity or drill", exact: true })
     .fill("Unsaved test drill");
   await expect(savePlan).toBeEnabled();
   await expect(page.locator(".shared-practice-plan")).toContainText("Saved test drill");
@@ -1379,11 +1379,12 @@ test("team results, recording, roster and saved plan sharing", async ({
   });
   await timeline.getByLabel("Activity name").fill("Scrimmage");
   await timeline
-    .getByRole("button", { name: "Log activity", exact: true })
+    .getByRole("button", { name: "Log completed activity", exact: true })
     .click();
   await expect(timeline.getByText("Scrimmage", { exact: true })).toBeVisible();
   expect(activityRequests).toBe(1);
   const instructions = page.getByRole("textbox", { name: "Coach’s instructions", exact: true });
+  await page.locator(".plan-item-options > summary").first().click();
   await instructions.fill("Move to the other basket");
   await savePlan.click();
   await expect(page.locator(".shared-practice-plan")).toContainText("Move to the other basket");

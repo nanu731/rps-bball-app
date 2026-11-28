@@ -271,3 +271,21 @@ export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean) {
     };
   }, [guard, dirty]);
 }
+
+export function GameChoices({venue, setVenue, gameType, setGameType}: {
+  venue: string; setVenue: (venue: "home" | "away") => void;
+  gameType: string; setGameType: (type: "regularSeason" | "playoff") => void;
+}) {
+  return <>
+    <fieldset className="game-options">
+      <legend>Where are we playing?</legend>
+      <label><input type="radio" name="venue" checked={venue === "home"} onChange={() => setVenue("home")} /> Home</label>
+      <label><input type="radio" name="venue" checked={venue === "away"} onChange={() => setVenue("away")} /> Away</label>
+    </fieldset>
+    <fieldset className="game-options">
+      <legend>Game type</legend>
+      <label><input type="radio" name="game-type" checked={gameType === "regularSeason"} onChange={() => setGameType("regularSeason")} /> Regular season</label>
+      <label><input type="radio" name="game-type" checked={gameType === "playoff"} onChange={() => setGameType("playoff")} /> Playoff</label>
+    </fieldset>
+  </>;
+}
