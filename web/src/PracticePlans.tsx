@@ -90,6 +90,8 @@ export function PracticePlans({
       setPlans([]);
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
       setPreview("");
+      setRequestedPDF(null);
+      setReadFailed(false);
       onDenied();
     }
     setError(entryError(e));
@@ -264,7 +266,7 @@ export function PracticePlans({
         } catch {
           /* Never render a raw service body. */
         }
-        if (code === "upload_not_stored_start_new_operation") {
+        if (body !== undefined && code === "upload_not_stored_start_new_operation") {
           // The worker confirmed absence; retain its reservation/history, release only this browser marker.
           remember("upload", null);
           throw Error(
@@ -430,6 +432,7 @@ export function PracticePlans({
     });
   const openPDF = (plan: SharedPlan) =>
     run(async () => {
+      const epoch = server.epoch;
       setRequestedPDF(plan);
       setReadFailed(false);
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -456,7 +459,7 @@ export function PracticePlans({
         throw Error(
           "The PDF did not match its saved receipt. It was not opened.",
         );
-      if (!active.current) return;
+      if (!active.current || epoch !== server.epoch) return;
       previewRef.current = URL.createObjectURL(
         new Blob([result.bytes], { type: "application/pdf" }),
       );
