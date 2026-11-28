@@ -100,8 +100,14 @@ export function SharedSpotRecorder({
       return { hoop: "", expected: 0, rows: [], operation: "", sent: true };
     }
   });
-  const [opened] = useState(() => parseShootingHoop(batch?.hoop || initialHoop || ""));
-  const drill = opened ? opened.drill : occurrence;
+  const requested = initialHoop ?? shootingHoop("Hoop 1", 1, occurrence);
+  const [opened] = useState(() => parseShootingHoop(batch?.hoop || requested));
+  const [resume, setResume] = useState(() =>
+    batch?.operation && batch.hoop !== requested ? parseShootingHoop(requested) : undefined,
+  );
+  const [drill, setDrill] = useState(opened?.drill);
+  const [backupStarted, setBackupStarted] = useState(false);
+  const focusStation = useRef(false);
   const [hoop, setHoop] = useState(opened?.hoop ?? "Hoop 1");
   const [run, setRun] = useState(opened?.run ?? 1);
   const [busy, setBusy] = useState(false),
@@ -124,8 +130,9 @@ export function SharedSpotRecorder({
     else sessionStorage.removeItem(storageKey);
     setBatch(value);
   }
-  function record(next: Session) {
-    if (gate.current || batch?.sent || anotherRecorder) return;
+  function record(next: Session): string | void {
+    if (gate.current || batch?.sent || anotherRecorder)
+      return "Check the hoop’s save or assignment before recording more changes.";
     const added = next.observations.slice(displayed.observations.length);
     if (!added.length) return;
     try {
@@ -142,7 +149,36 @@ export function SharedSpotRecorder({
       setNotice(navigator.onLine ? "" : "Offline. Entries held for this account on this tab.");
       if (!batch && !confirmed.length && navigator.onLine) void save(pending);
     } catch (e) {
-      setNotice(entryError(e));
+      const message = entryError(e);
+      setNotice(message);
+      return message;
+    }
+  }
+  function continueToRequested() {
+    if (!resume) return "";
+    focusStation.current = true;
+    setDrill(resume.drill);
+    setHoop(resume.hoop);
+    setRun(resume.run);
+    setResume(undefined);
+    return " Continuing to " + shootingHoopLabel(resume.key) + ".";
+  }
+  async function useSavedHoop() {
+    if (gate.current || !window.confirm(
+      "Clear the entries on this tab after the team’s saved hoop loads?",
+    )) return;
+    gate.current = true;
+    setBusy(true);
+    try {
+      await refresh();
+      keep(null);
+      focusStation.current = true;
+      setNotice("Team’s saved hoop loaded." + continueToRequested());
+    } catch (error) {
+      setNotice(entryError(error));
+    } finally {
+      gate.current = false;
+      setBusy(false);
     }
   }
   async function save(pending: Batch) {
@@ -186,11 +222,10 @@ export function SharedSpotRecorder({
       keep(null);
       const savedAt = receipt.session.updated_at ? Date.parse(receipt.session.updated_at) : NaN;
       const when = Number.isFinite(savedAt) ? " · " + new Date(savedAt).toLocaleTimeString() : "";
-      setNotice(
-        pending.expected === 0
-          ? stationLabel + " is ready. Record shots on the coach’s call."
-          : stationLabel + (pending.shareOnSave ? " saved to practice" : " saved to staff draft") + when + ".",
-      );
+      const saved = pending.expected === 0 && !resume
+        ? stationLabel + " is ready. Record shots on the coach’s call."
+        : stationLabel + (pending.shareOnSave ? " saved to practice" : " saved to staff draft") + when + ".";
+      setNotice(saved + continueToRequested());
     } catch (e) {
       if (e instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(e.code)) {
         try { await refresh(); } catch { /* The practice loader handles denied access. */ }
@@ -270,17 +305,24 @@ export function SharedSpotRecorder({
       <section>
         <h2>Hoop draft needs recovery</h2>
         <p>The saved copy in this tab could not be opened.</p>
-        <button
-          onClick={() =>
-            download(
-              "hoop-draft.json",
-              sessionStorage.getItem(storageKey) ?? "",
-            )
+        <button disabled={busy} onClick={() => {
+          try {
+            const raw = sessionStorage.getItem(storageKey);
+            if (raw === null) throw Error("No local copy could be read.");
+            download("hoop-draft.json", raw);
+            setBackupStarted(true);
+            setNotice("Keep the downloaded copy before using the team’s saved hoop.");
+          } catch (error) {
+            setNotice(entryError(error));
           }
-        >
+        }}>
           Download saved copy
         </button>
-        <button onClick={back}>Back to practice</button>
+        {backupStarted && <button disabled={busy} onClick={() => void useSavedHoop()}>
+          Use team’s saved hoop
+        </button>}
+        <button disabled={busy} onClick={back}>Back to practice</button>
+        <p role="status">{busy ? "Loading the team’s saved hoop…" : notice}</p>
       </section>
     );
   const stations = session.observations.filter(isSpotObservation)
@@ -301,9 +343,18 @@ export function SharedSpotRecorder({
       <button type="button" className="back" disabled={busy} onClick={back}>
         Back to practice
       </button>
-      <header className="station-heading"><h2>{session.title}</h2>
+      <header className="station-heading"><h2 tabIndex={-1} ref={(heading) => {
+        if (heading && focusStation.current) {
+          focusStation.current = false;
+          heading.focus();
+        }
+      }}>{session.title}</h2>
       {drill && <p>{shootingFormats[drill.format].title} · Drill {session.plan.findIndex((row) => row.id === drill.id) + 1}</p>}
       </header>
+      {resume && <p>
+        Check {stationLabel} before opening {shootingHoopLabel(resume.key)}.
+        Your held changes stay with {stationLabel}.
+      </p>}
       <details className="station-setup" open={!stationStarted || anotherRecorder || Boolean(batch?.sent)}>
         <summary>Recording station · {stationLabel}</summary>
         <fieldset className="entry-fields" disabled={!!batch || busy}>
@@ -366,19 +417,7 @@ export function SharedSpotRecorder({
             >
               Download entries
             </button>
-            <button
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Clear these entries from this tab and reload the team's saved hoop?",
-                  )
-                ) {
-                  keep(null);
-                  setNotice("");
-                  void refresh().catch((error) => setNotice(entryError(error)));
-                }
-              }}
-            >
+            <button onClick={() => void useSavedHoop()}>
               Clear local copy and reload
             </button>
           </details>

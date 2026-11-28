@@ -336,6 +336,8 @@ export function WebSessions({
         return;
       }
       validateReply(r);
+      if (r.session.id !== sessionID)
+        throw Error("These entries belong to a different session. Nothing was loaded.");
       const alreadyOpen = rowRef.current?.id === r.session.id;
       setReply(r);
       rowRef.current = r.session;
@@ -369,6 +371,8 @@ export function WebSessions({
         setDirty(false);
         dirtyRef.current = false;
       }
+      if (requireReadback && (!r.document || r.document_scope === "unavailable"))
+        throw Error("The team’s saved entries could not be confirmed. Try reloading.");
     } catch (e) {
       if (gen === generation.current) fail(e);
       if (requireReadback) throw e;

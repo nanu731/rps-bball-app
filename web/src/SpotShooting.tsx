@@ -102,7 +102,7 @@ export function SpotShooting({
   occurrence,
 }: {
   session: Session;
-  onChange?: (s: Session) => void;
+  onChange?: (s: Session) => string | void;
   playerFilter?: string;
   hoopKey?: string;
   startRun?: number;
@@ -144,6 +144,13 @@ export function SpotShooting({
     })]),
   ).sort((a, b) => a - b);
   const focusNewTurn = useRef(false);
+  const focusAfterAdvance = useRef(false);
+  const focusAdvanceTarget = (control: HTMLElement | null) => {
+    if (control && focusAfterAdvance.current) {
+      focusAfterAdvance.current = false;
+      control.focus();
+    }
+  };
   const [picked, setPicked] = useState<string[]>([]);
   const [editingGroup, setEditingGroup] = useState(false);
   const [override, setSpot] = useState("");
@@ -186,7 +193,7 @@ export function SpotShooting({
       : starts[round - 1];
   function append(fresh: Observation[]) {
     if (fresh.length)
-      onChange?.({ ...s, observations: [...s.observations, ...fresh] });
+      return onChange?.({ ...s, observations: [...s.observations, ...fresh] });
   }
   function reset() {
     setEditingGroup(false);
@@ -197,7 +204,6 @@ export function SpotShooting({
   }
   function start() {
     if (!validSelection) return;
-    focusNewTurn.current = true;
     if (round) {
       const kept = group.filter((p) => picked.includes(p.id));
       const added = picked.filter((id) => !kept.some((p) => p.id === id));
@@ -220,15 +226,17 @@ export function SpotShooting({
             turnRecord?.id,
           ),
         );
-      append(rows);
+      if (append(rows)) return;
+      focusNewTurn.current = true;
       reset();
       return;
     }
-    append([
+    if (append([
       ...picked.map((p) => observed(member, p, hoop, {})),
       observed(phaseTemplate, null, hoop, { count: "1" }),
       observed(turn, null, hoop, { count: "0" }),
-    ]);
+    ])) return;
+    focusNewTurn.current = true;
     reset();
   }
   function score(make: boolean) {
@@ -243,28 +251,14 @@ export function SpotShooting({
     setMessage("");
   }
   function advance() {
-    if (shooter) {
-      append([
-        observed(
-          turn,
-          null,
-          hoop,
-          { count: String(index + 1) },
-          turnRecord?.id,
-        ),
-      ]);
-    } else {
-      append([
-        observed(
-          phaseTemplate,
-          null,
-          hoop,
-          { count: String(round + 1) },
-          phaseRecord?.id,
-        ),
-        observed(turn, null, hoop, { count: "0" }, turnRecord?.id),
-      ]);
-    }
+    const problem = append(shooter
+      ? [observed(turn, null, hoop, { count: String(index + 1) }, turnRecord?.id)]
+      : [
+          observed(phaseTemplate, null, hoop, { count: String(round + 1) }, phaseRecord?.id),
+          observed(turn, null, hoop, { count: "0" }, turnRecord?.id),
+        ]);
+    if (problem) return;
+    focusAfterAdvance.current = !shooter || index + 1 === group.length;
     setSpot("");
     setMessage("");
   }
@@ -301,7 +295,7 @@ export function SpotShooting({
       onClick={() => {
         const o = records.find((o) => o.id === last?.id);
         if (o) {
-          append([withdraw(o)]);
+          if (append([withdraw(o)])) return;
           setSpot("");
           setMessage("Last attempt removed.");
         }
@@ -369,7 +363,9 @@ export function SpotShooting({
           </>
         ) : (
           <>
-            <h3>{onChange ? shootingHoopLabel(hoop) + " results" : "Practice totals"}</h3>
+            <h3 tabIndex={onChange ? -1 : undefined} ref={focusAdvanceTarget}>
+              {onChange ? shootingHoopLabel(hoop) + " results" : "Practice totals"}
+            </h3>
             {!onChange && playerFilter === "all" && scopeShots.length > 0 && (
               <p>Team total: {scopeShots.filter((shot) => shot.make).length} made ·{" "}
                 {scopeShots.filter((shot) => !shot.make).length} missed · {scopeShots.length} attempts</p>
@@ -502,7 +498,7 @@ export function SpotShooting({
                 </div>
                 <p className="next-spot">Next shot: <strong>{spot}</strong></p>
                 <div className="spot-actions">
-                  <button type="button" className="primary" aria-label={"Make for " + shooter.name} onClick={() => score(true)}>Make</button>
+                  <button type="button" className="primary" ref={focusAdvanceTarget} aria-label={"Make for " + shooter.name} onClick={() => score(true)}>Make</button>
                   <button type="button" aria-label={"Miss for " + shooter.name} onClick={() => score(false)}>Miss</button>
                 </div>
                 <div className="turn-controls">
@@ -543,7 +539,7 @@ export function SpotShooting({
                 Everyone at this hoop has finished. Continue on the coach’s
                 call.
               </p>
-              <button type="button" className="primary" onClick={advance}>
+              <button type="button" className="primary" ref={focusAdvanceTarget} onClick={advance}>
                 {round === lastRotation ? "Finish drill" : "Next rotation"}
               </button>
               {undoButton}
@@ -569,6 +565,7 @@ export function SpotShooting({
           round={round}
           format={format}
           append={append}
+          shared={!!hoopKey}
         />
       )}
     </section>
@@ -582,6 +579,7 @@ function Corrections({
   round,
   format,
   append,
+  shared,
 }: {
   players: Session["players"];
   records: Observation[];
@@ -589,7 +587,8 @@ function Corrections({
   hoop: string;
   round: number;
   format: ShootingOccurrence["format"];
-  append: (items: Observation[]) => void;
+  append: (items: Observation[]) => string | void;
+  shared: boolean;
 }) {
   const { rotations, starts } = shootingFormats[format];
   const [player, setPlayer] = useState(players[0]?.id ?? "");
@@ -618,8 +617,7 @@ function Corrections({
       misses === null ? existingMisses : Number(misses),
     ];
     if (
-      makes === "" ||
-      misses === "" ||
+      [makes, misses].some((value) => value !== null && !/^\d+$/.test(value)) ||
       !wanted.every((n) => Number.isSafeInteger(n) && n >= 0) ||
       wanted.some((n) => n > 1000)
     ) {
@@ -659,9 +657,15 @@ function Corrections({
         counts.set(place, counts.get(place)! + 1);
       }
     }
-    if (revised.length) append(revised);
+    const problem = append(revised);
+    if (problem) {
+      setNotice(problem);
+      return;
+    }
     resetForm();
-    setNotice(revised.length ? "Totals updated." : "Totals already match.");
+    setNotice(revised.length
+      ? (shared ? "Correction held on this tab. Save hoop to practice to share it." : "Totals updated in this draft.")
+      : "Totals already match.");
   }
   return (
     <details className="spot-correction">
@@ -783,7 +787,7 @@ function Corrections({
                   player === target
                 )
                   return;
-                append([
+                const problem = append([
                   {
                     ...old,
                     id: id(),
@@ -792,8 +796,12 @@ function Corrections({
                     correctedAt: new Date().toISOString(),
                   },
                 ]);
+                if (problem) {
+                  setNotice(problem);
+                  return;
+                }
                 resetForm();
-                setNotice("Shot moved.");
+                setNotice(shared ? "Change held on this tab. Save hoop to practice to share it." : "Shot moved in this draft.");
               }}
             >
               Move shot

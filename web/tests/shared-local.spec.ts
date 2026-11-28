@@ -1762,15 +1762,23 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await page.getByRole("button", { name: "Record 12 minute shooting", exact: true }).click();
   await expect(page.getByText("25 minute shooting · Drill 2", { exact: true })).toBeVisible();
   await expect(page.getByText(/2 changes held on this tab/)).toBeVisible();
+  await expect(page.getByText("Check Hoop 1 · 25 minute shooting before opening Hoop 1 · 12 minute shooting.", { exact: false })).toBeVisible();
   await save.click();
   await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByText("12 minute shooting · Drill 1", { exact: true })).toBeVisible();
   const held = await rpc("owner", "web_session_state", args);
   const attempted = (row: { values: { attempts?: string } }) => row.values.attempts === "1";
   expect(held.document.session.observations.filter(attempted).map((row: { note: string }) => row.note)).toEqual([
     `Hoop 1 / Drill ${long.id} / 25 · 1 · Right elbow`,
     `Hoop 1 / Drill ${long.id} / 25 · 1 · Right short corner`,
   ]);
-  await finishTurn(false);
+  await back.click();
+  await recordAtHoop("25 minute shooting", 2).click();
+  const nextRotation = page.getByRole("button", { name: "Next rotation", exact: true });
+  await page.getByRole("button", { name: "Next shooter", exact: true }).press("Enter");
+  await expect(nextRotation).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(make).toBeFocused();
   for (let index = 1; index < 7; index++) {
     const pair = perimeterRounds[index - 3];
     if (pair) {
@@ -1911,4 +1919,82 @@ test("a date is enough to create a practice and the same date offers the saved p
   await page.getByLabel("Date", {exact: true}).fill(date);
   await page.getByRole("button", {name:"Open existing practice"}).click();
   await expect(page.getByRole("heading", {name:"Practice",exact:true})).toBeVisible();
+});
+
+test("signed manager keeps rejected corrections and restores a backed-up corrupt hoop", async ({ page, browser }) => {
+  await signed(page, "manager");
+  const title = "TEST ONLY correction and recovery " + randomUUID().slice(0, 8);
+  const practice = await createShared(page, "practice", title);
+  const args = { p_team_id: fixture.team, p_session_id: practice };
+  await page.getByRole("button", { name: "12 minute shooting", exact: true }).click();
+  await page.getByRole("button", { name: "Save to team", exact: true }).click();
+  await expect(page.getByText(/Saved to team/)).toBeVisible();
+
+  const setup = await rpc("manager", "web_session_state", args);
+  const player = setup.document.session.players[0];
+  const record = page.getByRole("button", { name: "Record at this hoop: 12 minute shooting, agenda item 1", exact: true });
+  await record.click();
+  await page.getByRole("checkbox", { name: new RegExp(player.name) }).check();
+  await page.getByRole("button", { name: "Start rotation 1" }).click();
+  const make = page.getByRole("button", { name: "Make for " + player.name, exact: true });
+  await expect(make).toBeEnabled();
+  const save = page.getByRole("button", { name: "Save hoop to practice" });
+  const correction = page.getByText("Correct attempts or totals", { exact: true });
+  await correction.press("Enter");
+  const makes = page.getByLabel("Makes", { exact: true });
+  const apply = page.getByRole("button", { name: "Apply totals", exact: true });
+  await makes.fill("500");
+  await apply.click();
+  await expect(makes).toHaveValue("500");
+  await expect(page.locator(".spot-correction").getByRole("status")).toContainText("100 held entries");
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await makes.fill("2");
+  await apply.click();
+  await expect(page.getByText("Correction held on this tab.", { exact: false })).toBeVisible();
+  await save.click();
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+
+  const viewer = await browser.newPage();
+  await signed(viewer, "viewer");
+  const readCount = async () => {
+    const accepted = await rpc("viewer", "web_session_state", args);
+    expect(accepted.document_scope).toBe("accepted");
+    return accepted.document.session.observations.filter((o: { playerID: string; values: { attempts?: string; made?: string } }) =>
+      o.playerID === player.id && o.values.attempts === "1" && o.values.made === "1").length;
+  };
+  expect(await readCount()).toBe(2);
+
+  await page.getByRole("button", { name: "Back to practice", exact: true }).click();
+  const key = `teamstats-web-session-buffer:${encodeURIComponent(fixture.apiRoot)}:${fixture.team}:${fixture.actors.manager.id}:${practice}:hoop`;
+  const corrupt = "{ unreadable TEST ONLY hoop copy";
+  await page.evaluate(({ key, corrupt }) => sessionStorage.setItem(key, corrupt), { key, corrupt });
+  await record.click();
+  await expect(page.getByRole("heading", { name: "Hoop draft needs recovery" })).toBeVisible();
+  const useSaved = page.getByRole("button", { name: "Use team’s saved hoop" });
+  await expect(useSaved).toHaveCount(0);
+  const started = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download saved copy" }).click();
+  const downloaded = await started;
+  expect(readFileSync((await downloaded.path())!, "utf8")).toBe(corrupt);
+
+  page.on("dialog", (dialog) => dialog.accept());
+  const stateRPC = "**/rpc/web_session_state";
+  await page.route(stateRPC, (route) => route.fulfill({ status: 503, json: { code: "503" } }), { times: 1 });
+  const failedRead = page.waitForResponse((r) => r.url().endsWith("/rpc/web_session_state") && r.status() === 503);
+  await useSaved.click();
+  await failedRead;
+  await expect(useSaved).toBeEnabled();
+  expect(await page.evaluate((name) => sessionStorage.getItem(name), key)).toBe(corrupt);
+  await useSaved.click();
+  await expect(make).toBeEnabled();
+  await expect(page.getByText("Team’s saved hoop loaded.", { exact: true })).toBeVisible();
+  expect(await page.evaluate((name) => sessionStorage.getItem(name), key)).toBeNull();
+  await make.click();
+  await save.click();
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  expect(await readCount()).toBe(3);
+
+  await openShared(viewer, title);
+  await viewer.getByRole("button", { name: "View shooting results", exact: true }).click();
+  await expect(viewer.getByText("Team total: 3 made · 0 missed · 3 attempts", { exact: true })).toBeVisible();
 });
