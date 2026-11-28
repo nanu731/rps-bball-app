@@ -23,7 +23,7 @@ import { PreviewHome } from "./PreviewHome.tsx";
 import { Practice } from "./Practice.tsx";
 import { readPreference, rememberPreference } from "./team-tools.ts";
 import { Connected } from "./Connected.tsx";
-import { Empty, Icon, Notice, Tabs, download, taskLabel } from "./ui.tsx";
+import { Empty, Icon, Notice, Tabs, TeamLogo, download, taskLabel } from "./ui.tsx";
 const tabletPreview = import.meta.env.MODE === "tablet-preview";
 const localTools =
   tabletPreview || ["127.0.0.1", "localhost"].includes(location.hostname);
@@ -344,6 +344,7 @@ export default function App() {
           className="wordmark"
           aria-label="Rutgers Prep Basketball home"
         >
+          <TeamLogo />
           <strong>Rutgers Prep</strong>
           <span>Basketball</span>
         </a>

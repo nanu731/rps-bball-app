@@ -1,6 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { count, validCount } from "./domain.ts";
+import teamLogo from "./rutgers-prep-helmet.png";
+
+export function TeamLogo() {
+  return <img className="team-logo" src={teamLogo} width={600} height={569} alt="" />;
+}
+
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const paths: Record<string, string> = {
     bulletin: "M4 10v5h4l9 4V5l-9 5H4zM6 15l2 5h3l-2-5M20 9v6",

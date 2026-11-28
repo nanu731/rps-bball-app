@@ -5,7 +5,7 @@
 
 Rutgers Prep maroon is owner-confirmed. These provisional sRGB values are our
 accessible implementation palette, not an official school hex specification.
-Logo: `TODO_TEAM_LOGO`; final icon: `TODO_APP_ICON`; actual roster: `TODO_TEAM_ROSTER`.
+Web logo: the supplied [Rutgers Prep helmet](web/src/rutgers-prep-helmet.png); final icon: `TODO_APP_ICON`; actual roster: `TODO_TEAM_ROSTER`.
 
 | Semantic role | Light | Dark | Use |
 |---|---|---|---|

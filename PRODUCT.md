@@ -75,4 +75,4 @@ Retain source/history, current server authority and user corrections. OCR/voice
 proposals require review. Preserve native work and original records.
 
 Unknown owner facts stay visible: TODO_DRILL_PROTOCOL for future drills,
-TODO_TEAM_ROSTER, TODO_TEAM_LOGO, TODO_OFFICIAL_MAROON_HEX.
+TODO_TEAM_ROSTER, TODO_OFFICIAL_MAROON_HEX.

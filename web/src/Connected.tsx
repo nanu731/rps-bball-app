@@ -51,6 +51,7 @@ import { ManualEntry, ManualSummary } from "./Manual.tsx";
 import {
   Empty,
   Icon,
+  TeamLogo,
   Notice,
   Tabs,
   download,
@@ -1478,7 +1479,7 @@ function SharedTeam({
         if (event.key === "Escape" && menuOpen) { setMenuOpen(false); menuButton.current?.focus(); }
       }}>
         <div className="rail-head"><div className="rail-brand">
-          <span className="rail-mark" aria-hidden="true">RP</span>
+          <TeamLogo />
           <span><strong>Rutgers Prep</strong><small>Basketball</small></span>
         </div>
         <button ref={menuButton} type="button" className="rail-toggle" aria-expanded={menuOpen}
