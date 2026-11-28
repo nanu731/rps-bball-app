@@ -49,6 +49,7 @@ import type {
 import { ManualEntry, ManualSummary } from "./Manual.tsx";
 import {
   Empty,
+  Icon,
   Notice,
   Tabs,
   download,
@@ -93,9 +94,18 @@ const authProgress = {
   update: "Saving password…",
 };
 
+const destinations = [
+  ["Announcements", "Announcements", "bulletin"],
+  ["Published results", "Games", "court"],
+  ["Practices & shots", "Practices", "calendar"],
+  ["Roster", "Roster", "players"],
+];
+
+type HubPreferences = { theme: string; setTheme: (theme: string) => void; openDrafts?: () => void };
+
 export function Connected({
-  navigationGuard,
-}: {
+  navigationGuard, theme, setTheme, openDrafts,
+}: HubPreferences & {
   navigationGuard: NavigationGuard;
 }) {
   const emailEnabled = import.meta.env.VITE_EMAIL_SIGN_IN_ENABLED === "true";
@@ -791,6 +801,55 @@ export function Connected({
       </section>
     );
   const awaitingAccess = admission?.has_access === false;
+  const accountControls = (<>
+    {team && client && (
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void verify(true)}
+      >
+        Check sign-in
+      </button>
+    )}
+    {message && (
+      <p className="receipt" role="status">
+        {message}
+      </p>
+    )}
+    <div className="account-strip">
+      <strong>Account verified</strong>
+      <span>{user.email ?? "Verified account"}</span>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void auth("out")}
+      >
+        Sign out of this browser
+      </button>
+    </div>
+    {teams.length > 1 && (
+      <label className="field">
+        Team
+        <select
+          value={team}
+          onChange={(e) => {
+            if (navigationGuard.current()) {
+              if (readTeamLink(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+              setTeam(e.target.value);
+              if (user) rememberPreference(`teamstats-team:${url}:${user.id}`, e.target.value);
+            }
+          }}
+        >
+          <option value="">Choose a team</option>
+          {teams.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    )}
+  </>);
   return (
     <>
       {!team && !awaitingAccess && (
@@ -824,60 +883,10 @@ export function Connected({
       {user && passwordReceiptUser === user.id && (
         <p className="receipt" role="status">Password updated.</p>
       )}
-      <details className="account-details" open={!team && !awaitingAccess}>
-        <summary>Account and team{user ? " · verified" : ""}</summary>
-        {team && client && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => void verify(true)}
-          >
-            Check sign-in
-          </button>
-        )}
-        {message && (
-          <p className="receipt" role="status">
-            {message}
-          </p>
-        )}
-        {
-          <>
-            <div className="account-strip">
-              <strong>Account verified</strong>
-              <span>{user.email ?? "Verified account"}</span>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => void auth("out")}
-              >
-                Sign out of this browser
-              </button>
-            </div>
-            {teams.length > 1 && (
-              <label className="field">
-                Team
-                <select
-                  value={team}
-                  onChange={(e) => {
-                    if (navigationGuard.current()) {
-                      if (readTeamLink(location.hash)) history.replaceState(null, "", location.pathname + location.search);
-                      setTeam(e.target.value);
-                      if (user) rememberPreference(`teamstats-team:${url}:${user.id}`, e.target.value);
-                    }
-                  }}
-                >
-                  <option value="">Choose a team</option>
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </>
-        }
-      </details>
+      {(!team || !admission?.has_access) && <details className="account-details" open={!team && !awaitingAccess}>
+        <summary>Account and team · verified</summary>
+        {accountControls}
+      </details>}
       {user && server && admission && !admission.has_access && (
         <PendingAccess
           key={user.id}
@@ -898,6 +907,9 @@ export function Connected({
           server={server}
           team={teams.find((t) => t.id === team)!}
           actor={user.id}
+          theme={theme} setTheme={setTheme} openDrafts={openDrafts}
+          accountControls={accountControls}
+          applicant={admission.request}
           navigationGuard={navigationGuard}
         />
       )}
@@ -908,8 +920,10 @@ function SharedTeam({
   navigationGuard,
   server,
   team,
-  actor,
-}: {
+  actor, theme, setTheme, openDrafts, accountControls, applicant,
+}: HubPreferences & {
+  accountControls: React.ReactNode;
+  applicant: SignupStatus["request"];
   server: CoreServer;
   team: Team;
   actor: string;
@@ -946,7 +960,7 @@ function SharedTeam({
     [type, setType] = useState("regularSeason"),
     [newID, setNewID] = useState(id),
     [uncertain, setUncertain] = useState(false),
-    [section, setSection] = useState("Published results"),
+    [section, setSection] = useState("Announcements"),
     [chartGame, setChartGame] = useState<Game | null>(null),
     [chartShortcut, setChartShortcut] = useState(""),
     [personalShortcut, setPersonalShortcut] = useState(false),
@@ -964,6 +978,9 @@ function SharedTeam({
     [linkedPlayer, setLinkedPlayer] = useState(""),
     [adminLocked, setAdminLocked] = useState(!!adminAttempt),
     [adminReceipt, setAdminReceipt] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const mainContent = useRef<HTMLDivElement>(null);
   const followedLink = useRef("");
   const assignmentKey = `teamstats-assignment-notices:${server.namespace}:${actor}:${team.id}`;
   const [assignmentNotices, setAssignmentNotices] = useState(() => readPreference(assignmentKey) === "on");
@@ -1195,6 +1212,7 @@ function SharedTeam({
   const openManage = async (open: boolean) => {
     setManage(open);
     if (!open) return;
+    setSection("Settings");
     const g = generation.current,
       epoch = server.epoch;
     try {
@@ -1433,10 +1451,55 @@ function SharedTeam({
       ));
   const duplicateGame = games.some((g) => g.date === date && g.opponent.trim().toLowerCase() === opponent.trim().toLowerCase());
   const gameMatches = games.filter((g) => (g.opponent + " " + g.date).toLowerCase().includes(gameSearch.trim().toLowerCase()));
+  const navigate = (next: string) => {
+    if (section !== next) {
+      if (!navigationGuard.current()) return;
+      setChartGame(null);
+      setManage(false);
+      setSection(next);
+      if (readTeamLink(location.hash) || location.hash === "#access-requests")
+        history.replaceState(null, "", location.pathname + location.search);
+      followedLink.current = "";
+    }
+    setMenuOpen(false);
+    requestAnimationFrame(() => mainContent.current?.focus({preventScroll:true}));
+    window.scrollTo(0, 0);
+  };
+  const currentPage = section === "Game stats" ? "Published results" : section;
+  const navButton = (value: string, label: string, icon: string) => (
+    <button key={value} type="button" aria-current={currentPage === value ? "page" : undefined}
+      onClick={() => navigate(value)}><Icon name={icon} /><span>{label}</span></button>
+  );
   return (
-    <section className="shared-team">
-      <div className="section-heading">
-        <h1>{team.name}</h1>
+    <section className={access ? "shared-team team-hub" : "shared-team"}>
+      {access && <aside className="team-rail" onKeyDown={(event) => {
+        if (event.key === "Escape" && menuOpen) { setMenuOpen(false); menuButton.current?.focus(); }
+      }}>
+        <div className="rail-head"><div className="rail-brand">
+          <span className="rail-mark" aria-hidden="true">RP</span>
+          <span><strong>Rutgers Prep</strong><small>Basketball</small></span>
+        </div>
+        <button ref={menuButton} type="button" className="rail-toggle" aria-expanded={menuOpen}
+          aria-controls="team-menu" onClick={() => setMenuOpen(!menuOpen)}><Icon name="menu" />Menu</button></div>
+        <div id="team-menu" className={"rail-menu" + (menuOpen ? " is-open" : "")}>
+          <nav aria-label="Team section">{destinations.map(([value,label,icon]) => navButton(value,label,icon))}</nav>
+          <nav aria-label="Team preferences">{navButton("Settings","Settings","settings")}</nav>
+          <div className="rail-profile">{navButton("My profile","My profile","user")}</div>
+        </div>
+      </aside>}
+      <div id="team-content" className="hub-content" role="group" aria-label={destinations.find(([value]) => value === currentPage)?.[1] ?? section} tabIndex={-1} ref={mainContent}>
+      {access && <div className="hub-context">{team.name}</div>}
+      {access && section === "Settings" && <section className="hub-utility">
+        <h1>Settings</h1>
+        <label className="field">Appearance
+          <select value={theme} onChange={(event) => setTheme(event.target.value)}>
+            <option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option>
+          </select>
+        </label>
+        {gameTools && <label><input type="checkbox" checked={assignmentNotices} onChange={(event) => {
+          setAssignmentNotices(event.target.checked);
+          rememberPreference(assignmentKey, event.target.checked ? "on" : "off");
+        }} /> Show my assignments on the home page</label>}
         {access &&
           (access.is_owner ||
             access.capabilities.includes("members.manage") ||
@@ -1449,8 +1512,18 @@ function SharedTeam({
               Manage team
             </button>
           )}
-      </div>
+        {openDrafts && <button type="button" onClick={() => { if (navigationGuard.current()) openDrafts(); }}>My drafts</button>}
+      </section>}
+      {access && section === "My profile" && <section className="hub-utility">
+        <h1>My profile</h1>
+        {applicant && <h2>{applicant.first_name} {applicant.last_name}</h2>}
+        {(access.is_owner || applicant?.confirmed_role) && <p className="profile-role">{access.is_owner ? "Team owner" : applicant?.confirmed_role}</p>}
+        {accountControls}
+      </section>}
       {error && <Notice error>{error}</Notice>}
+      {error && !access && <details className="account-details">
+        <summary>Account and team · verified</summary>{accountControls}
+      </details>}
       {error && !access && (
         <button type="button" disabled={busy} onClick={() => void load()}>
           Retry
@@ -1740,31 +1813,9 @@ function SharedTeam({
           )}
         </section>
       )}
-      {access && (
-        <Tabs
-          items={[
-            "Published results",
-
-            "Practices & shots",
-            "Announcements",
-            "Roster",
-          ]}
-          value={section === "Game stats" ? "Published results" : section}
-          onChange={(next) => {
-            if (next !== section && navigationGuard.current()) {
-              setChartGame(null);
-              setSection(next);
-            }
-          }}
-          labels={{
-            "Published results": "Games",
-            "Game stats": "Games",
-            "Practices & shots": "Practices",
-          }}
-          label="Team section"
-        />
-      )}
-      {access && !manage && !chartGame && !game && (section === "Published results" || section === "Game stats") &&
+      {section === "Announcements" && !retained && assignmentNotices && work?.some(isAssignment) &&
+        <button onClick={() => navigate("Published results")}>View my assignments</button>}
+      {access && !manage && !chartGame && !game && ((section === "Announcements" && retained) || section === "Published results" || section === "Game stats") &&
         (retained || work?.length || workIssue) ? (
         <section aria-label="Team work">
           {retained ? <>
@@ -1809,12 +1860,7 @@ function SharedTeam({
               ))}</ul>
             {!!work && work.length > 1 && <button type="button" aria-expanded={workExpanded}
               onClick={() => setWorkExpanded(!workExpanded)}>{workExpanded ? "Show priority work" : "Show all work"}</button>}
-            {!!work?.some(isAssignment) && <label>
-              <input type="checkbox" checked={assignmentNotices} onChange={(event) => {
-                setAssignmentNotices(event.target.checked);
-                rememberPreference(assignmentKey, event.target.checked ? "on" : "off");
-              }} /> Show assignment notices when I open this team on this browser
-            </label>}
+
           </>}
         </section>
       ) : null}
@@ -1823,7 +1869,7 @@ function SharedTeam({
           labels={{"Published results":"Results", "Game stats":"Record stats"}}
           label="Game workspace" onChange={(next) => { if (next !== section && navigationGuard.current()) setSection(next); }} />
       )}
-      {section === "Announcements" && access ? (
+      {section === "Settings" || section === "My profile" ? null : section === "Announcements" && access ? (
         <Announcements
           actor={actor}
           server={server}
@@ -2027,6 +2073,7 @@ function SharedTeam({
           </>
         )
       )}
+      </div>
     </section>
   );
 }

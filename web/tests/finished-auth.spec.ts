@@ -1,3 +1,4 @@
+import { chooseSignedTeam, goToTeamPage } from "./team-navigation";
 import { test, expect } from "@playwright/test";
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -77,12 +78,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
       .click();
   };
   const verifiedAccount = async (target = page) => {
-    const summary = target.locator(".account-details > summary");
-    await expect(summary).toContainText("verified");
-    if (
-      !(await target.getByText("Account verified", { exact: true }).isVisible())
-    )
-      await summary.click();
+    await goToTeamPage(target, "My profile");
     await expect(
       target.getByText("Account verified", { exact: true }),
     ).toBeVisible();
@@ -131,7 +127,10 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   };
   page.on("request", recordProtected);
   await mailLink("Confirm");
-  await verifiedAccount();
+  const pendingAccount = page.locator(".account-details > summary");
+  await expect(pendingAccount).toContainText("verified");
+  if (!await page.getByText("Account verified", { exact: true }).isVisible()) await pendingAccount.click();
+  await expect(page.getByText("Account verified", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Awaiting owner approval", exact: true }),
   ).toBeVisible();
@@ -245,19 +244,8 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     f.actors.owner.session.user.email,
     f.actors.owner.password,
   );
-  const account = owner
-    .locator("summary")
-    .filter({ hasText: "Account and team" });
-  await expect(account).toContainText("verified");
-  if (
-    await owner
-      .getByRole("combobox", { name: "Team", exact: true, includeHidden: true })
-      .count()
-  ) {
-    if (!(await owner.getByLabel("Team", { exact: true }).isVisible()))
-      await account.click();
-    await owner.getByLabel("Team", { exact: true }).selectOption(f.team);
-  }
+  await chooseSignedTeam(owner, f.team);
+  await goToTeamPage(owner, "Settings");
   await owner.getByRole("button", { name: "Manage team", exact: true }).click();
   const applicant = owner
     .locator("#access-requests article")
@@ -283,9 +271,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   await page
     .getByRole("button", { name: "Check approval status", exact: true })
     .click();
-  await expect(
-    page.getByRole("button", { name: "Games", exact: true }),
-  ).toBeVisible();
+  await goToTeamPage(page, "Settings");
   const approved = await ownRequest();
   expect(approved.request.id).toBe(firstRequest.request.id);
   expect(approved.request.confirmed_role).toBe("player");
@@ -345,14 +331,11 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     f.actors.player.session.user.email,
     f.actors.player.password,
   );
-  await expect(second.locator(".account-details > summary")).toContainText(
-    "verified",
-  );
+  await verifiedAccount(second);
   await expect(
     page.getByRole("button", { name: "Save new password", exact: true }),
   ).toHaveCount(0);
   expect(writes).toBe(0);
-  await second.locator(".account-details > summary").click();
   await second
     .getByRole("button", { name: "Sign out of this browser", exact: true })
     .click();

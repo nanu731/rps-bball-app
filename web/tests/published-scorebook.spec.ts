@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { goToTeamPage } from "./team-navigation";
+
 test("the printed scorebook contains only the selected published game or season", async ({ page }) => {
   const api = "http://127.0.0.1:59995", team = "test-team", player = "test-player";
   const account = { id: "test-only-member", email: "player@example.invalid",
@@ -25,6 +27,7 @@ test("the printed scorebook contains only the selected published game or season"
       teams: [{ id: team, name: "TEST ONLY team" }],
       team_access: { team_id: team, user_id: account.id, can_propose_stats: false, capabilities: [],
         is_owner: false, access_revision: 1 },
+      web_announcements: { can_post: false, posts: [] },
       games: [game, earlier],
       roster_entries: [
         { id: player, display_name: "TEST ONLY player", jersey_number: "02", version: 1, archived_at: null },
@@ -44,6 +47,7 @@ test("the printed scorebook contains only the selected published game or season"
     return route.fulfill({ headers, json: replies[name] });
   });
   await page.goto("/");
+  await goToTeamPage(page, "Games");
   await page.evaluate(() => {
     window.print = () => {
       const scorebook = document.querySelector("#teamstats-scorebook-print");
@@ -76,6 +80,7 @@ test("the printed scorebook contains only the selected published game or season"
   seasons = [];
   linkedPlayer = player;
   await page.reload();
+  await goToTeamPage(page, "Games");
   await expect(page.getByRole("link", { name: "View shot chart", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "My stats", exact: true }).click();
   await expect(page.locator("#published-box-score")).toContainText("TEST ONLY player");

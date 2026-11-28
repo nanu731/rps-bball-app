@@ -1,3 +1,4 @@
+import { goToTeamPage, openTeamMenu, teamSections } from "./team-navigation";
 import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 const evidence =
@@ -981,6 +982,7 @@ test("team results, recording, roster and saved plan sharing", async ({
       roster_entries: [rosterRow],
       roster_entry_revisions: [rosterRow],
       stats_open_draft: draftBox,
+      web_announcements: { can_post: false, posts: [] },
       web_roster: { can_edit: canEditRoster, players: rosterRows },
       user,
       web_signup_status: { has_access: true, configured: true, request: null },
@@ -1061,7 +1063,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     return route.fulfill({ json: replies[name] ?? [], headers });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Team", exact: true }).click();
+  await goToTeamPage(page, "Games");
   const resultsGame = page.getByRole("combobox", {
     name: "Results game",
     exact: true,
@@ -1141,9 +1143,9 @@ test("team results, recording, roster and saved plan sharing", async ({
     page.getByText("No results published yet", { exact: true }),
   ).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await goToTeamPage(page, "Games");
   const nav = page.getByRole("navigation", {name: "Team section"});
-  await expect(nav.getByRole("button")).toHaveText(["Games","Practices","Announcements","Roster"]);
+  await expect(nav.getByRole("button")).toHaveText([...teamSections]);
   await page.getByRole("button",{name:"Record stats",exact:true}).click();
   resultFails = false;
   officialShooting = false;
@@ -1223,10 +1225,11 @@ test("team results, recording, roster and saved plan sharing", async ({
     .click();
   await page.getByRole("button", { name: "Back to game", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
+  await openTeamMenu(page);
   await expect(
     page.getByRole("button", { name: "Roster", exact: true }),
   ).toBeInViewport();
-  await page.getByRole("button", { name: "Roster", exact: true }).click();
+  await goToTeamPage(page, "Roster");
   await expect(
     page.getByRole("heading", { name: "No players yet", exact: true }),
   ).toBeVisible();
@@ -1277,8 +1280,8 @@ test("team results, recording, roster and saved plan sharing", async ({
     .toBe(192);
 
   canEditRoster = false;
-  await page.getByRole("button", { name: "Games", exact: true }).click();
-  await page.getByRole("button", { name: "Roster", exact: true }).click();
+  await goToTeamPage(page, "Games");
+  await goToTeamPage(page, "Roster");
   await expect(page.locator(".roster-row")).toContainText("Test Player");
   await expect(
     page.getByRole("button", { name: "Add player", exact: true }),
@@ -1295,7 +1298,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     fullPage: true,
   });
   await page.setViewportSize({ width: 820, height: 1180 });
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
+  await goToTeamPage(page, "Practices");
   await page.getByRole("button", { name: /^TEST ONLY plan / }).click();
   await expect(page.getByRole("button", { name: /Share saved builder plan|Request a correction|Send for review/ })).toHaveCount(0);
   const savePlan = page.getByRole("button", { name: "Save to team", exact: true });

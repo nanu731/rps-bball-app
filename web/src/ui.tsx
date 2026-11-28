@@ -3,6 +3,10 @@ import type { ReactNode } from "react";
 import { count, validCount } from "./domain.ts";
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const paths: Record<string, string> = {
+    bulletin: "M4 10v5h4l9 4V5l-9 5H4zM6 15l2 5h3l-2-5M20 9v6",
+    players: "M15 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M5 20v-2a7 7 0 0 1 14 0v2M18 6a3 3 0 0 1 0 6M20 15l2 3",
+    settings: "M3 7h7m4 0h7M3 17h11m4 0h3M10 4v6m4 4v6",
+    menu: "M3 5h18M3 12h18M3 19h18",
     plus: "M12 5v14M5 12h14",
     minus: "M5 12h14",
     arrow: "m9 5 7 7-7 7",

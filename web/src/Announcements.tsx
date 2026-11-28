@@ -53,10 +53,10 @@ export function Announcements({
   const key = `teamstats-announcements:${server.namespace}:${actor}:${team}`;
   const [seen, setSeen] = useState(() => readPreference(key + ":read").split(","));
   const posts = feed?.posts ?? [];
-  const newest = posts.reduce<Post | undefined>((latest, post) =>
-    !latest || Date.parse(post.posted_at) > Date.parse(latest.posted_at) ? post : latest, undefined);
-  const featured = posts.slice(0, 1);
-  if (newest && newest.id !== featured[0]?.id) featured.push(newest);
+  const pinned = posts.filter((post) => post.pinned);
+  const latest = posts.reduce<Post | undefined>((newest, post) =>
+    !post.pinned && (!newest || Date.parse(post.posted_at) > Date.parse(newest.posted_at)) ? post : newest, undefined);
+  const earlier = posts.filter((post) => !post.pinned && post.id !== latest?.id);
   const unread = posts.filter((post) => !seen.includes(stamp(post)));
   const today = new Date().toLocaleDateString("en-CA");
 
@@ -208,10 +208,39 @@ export function Announcements({
     }
   }
 
+  function renderPost(p: Post, lead = false) {
+    return (
+      <article key={p.id} className={lead ? "bulletin-post bulletin-lead" : "bulletin-post"}>
+        <header className="post-heading">
+          <h3>{p.title}</h3>
+          <div className="post-byline">
+            {p.author_name && <span>{p.author_name} · </span>}
+            <time dateTime={p.posted_at}>{new Date(p.posted_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time>
+          </div>
+        </header>
+        <p className="post-body">{p.message}</p>
+        {p.remind_on && <p>{p.remind_on <= today && unread.includes(p) ? "Reminder due" : "Reminder"} · <time dateTime={p.remind_on}>{p.remind_on}</time></p>}
+        <div className="actions bulletin-post-actions">
+          {unread.includes(p) && <button type="button" onClick={() => {
+            const updated = [stamp(p), ...seen].slice(0, 60);
+            setSeen(updated);
+            rememberPreference(key + ":read", updated.join(","));
+          }}>Mark as read</button>}
+          {p.can_edit && !composing && !editing && <details>
+            <summary>Post actions</summary>
+            <button type="button" onClick={() => beginChange(p, "edit")}>Edit announcement</button>
+            <button type="button" onClick={() => beginChange(p, p.pinned ? "unpin" : "pin")}>{p.pinned ? "Unpin" : "Pin"}</button>
+            <button type="button" onClick={() => beginChange(p, "withdraw")}>Withdraw</button>
+          </details>}
+        </div>
+      </article>
+    );
+  }
+
   return (
-    <section className="team-bulletin" aria-label="Announcements">
-      <div className="section-heading">
-        <h2>Announcements</h2>
+    <section className="team-bulletin" aria-labelledby="announcements-heading">
+      <header className="bulletin-masthead">
+        <h1 id="announcements-heading">Announcements</h1>
         <div className="actions">
           {feed?.can_post && !composing && !editing && (
             <button type="button" className="primary" onClick={() => {
@@ -219,11 +248,12 @@ export function Announcements({
               setComposing(true);
             }}>Post announcement</button>
           )}
-          <button type="button" disabled={loading || saving} onClick={() => setRefresh(refresh + 1)}>
-            Refresh announcements
+          <button type="button" className="quiet-action" aria-label="Refresh announcements"
+            disabled={loading || saving} onClick={() => setRefresh(refresh + 1)}>
+            Refresh
           </button>
         </div>
-      </div>
+      </header>
       {loading && <p role="status">Loading announcements…</p>}
       {issue && <p role="alert">{issue}</p>}
       {receipt && <p role="status">{receipt}</p>}
@@ -281,43 +311,39 @@ export function Announcements({
               </div>
             </form>
           )}
-          {feed.posts.length === 0 && <p>No team announcements yet.</p>}
-          {unread.length > 0 && <small role="status">{unread.length} unread</small>}
-          {(expanded ? posts : featured).map((p) => (
-            <article key={p.id}>
-              <header className="post-heading">
-                {p.pinned && <strong className="post-pin">Pinned</strong>}
-                <h3>{p.title}</h3>
-                <div className="post-byline">
-                  {p.author_name && <span>{p.author_name} · </span>}
-                  <time dateTime={p.posted_at}>{new Date(p.posted_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time>
-                </div>
-              </header>
-              <p className="post-body">{p.message}</p>
-              {p.remind_on && <p>{p.remind_on <= today && unread.includes(p) ? "Reminder due" : "Reminder"} · <time dateTime={p.remind_on}>{p.remind_on}</time></p>}
-              <div className="actions">
-                {unread.includes(p) && <button type="button" onClick={() => {
-                  const updated = [stamp(p), ...seen].slice(0, 60);
-                  setSeen(updated);
-                  rememberPreference(key + ":read", updated.join(","));
-                }}>Mark as read</button>}
-                {p.can_edit && !composing && !editing && <details>
-                  <summary>Post actions</summary>
-                  <button type="button" onClick={() => beginChange(p, "edit")}>Edit announcement</button>
-                  <button type="button" onClick={() => beginChange(p, p.pinned ? "unpin" : "pin")}>{p.pinned ? "Unpin" : "Pin"}</button>
-                  <button type="button" onClick={() => beginChange(p, "withdraw")}>Withdraw</button>
-                </details>}
+          {posts.length === 0 && !loading && (
+            <div className="bulletin-empty">
+              <h2>No team announcements yet.</h2>
+              <p>Updates from team staff will appear here.</p>
+            </div>
+          )}
+          {unread.length > 0 && <p className="bulletin-unread" role="status">{unread.length} unread</p>}
+          {pinned.length > 0 && (
+            <section className="bulletin-group" aria-labelledby="bulletin-pinned">
+              <h2 id="bulletin-pinned">Pinned</h2>
+              {pinned.map((post) => renderPost(post))}
+            </section>
+          )}
+          {latest && (
+            <section className="bulletin-group" aria-labelledby="bulletin-latest">
+              <h2 id="bulletin-latest">Latest</h2>
+              {renderPost(latest, true)}
+            </section>
+          )}
+          {earlier.length > 0 && (
+            <div className="bulletin-earlier">
+              <button
+                type="button"
+                aria-controls="earlier-team-announcements"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? "Show latest" : "Earlier announcements"}
+              </button>
+              <div id="earlier-team-announcements" hidden={!expanded}>
+                {expanded && earlier.map((post) => renderPost(post))}
               </div>
-            </article>
-          ))}
-          {posts.length > featured.length && (
-            <button
-              type="button"
-              aria-expanded={expanded}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {expanded ? "Show latest" : "Earlier announcements"}
-            </button>
+            </div>
           )}
           {editing && <form ref={changeForm} tabIndex={-1} className="create-form" onSubmit={(e) => { e.preventDefault(); void saveChange(); }}>
             <h3>{editing.action === "edit" ? "Edit announcement" :

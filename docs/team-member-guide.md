@@ -31,16 +31,16 @@ The owner can change individual permissions. Use the controls shown for your acc
 6. Return to TeamStats. If you see the sign-in form, select **Sign in**, enter your email and TeamStats password, and press **Sign in**.
 7. Look for **Awaiting owner approval**. If **Request team access** appears, enter your name and role, then press **Send access request**. Pending users see a short preview explaining the hub. Real team data becomes available after approval.
 8. TeamStats checks approval when you return. After approval, the team hub opens. Tap **Check approval status** to check immediately. An owner notification issue leaves the request saved. Use **Retry owner notification** if offered. If the request was declined or your team access needs attention, contact the team owner privately.
-9. If you belong to more than one team, expand **Account and team**, open **Team**, and select the correct name. Choose **Games**, **Practices**, **Announcements** or **Roster**.
+9. If prompted, choose your team. The hub opens on **Announcements**. Use the left menu for **Games**, **Practices** or **Roster**. On a phone, tap **Menu** first. To switch teams later, open **My profile → Team**.
 
 ## Return, change devices and sign out
 
 1. Open the same hub link. On your own device, bookmark it. If your session is current, the team workspace opens. Otherwise use **Sign in** with the email and password you registered.
 2. For passwordless sign-in, open **Other sign-in options → Email link**, type the same email, and tap **Email me a sign-in link**. Open the email link in this browser. If your message includes a code, expand **Use a code instead**, enter it and press **Verify code**. To correct the address, select **Change email or try again** when offered.
 3. **Other sign-in options → Continue with Google**, when available, opens Google's account picker. Choose the intended verified team email and complete Google's prompts. A school-managed account may restrict this method. Use the email/password method for a consistent first signup.
-4. Open **Account and team** to check the signed-in email. Use **Check sign-in** to recheck your session, or **Retry connection** after connectivity returns. If you're on a borrowed iPad, save your entries before leaving.
-5. To leave, expand **Account and team** and press **Sign out of this browser**. Signing in on another device uses the same account and role. Device drafts and unconfirmed tab entries need to be saved separately to become visible to teammates.
-6. To change the display, tap the appearance button near the top of the hub. Repeated presses cycle **System**, **Dark**, and **Light**. System follows the device's appearance.
+4. Open **My profile** to check the signed-in email. Use **Check sign-in** to recheck your session, or **Retry connection** after connectivity returns. If you're on a borrowed iPad, save your entries before leaving.
+5. To leave, open **My profile** and press **Sign out of this browser**. Signing in on another device uses the same account and role. Device drafts and unconfirmed tab entries need to be saved separately to become visible to teammates.
+6. To change the display, open **Settings → Appearance** and choose **Use device setting**, **Dark** or **Light**. This browser remembers your choice.
 
 ## Recover a forgotten TeamStats password
 
@@ -68,7 +68,7 @@ The owner can change individual permissions. Use the controls shown for your acc
 
 ## Owner actions that role signup does not grant
 
-1. Open **Manage team**, then **Verified signup requests**. An email notification can alert you, but opening the email does not approve the request.
+1. Open **Settings → Manage team**, then **Verified signup requests**. An email notification can alert you, but opening the email does not approve the request.
 2. Check the applicant’s current verified email privately and confirm their identity. Select the correct role. Check **I verified this applicant’s identity and the selected role**, then press **Approve selected role**. Use **Decline request** for an applicant who should not join. Read the receipt before taking another action.
 3. For a member's existing access, open **Member access · account codes**, identify the correct member, and choose the available role or individual permission action. Check the target and confirmation before applying it. If a change is uncertain, press **Check current access** before repeating it.
 4. To associate a login with its roster stats, select the verified member, open **Link a player to this account**, choose the correct **Roster player**, then press **Link player account** and confirm. Linking the identity allows finding personal stats without changing editing permissions.

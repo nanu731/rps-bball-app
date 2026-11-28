@@ -1,3 +1,4 @@
+import { chooseSignedTeam, goToTeamPage } from "./team-navigation";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -62,27 +63,9 @@ async function signed(page: Page, role = "owner", pending?: unknown) {
     { f: fixture, account, pending },
   );
   await page.goto("/");
-  await expect(
-    page.locator("summary").filter({ hasText: "Account and team · verified" }),
-  ).toBeVisible();
-  await chooseTeam(page);
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
+  await chooseSignedTeam(page, fixture.team);
+  await goToTeamPage(page, "Practices");
   await expect(page.locator(".web-sessions")).toBeVisible();
-}
-async function chooseTeam(page: Page) {
-  const teams = page.getByRole("combobox", {
-    name: "Team",
-    exact: true,
-    includeHidden: true,
-  });
-  await expect(page.locator(".account-details > summary")).toContainText(
-    "verified",
-  );
-  if (await teams.count()) {
-    if (!(await teams.isVisible()))
-      await page.locator(".account-details > summary").click();
-    await teams.selectOption(fixture.team);
-  }
 }
 async function rpc(role: string, name: string, args: Record<string, unknown>) {
   safeFixture();
@@ -151,6 +134,7 @@ test("lost administration reply reconciles the actual target before enabling ano
   page,
 }) => {
   await signed(page);
+  await goToTeamPage(page, "Settings");
   await page.getByRole("button", { name: "Manage team", exact: true }).click();
   await page
     .getByText("Member access · account codes", { exact: true })
@@ -243,7 +227,7 @@ async function recovery(page: Page) {
     await summary.click();
 }
 async function openGameCharts(page: Page) {
-  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await goToTeamPage(page, "Games");
   const gameRow = page
     .getByRole("button")
     .filter({ has: page.getByText(fixture.gameRow.opponent, { exact: true }) });
@@ -503,7 +487,7 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   await assign(page);
   const clock = await browser.newPage();
   await signed(clock, "clock");
-  await clock.getByRole("button", { name: "Games", exact: true }).click();
+  await goToTeamPage(clock, "Games");
   const work = clock.getByRole("region", { name: "Team work" });
   await expect(work).toBeVisible();
   const all = work.getByRole("button", { name: "All assignments and reviews" });
@@ -764,10 +748,11 @@ test("committed save with a lost reply reconciles after remount without duplicat
   await expect(
     page.getByText(/We could not confirm whether this saved/),
   ).toBeVisible();
+  await goToTeamPage(page, "Settings");
   await page.getByRole("button", { name: "My drafts", exact: true }).click();
   await page.getByRole("button", { name: "Team", exact: true }).click();
-  await chooseTeam(page);
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
+  await chooseSignedTeam(page, fixture.team);
+  await goToTeamPage(page, "Practices");
   await page
     .getByRole("button", {
       name: "Check change status",
@@ -901,7 +886,7 @@ test("dirty shared navigation keeps editing when recovery storage is unavailable
     prompts++;
     await d.dismiss();
   });
-  await page.getByRole("button", { name: "My drafts", exact: true }).click();
+  await goToTeamPage(page, "My profile");
   expect(prompts).toBe(1);
   await expect(
     page.getByRole("textbox", {
@@ -909,7 +894,7 @@ test("dirty shared navigation keeps editing when recovery storage is unavailable
       exact: true,
     }),
   ).toHaveValue("TEST ONLY only-in-memory input");
-  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await goToTeamPage(page, "Games");
   await expect(
     page.getByRole("textbox", {
       name: "Practice instructions (optional)",
@@ -949,11 +934,11 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
   await expect(page.locator(".shared-team")).not.toContainText(
     "Team owner · access verified",
   );
-  await chooseTeam(page);
+  await chooseSignedTeam(page, fixture.team);
   await expect(
     page.getByRole("heading", { name: title, exact: true }),
   ).toHaveCount(0);
-  await chooseTeam(page);
+  await goToTeamPage(page, "Settings");
   await expect(
     page.getByRole("button", {
       name: "Manage team",
@@ -961,7 +946,7 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
       includeHidden: true,
     }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
+  await goToTeamPage(page, "Practices");
   await openShared(page, title);
   await expect(
     page.getByRole("heading", {
@@ -975,12 +960,7 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
       exact: true,
     }),
   ).toHaveCount(0);
-  if (
-    !(await page
-      .getByRole("button", { name: "Sign out of this browser", exact: true })
-      .isVisible())
-  )
-    await page.locator(".account-details > summary").click();
+  await goToTeamPage(page, "My profile");
   await page
     .getByRole("button", { name: "Sign out of this browser", exact: true })
     .click();
@@ -1448,9 +1428,9 @@ test("synthetic capability and membership revocation conceal team data and resto
   );
   expect(after.document).toEqual(before.document);
   await page.reload();
-  await expect(
-    page.locator("summary").filter({ hasText: "Account and team · verified" }),
-  ).toBeVisible();
+  await chooseSignedTeam(page, fixture.team);
+  await goToTeamPage(page, "My profile");
+  await expect(page.getByText("Account verified", { exact: true })).toBeVisible();
 });
 
 test("manual game Save waits for the server and prevents duplicate staff writes", async ({page}) => {
@@ -1493,7 +1473,7 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
   await assign(page);
   const recorder = await browser.newPage({ viewport: { width: 820, height: 670 } });
   await signed(recorder, "recorder");
-  await recorder.getByRole("button", { name: "Games", exact: true }).click();
+  await goToTeamPage(recorder, "Games");
   const work = recorder.getByRole("region", { name: "Team work" });
   await expect(work).toBeVisible();
   const expand = work.getByRole("button", { name: "All assignments and reviews" });
@@ -1551,8 +1531,8 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
     localStorage.setItem("teamstats-web-auth:" + url, JSON.stringify(next));
   }, { url: fixture.apiRoot, next: fixture.actors.viewer.session });
   await recorder.reload();
-  await chooseTeam(recorder);
-  await recorder.getByRole("button", { name: "Games", exact: true }).click();
+  await chooseSignedTeam(recorder, fixture.team);
+  await goToTeamPage(recorder, "Games");
   await expect(recorder.getByText("Check an unconfirmed save")).toHaveCount(0);
   await expect(recorder.getByText("TEST ONLY held note")).toHaveCount(0);
   await expect(recorder.getByText(/chart or its assignment changed/)).toHaveCount(0);

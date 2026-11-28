@@ -21,6 +21,7 @@ import { ManualEntry, ManualSummary } from "./Manual.tsx";
 import { CaptureEntry, ShotResults } from "./Capture.tsx";
 import { PreviewHome } from "./PreviewHome.tsx";
 import { Practice } from "./Practice.tsx";
+import { readPreference, rememberPreference } from "./team-tools.ts";
 import { Connected } from "./Connected.tsx";
 import { Empty, Icon, Notice, Tabs, download, taskLabel } from "./ui.tsx";
 const tabletPreview = import.meta.env.MODE === "tablet-preview";
@@ -42,7 +43,10 @@ export default function App() {
     [selected, setSelected] = useState<string | null>(null),
     [tab, setTab] = useState("Plan"),
     [adding, setAdding] = useState<"practice" | "game" | null>(null),
-    [theme, setTheme] = useState("system");
+    [theme, setTheme] = useState(() => {
+      const saved = readPreference("teamstats-appearance");
+      return saved === "light" || saved === "dark" ? saved : "system";
+    });
   const sharedGuard = useRef(() => true);
   const busyRef = useRef(false),
     file = useRef<HTMLInputElement>(null),
@@ -79,6 +83,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    rememberPreference("teamstats-appearance", theme);
   }, [theme]);
   useEffect(() => {
     const node = dock.current;
@@ -315,7 +320,10 @@ export default function App() {
   };
   return (
     <div className="app">
-      <a className="skip" href="#main">
+      <a className="skip" href="#main" onClick={(event) => {
+        const content = document.getElementById("team-content");
+        if (content) { event.preventDefault(); content.focus(); }
+      }}>
         Skip to main content
       </a>
       <header className="brand-header">
@@ -519,7 +527,8 @@ export default function App() {
                     and stats stay here.
                   </Empty>
                 ) : (
-                  <Connected navigationGuard={sharedGuard} />
+                  <Connected navigationGuard={sharedGuard} theme={theme} setTheme={setTheme}
+                    openDrafts={localTools ? () => setScreen("Workspace") : undefined} />
                 )
               ) : screen === "Setup" ? (
                 <>

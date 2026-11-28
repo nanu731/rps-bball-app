@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { goToTeamPage, openTeamMenu, teamSections } from "./team-navigation";
+
 for (const role of ["player", "coach", "manager", "reviewer"] as const) {
   test(`${role} opens the single team and sees role-appropriate actions`, async ({
     page,
@@ -134,14 +136,27 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
       expect(replies, name).toHaveProperty(name);
       return route.fulfill({ json: replies[name], headers });
     });
+    if (role === "player") await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
-    const nav = page.getByRole("navigation", { name: "Team section" });
-    await expect(nav.getByRole("button")).toHaveText([
-      "Games",
-      "Practices",
-      "Announcements",
-      "Roster",
-    ]);
+    await expect(page.getByRole("heading", { name: "Test announcement" })).toBeVisible();
+    const nav = await openTeamMenu(page);
+    await expect(nav.getByRole("button")).toHaveText([...teamSections]);
+    await expect(nav.getByRole("button", { name: "Announcements" })).toHaveAttribute("aria-current", "page");
+    if (role === "player") {
+      const menu = page.getByRole("button", { name: "Menu", exact: true });
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeFocused();
+      await expect(menu).toHaveAttribute("aria-expanded", "false");
+    }
+    await goToTeamPage(page, "Settings");
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Manage team", exact: true })).toHaveCount(0);
+    await goToTeamPage(page, "My profile");
+    await expect(page.getByRole("heading", { name: "My profile", exact: true })).toBeVisible();
+    await expect(page.getByText("Account verified", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out of this browser" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Team", exact: true })).toHaveCount(0);
+    await goToTeamPage(page, "Games");
     const results = page.locator(".published-results");
     await expect(
       results.getByText("No published results yet", { exact: true }),
@@ -157,29 +172,22 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     } else {
       await expect(mine).toHaveCount(0);
     }
-    await page.locator(".account-details summary").click();
-    await expect(
-      page.getByRole("combobox", { name: "Team", exact: true }),
-    ).toHaveCount(0);
-    await page.locator(".account-details summary").click();
-
-    await nav.getByRole("button", { name: "Games", exact: true }).click();
     if (staff) await page.getByRole("button",{name:"Record stats",exact:true}).click();
     await expect(page.getByText("Add game", { exact: true })).toHaveCount(
       staff ? 1 : 0,
     );
-    await nav.getByRole("button", { name: "Practices", exact: true }).click();
+    await goToTeamPage(page, "Practices");
     await expect(
       page.getByText("No practices yet.", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Add practice", { exact: true })).toHaveCount(
       staff ? 1 : 0,
     );
-    await nav.getByRole("button", { name: "Roster", exact: true }).click();
+    await goToTeamPage(page, "Roster");
     if (role === "player") {
       await page.getByRole("button", { name: "My stats", exact: true }).click();
       await expect(results.getByRole("heading", { name: "My stats" })).toBeVisible();
-      await nav.getByRole("button", { name: "Roster", exact: true }).click();
+      await goToTeamPage(page, "Roster");
     } else {
       await expect(page.getByRole("heading", { name: "No players yet" })).toBeVisible();
     }
@@ -199,9 +207,7 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     } else {
       await expect(page.getByText("Import roster CSV", { exact: true })).toHaveCount(0);
     }
-    await nav
-      .getByRole("button", { name: "Announcements", exact: true })
-      .click();
+    await goToTeamPage(page, "Announcements");
     const feed = page.getByRole("region", {
       name: "Announcements",
       exact: true,
@@ -229,10 +235,8 @@ for (const role of ["player", "coach", "manager", "reviewer"] as const) {
     await compose.click();
     await feed.getByLabel("Title", { exact: true }).fill("Discard this draft");
     await feed.getByRole("button", { name: "Cancel", exact: true }).click();
-    await nav.getByRole("button", { name: "Roster", exact: true }).click();
-    await nav
-      .getByRole("button", { name: "Announcements", exact: true })
-      .click();
+    await goToTeamPage(page, "Roster");
+    await goToTeamPage(page, "Announcements");
     await compose.click();
     await feed
       .getByLabel("Title", { exact: true })

@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
+import { goToTeamPage, openTeamMenu, teamSections } from "./team-navigation";
 const path = process.env.TEAMSTATS_FINISHED_FIXTURE ?? "";
 const fixture =
   path && existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
@@ -37,20 +38,10 @@ async function signed(
     { f: fixture, role, filesGateway },
   );
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Team section" });
-  const sections = ["Games", "Practices", "Announcements", "Roster"];
-  await expect(nav.getByRole("button")).toHaveText(sections);
-  await expect(
-    nav.getByRole("button", { name: sections[0], exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-  if (role === "player")
-    await expect(
-      page.getByRole("button", { name: "Manage team", exact: true }),
-    ).toHaveCount(0);
-  if (role === "owner")
-    await expect(
-      page.getByRole("button", { name: "Manage team", exact: true }),
-    ).toBeVisible();
+  const nav = await openTeamMenu(page);
+  await expect(nav.getByRole("button")).toHaveText([...teamSections]);
+  await expect(nav.getByRole("button", { name: "Announcements", exact: true })).toHaveAttribute("aria-current", "page");
+
 }
 async function plans() {
   const reply = await fetch(fixture.apiRoot + "/rest/v1/rpc/web_plan_list", {
@@ -81,7 +72,7 @@ test("player opens independently shared PDF and retained history without editing
   const plan = load("plan-journey.local.json");
   const current = (await plans())[0].revision;
   await signed(page, "player");
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
+  await goToTeamPage(page, "Practices");
   await page.getByRole("button").filter({ hasText: plan.title }).click();
   const section = page.locator(".shared-practice-plan");
   await expect(
@@ -117,7 +108,7 @@ for (const mode of ["in one click", "after recovering a lost upload reply", "aft
   const plan = load("plan-journey.local.json");
   const current = (await plans())[0].revision;
   await signed(page, "manager");
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
+  await goToTeamPage(page, "Practices");
   await page.getByRole("button").filter({ hasText: plan.title }).click();
   let section = page.locator(".shared-practice-plan");
   await section
@@ -150,7 +141,7 @@ for (const mode of ["in one click", "after recovering a lost upload reply", "aft
     });
     await page.reload();
     await signed(page, "manager");
-    await page.getByRole("button", { name: "Practices", exact: true }).click();
+    await goToTeamPage(page, "Practices");
     await page.getByRole("button").filter({ hasText: plan.title }).click();
     section = page.locator(".shared-practice-plan");
     await section
@@ -188,7 +179,7 @@ for (const mode of ["in one click", "after recovering a lost upload reply", "aft
   expect((await plans())[0].revision).toBe(current + 1);
   const viewer = await browser.newPage();
   await signed(viewer, "player");
-  await viewer.getByRole("button", { name: "Practices", exact: true }).click();
+  await goToTeamPage(viewer, "Practices");
   await viewer.getByRole("button").filter({ hasText: plan.title }).click();
   await viewer.getByRole("button", { name: "Open PDF version " + (current + 1), exact: true }).click();
   await expect(viewer.locator("iframe[title='Shared practice plan PDF']")).toHaveAttribute("src", /^blob:/);
@@ -206,6 +197,7 @@ for (const width of [390, 1024, 1440])
       reducedMotion: "reduce",
     });
     await signed(page, "player");
+    await goToTeamPage(page, "Games");
     await page.getByRole("button", { name: "Season", exact: true }).click();
     await page
       .getByRole("combobox", { name: "Results season", exact: true })
@@ -257,15 +249,14 @@ for (const width of [390, 1024, 1440])
     }
     await screenshot(page, "season-results-" + width);
     if (width === 390) {
-      const nav = page.getByRole("navigation", { name: "Team section" });
-      await nav.getByRole("button", { name: "Roster", exact: true }).click();
+      await goToTeamPage(page, "Roster");
       await expect(
         page.getByRole("heading", { name: "Roster", exact: true }),
       ).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Add player", exact: true }),
       ).toHaveCount(0);
-      await nav.getByRole("button", { name: "Games", exact: true }).click();
+      await goToTeamPage(page, "Games");
       await expect(page.locator(".published-results")).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Review & history", exact: true }),
@@ -286,7 +277,7 @@ test("actual local Edge relay supports browser preflight and verified PDF viewin
     "player",
     "http://127.0.0.1:55880/functions/v1/teamstats-files",
   );
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
+  await goToTeamPage(page, "Practices");
   await page.getByRole("button").filter({ hasText: plan.title }).click();
   await page
     .getByRole("button", { name: "Open PDF version " + current, exact: true })
@@ -300,7 +291,7 @@ test("a refused PDF reservation releases pending controls without blind writes",
 }) => {
   const plan = load("plan-journey.local.json");
   await signed(page, "manager");
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
+  await goToTeamPage(page, "Practices");
   await page.getByRole("button").filter({ hasText: plan.title }).click();
   const section = page.locator(".shared-practice-plan");
   await expect(section.getByRole("button", { name: "Share saved builder plan" })).toHaveCount(0);
@@ -392,7 +383,7 @@ test("confirmed absent pre-storage upload releases controls and starts a fresh o
 }) => {
   const plan = load("plan-journey.local.json");
   await signed(page, "manager");
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
+  await goToTeamPage(page, "Practices");
   await page.getByRole("button").filter({ hasText: plan.title }).click();
   const section = page.locator(".shared-practice-plan");
   await section
@@ -472,6 +463,9 @@ test("unconfirmed season creation retains its identity across navigation until a
   page,
 }) => {
   await signed(page, "owner");
+  await goToTeamPage(page, "Settings");
+  await expect(page.getByRole("button", { name: "Manage team", exact: true })).toBeVisible();
+  await goToTeamPage(page, "Games");
   await page.locator("summary").filter({ hasText: "Season setup" }).click();
   const name = "TEST ONLY season recovery " + randomUUID().slice(0, 8);
   await page.getByLabel("Season name", { exact: true }).fill(name);
@@ -498,8 +492,8 @@ test("unconfirmed season creation retains its identity across navigation until a
       body: JSON.stringify({ code: "SYNTHETIC_OFFLINE" }),
     }),
   );
-  await page.getByRole("button", { name: "Practices", exact: true }).click();
-  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await goToTeamPage(page, "Practices");
+  await goToTeamPage(page, "Games");
   await page.locator("summary").filter({ hasText: "Season setup" }).click();
   await page.getByLabel("Season name", { exact: true }).fill(name);
   await expect(
