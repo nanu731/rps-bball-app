@@ -68,11 +68,12 @@ import {
 } from "./ui.tsx";
 import type { NavigationGuard } from "./ui.tsx";
 const CONFIG = "teamstats-web-public-config";
-type TeamWork = { kind: "chart" | "practice" | "review"; target: string; title: string; date: string;
+type TeamWork = { kind: "box" | "chart" | "practice" | "review"; target: string; title: string; date: string;
   reason: "assigned" | "clock" | "review" | "correction"; hoop: string | null; saved_at: string; session: string | null };
 const isAssignment = (work: TeamWork) => work.reason === "assigned" || work.reason === "clock";
 const workAction = (work: TeamWork) => work.reason === "review" ? "Review saved entries" :
   work.reason === "correction" ? "Review correction request" : work.reason === "clock" ? "Open assigned game clock"
+    : work.kind === "box" ? "Open assigned box score stats"
     : work.hoop ? "Open assigned " + shootingHoopLabel(work.hoop).toLowerCase() : "Open assigned game chart";
 const kinds = Object.keys(KIND_LABEL) as Kind[];
 const capabilityLabel = (cap: string) =>
@@ -1038,7 +1039,7 @@ function SharedTeam({
     [workIssue, setWorkIssue] = useState(false),
     [workRefresh, refreshWork] = useState(0),
     [workExpanded, setWorkExpanded] = useState(false),
-    [reviewLink, setReviewLink] = useState(false),
+    [gameShortcut, setGameShortcut] = useState<"box" | "review" | null>(null),
     [gameSearch, setGameSearch] = useState(""),
     [adminTarget, setAdminTarget] = useState(""),
     [adminCap, setAdminCap] = useState("sessions.record"),
@@ -1098,14 +1099,21 @@ function SharedTeam({
     return () => { current = false; };
   }, [accessRevision, section, chartGame, game, workRefresh]);
 
-  async function openWork(item: TeamWork) {
+  function workKey(item: TeamWork) {
+    // A rostered chart seat keeps its identity when the first chart is created.
+    const chartSeat = item.kind === "chart" && item.reason === "assigned" &&
+      games.some((g) => g.id === item.target && g.game_roster);
+    return [item.kind, item.target, item.reason, item.hoop, chartSeat ? null : item.session].join(":");
+  }
+  async function openWork(selectedWork: TeamWork) {
     if (!navigationGuard.current()) return;
     setWorkIssue(false);
     try {
       const current = await loadWork();
       setWork(current);
-      if (!current.some((entry) => entry.target === item.target && entry.kind === item.kind &&
-          entry.reason === item.reason && entry.hoop === item.hoop && entry.session === item.session)) {
+      const selectedKey = workKey(selectedWork);
+      const item = current.find((entry) => workKey(entry) === selectedKey);
+      if (!item) {
         setError("This assignment or review is no longer available. Choose from the current team work.");
         return;
       }
@@ -1120,10 +1128,10 @@ function SharedTeam({
       const selected = games.find((candidate) => candidate.id === item.target);
       if (!selected) throw Error("This game is no longer available.");
       setGame(selected);
-      setReviewLink(item.kind === "review");
+      setGameShortcut(item.kind === "review" || item.kind === "box" ? item.kind : null);
       setChartGame(item.kind === "chart" ? selected : null);
       setChartShortcut(item.kind === "chart" ? item.session ?? "" : "");
-      setSection(item.kind === "review" ? "Game stats" : "Published results");
+      setSection(item.kind === "chart" ? "Published results" : "Game stats");
     } catch (problem) {
       if (problem instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(problem.code)) conceal();
       else setError(entryError(problem));
@@ -1153,7 +1161,7 @@ function SharedTeam({
       return;
     }
     setGame(match);
-    setReviewLink(review);
+    setGameShortcut(review ? "review" : null);
     setChartGame(link.kind === "chart" ? match : null);
     setChartShortcut("");
     setSection(review ? "Game stats" : "Published results");
@@ -1539,6 +1547,7 @@ function SharedTeam({
       setShowSeasons(false);
       setCreatingGame(false);
       setManage(false);
+      if (next === "Game stats") { setGame(null); setGameShortcut(null); }
       setSection(next);
       if (readTeamLink(location.hash) || location.hash === "#access-requests")
         history.replaceState(null, "", location.pathname + location.search);
@@ -1903,7 +1912,7 @@ function SharedTeam({
         </section>
       )}
       {section === "Announcements" && !retained && assignmentNotices && work?.some(isAssignment) &&
-        <button onClick={() => navigate("Published results")}>View my assignments</button>}
+        <button onClick={() => navigate("Game stats")}>View my assignments</button>}
       {access && !manage && !creatingGame && !chartGame && !game && ((section === "Announcements" && retained) || section === "Published results" || section === "Game stats") &&
         (retained || work?.length || workIssue) ? (
         <section aria-label="Team work">
@@ -1913,7 +1922,7 @@ function SharedTeam({
             <button type="button" onClick={() => {
               if (!navigationGuard.current()) return;
               if (!retained.session && retained.game) {
-                setReviewLink(false);
+                setGameShortcut(null);
                 setGame(retained.game);
                 setSection("Game stats");
               } else {
@@ -1941,9 +1950,9 @@ function SharedTeam({
             <ul className="ledger-rows">{work?.slice(0, workExpanded ? undefined :
                 work.filter(isAssignment).length > 1 ? work.filter(isAssignment).length : 1)
               .map((item) => (
-                <li key={[item.kind,item.target,item.reason,item.hoop,item.session].join(":")}>
+                <li key={workKey(item)}>
                   <strong>{item.title}</strong> · {item.date}{item.hoop ? ` · ${shootingHoopLabel(item.hoop)}` : ""}
-                  <p>Last team update <time dateTime={item.saved_at}>{new Date(item.saved_at).toLocaleString()}</time>.</p>
+                  <p>{isAssignment(item) && !item.session ? "Game created" : "Last team update"} <time dateTime={item.saved_at}>{new Date(item.saved_at).toLocaleString()}</time>.</p>
                   <button type="button" onClick={() => void openWork(item)}>{workAction(item)}</button>
                 </li>
               ))}</ul>
@@ -1957,11 +1966,11 @@ function SharedTeam({
         <nav className="actions session-launch" aria-label="Game workspace">
           {access.can_propose_stats && <button type="button" className="primary" onClick={() => {
             if (!navigationGuard.current()) return;
-            setGame(null); setReviewLink(false); setSection("Game stats"); setCreatingGame(true);
+            setGame(null); setGameShortcut(null); setSection("Game stats"); setCreatingGame(true);
           }}><Icon name="plus" />Add game</button>}
           <button type="button" onClick={() => {
             if (!navigationGuard.current()) return;
-            setReviewLink(false);
+            setGameShortcut(null);
             setSection(section === "Game stats" ? "Published results" : "Game stats");
           }}>{section === "Game stats" ? "View results" : "Record stats"}</button>
         </nav>
@@ -2052,13 +2061,13 @@ function SharedTeam({
               if (navigationGuard.current()) setGame(null);
             }}
           >
-            {reviewLink ? "Back to game reviews" : "Back to team games"}
+            {gameShortcut === "review" ? "Back to game reviews" : "Back to team games"}
           </button>
           <SharedGame
             key={`${actor}:${game.id}`}
             server={server}
             game={game}
-            initialReview={reviewLink}
+            initialShortcut={gameShortcut}
             actor={actor}
             access={access}
             roster={game.game_roster?.filter(player => player.available) ?? roster}
@@ -2121,7 +2130,7 @@ function SharedTeam({
                   {access.is_owner && <details><summary>Assign managers (optional)</summary><CreateGameAssignments server={server} team={team.id} box={boxUser} chart={chartUser} onBox={setBoxUser} onChart={setChartUser}/></details>}
                   {duplicateGame && <Notice>
                     {duplicateGame.opponent} is already on the schedule for {duplicateGame.date}.
-                    <button type="button" disabled={busy || uncertain} onClick={() => {setCreatingGame(false); setReviewLink(false); setGame(duplicateGame);}}>Open existing game</button>
+                    <button type="button" disabled={busy || uncertain} onClick={() => {setCreatingGame(false); setGameShortcut(null); setGame(duplicateGame);}}>Open existing game</button>
                   </Notice>}
                   <div className="actions">
                     <button
@@ -2158,7 +2167,7 @@ function SharedTeam({
                   type="button"
                   className="session-row"
                   key={g.id}
-                  onClick={() => {setReviewLink(false);setGame(g);}}
+                  onClick={() => {setGameShortcut(null);setGame(g);}}
                 >
                   <span className="session-title">
                     <strong>{g.opponent}</strong>
@@ -2184,7 +2193,7 @@ function SharedGame({
   navigationGuard,
   server,
   game,
-  initialReview,
+  initialShortcut,
   actor,
   access,
   roster,
@@ -2195,7 +2204,7 @@ function SharedGame({
 }: {
   server: CoreServer;
   game: Game;
-  initialReview?: boolean;
+  initialShortcut: "box" | "review" | null;
   actor: string;
   access: Access;
   roster: Player[];
@@ -2209,7 +2218,7 @@ function SharedGame({
   const [seats, setSeats] = useState<GameSeats | null>(null);
   const [boxEpoch, setBoxEpoch] = useState<number | null>(null);
   const rostered = !!game.game_roster;
-  const boxAllowed = !rostered || seats?.box.user_id === actor;
+  const boxAllowed = !rostered || (seats?.box.user_id === actor && seats.box.eligible);
   const pendingKey = `teamstats-manual-pending:${encodeURIComponent(server.namespace)}:${actor}:${game.team_id}:${game.id}`;
   const [retainedOperation] = useState<PendingOperation | null>(() => {
     try {
@@ -2231,7 +2240,7 @@ function SharedGame({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
-    [view, setView] = useState(initialReview ? "Review & history" : "Accepted summary"),
+    [view, setView] = useState(initialShortcut === "review" ? "Review & history" : "Accepted summary"),
     [kind, setKind] = useState<Kind>("box_scores"),
     [editing, setEditing] = useState<Version | null>(null),
     [manual, setManual] = useState<Manual>({
@@ -2655,6 +2664,13 @@ function SharedGame({
       setBusy(false);
     }
   };
+  const enterAssignedBox = useRef(initialShortcut === "box");
+  useEffect(() => {
+    if (!enterAssignedBox.current || !loaded || !seats || busy) return;
+    enterAssignedBox.current = false;
+    if (!uncertain && boxAllowed) void openWorking("box_scores");
+  }, [loaded, seats, busy, uncertain, boxAllowed]);
+
   const saveWorking = () => {
     if (!editing) return;
     try {

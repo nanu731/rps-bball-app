@@ -1463,6 +1463,65 @@ test("manual game Save waits for the server and prevents duplicate staff writes"
   expect(writes).toBe(1);
 });
 
+test("coach opens the preassigned box and shot stations from Home after visiting a different game", async ({ page }) => {
+  const coach = fixture.actors.coach.id;
+  const suffix = randomUUID().slice(0, 8);
+  const titles = { box: "TEST ONLY box " + suffix, chart: "TEST ONLY chart " + suffix, other: "TEST ONLY other " + suffix };
+  const ids = { box: randomUUID(), chart: randomUUID(), other: randomUUID() };
+  for (const seat of ["box", "chart", "other"] as const) {
+    await rpc("owner", "web_create_assigned_game", {
+      p_team_id: fixture.team, p_game_id: ids[seat], p_opponent: titles[seat],
+      p_date: new Date().toISOString().slice(0, 10), p_home_away: "home", p_game_type: "regularSeason",
+      p_player_ids: fixture.roster, p_box_user_id: seat === "box" ? coach : null, p_chart_user_id: seat === "chart" ? coach : null,
+    });
+  }
+  await signed(page, "coach");
+  await goToTeamPage(page, "Settings");
+  await page.getByLabel("Show my assignments on the home page").check();
+  for (const station of ["box", "new chart", "existing chart"] as const) {
+    const seat = station === "box" ? "box" : "chart";
+    await goToTeamPage(page, "Announcements");
+    await goToTeamPage(page, "Games");
+    await page.getByRole("button", { name: "Record stats", exact: true }).click();
+    const back = page.getByRole("button", { name: "Back to team games", exact: true });
+    if (await back.isVisible()) await back.click();
+    await page.getByRole("button", { name: new RegExp(titles.other) }).click();
+    await expect(page.getByRole("heading", { name: titles.other, exact: true })).toBeVisible();
+    await goToTeamPage(page, "Announcements");
+    await page.getByRole("button", { name: "View my assignments" }).click();
+    const row = page.getByRole("region", { name: "Team work" }).getByRole("listitem").filter({ hasText: titles[seat] });
+    await row.getByRole("button", { name: seat === "box" ? "Open assigned box score stats" : "Open assigned game chart" }).press("Enter");
+    if (seat === "box") {
+      await expect(page.getByRole("heading", { name: titles.box, exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Quick entry", exact: true })).toBeVisible();
+    } else {
+      if (station === "new chart") {
+        await expect(page.getByRole("heading", { name: "Shot recording · " + titles.chart })).toBeVisible();
+        await page.getByRole("button", { name: "Create team shot chart" }).click();
+      }
+      await expect(page.getByRole("heading", { name: titles.chart, exact: true })).toBeVisible();
+      await expect(page.getByRole("group", { name: "Quick player selection" })).toBeVisible();
+    }
+  }
+  const feedRead = () => page.waitForResponse(response =>
+    response.request().method() === "POST" && response.url().endsWith("/rpc/web_team_work"));
+  await Promise.all([feedRead(), goToTeamPage(page, "Announcements")]);
+  await Promise.all([feedRead(), page.getByRole("button", { name: "View my assignments" }).click()]);
+  const previousBox = page.getByRole("region", { name: "Team work" }).getByRole("listitem").filter({ hasText: titles.box });
+  await expect(previousBox).toBeVisible();
+  // Finish the handoff after activation, before the server rechecks the visible item.
+  await page.route("**/rpc/web_team_work", async route => {
+    await rpc("owner", "web_assign_game_seat", {
+      p_team_id: fixture.team, p_game_id: ids.box, p_seat: "box", p_user_id: null, p_expected_revision: 1,
+    });
+    await route.continue();
+  }, { times: 1 });
+  await previousBox.getByRole("button", { name: "Open assigned box score stats" }).press("Enter");
+  await expect(page.getByRole("alert")).toContainText("This assignment or review is no longer available");
+  await expect(previousBox).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Quick entry", exact: true })).toHaveCount(0);
+});
+
 test("recorder holds a bounded chart draft offline and reconciles before sending once", async ({ page, browser }) => {
   await signed(page);
   const title = "TEST ONLY offline chart " + randomUUID().slice(0, 8);

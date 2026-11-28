@@ -198,7 +198,7 @@ export function WebSessions({
     window.addEventListener("focus", refresh);
     return () => { active = false; window.removeEventListener("focus", refresh); };
   }, [server, team, chartGame?.id, actor]);
-  const chartAllowed = !chartGame?.game_roster || chartSeat?.user_id === actor;
+  const chartAllowed = !chartGame?.game_roster || (chartSeat?.user_id === actor && chartSeat.eligible);
   const [useBoxShooting, setUseBoxShooting] = useState(true);
   const [station, setStation] = useState<{ practice: string; occurrence?: ShootingOccurrence; assignedHoop?: string } | null>(null);
   const [online, setOnline] = useState(navigator.onLine);

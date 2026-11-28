@@ -16,6 +16,8 @@ do $$
 declare
   t uuid:='cd000000-0000-4000-8000-000000000001'; owner_id uuid:='ad000000-0000-4000-8000-000000000001';
   manager uuid:='ad000000-0000-4000-8000-000000000002'; coach uuid:='ad000000-0000-4000-8000-000000000004';
+  player uuid:='ad000000-0000-4000-8000-000000000003';
+  coach_box uuid:=gen_random_uuid(); coach_chart uuid:=gen_random_uuid(); cap text; seat text;
   second_manager uuid:='ad000000-0000-4000-8000-000000000005';
   g uuid:=gen_random_uuid(); bad_game uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid();
   p uuid; state jsonb; result jsonb; doc jsonb; v jsonb; item jsonb; acl bigint; session_epoch bigint;
@@ -27,12 +29,12 @@ begin
   acl:=(public.team_access(t)->>'access_revision')::bigint;
   p:=public.team_save_roster(p_team_id=>t,p_display_name=>'TEST ONLY A',p_jersey_number=>'7',p_expected_access_revision=>acl);
   acl:=(public.team_access(t)->>'access_revision')::bigint;
-  begin perform public.web_create_assigned_game(t,bad_game,current_date,'TEST ONLY','home','regularSeason',array[p],manager,coach);
-    raise exception 'Assigned coach or partly created game'; exception when insufficient_privilege then null; end;
+  begin perform public.web_create_assigned_game(t,bad_game,current_date,'TEST ONLY','home','regularSeason',array[p],manager,player);
+    raise exception 'Assigned player or partly created game'; exception when insufficient_privilege then null; end;
   if exists(select 1 from public.games where id=bad_game) then raise exception 'Partial creation'; end if;
   perform public.web_create_assigned_game(t,g,current_date,'TEST ONLY','home','regularSeason',array[p],manager,null);
   state:=public.web_game_seats(t,g);
-  if state#>>'{box,user_id}'<>manager::text or state#>'{chart,user_id}'<>'null'::jsonb or jsonb_array_length(state->'candidates')<>3 then raise exception 'Wrong initial seats'; end if;
+  if state#>>'{box,user_id}'<>manager::text or state#>'{chart,user_id}'<>'null'::jsonb or jsonb_array_length(state->'candidates')<>4 then raise exception 'Wrong initial seats'; end if;
   perform pg_temp.sign_in(3);
   if public.web_game_seats(t,g)#>>'{box,eligible}'<>'false' then raise exception 'Player can claim'; end if;
   begin perform public.web_assign_game_seat(t,g,'chart','ad000000-0000-4000-8000-000000000003',0);
@@ -78,5 +80,50 @@ begin
   perform pg_temp.sign_in(5);
   begin perform public.web_session_command(t,gen_random_uuid(),'save_shared',sid,1,acl,doc,jsonb_build_object('assignment_revision',session_epoch)); raise exception 'ABA chart save'; exception when sqlstate 'PT409' then null; end;
   perform public.web_session_command(t,gen_random_uuid(),'save_shared',sid,1,acl,doc,jsonb_build_object('assignment_revision',session_epoch+2));
+
+  perform pg_temp.sign_in(1);
+  perform public.web_create_assigned_game(t,coach_box,current_date,'TEST ONLY box','home','regularSeason',array[p],coach,null);
+  perform public.web_create_assigned_game(t,coach_chart,current_date,'TEST ONLY chart','away','regularSeason',array[p],null,coach);
+  if not public.web_game_seat_candidates(t) @> jsonb_build_array(jsonb_build_object('id',coach,'box',true,'chart',true))
+    then raise exception 'Owner cannot pick coach for both types of assignment'; end if;
+  perform pg_temp.sign_in(4);
+  state:=public.web_team_work(t);
+  if jsonb_array_length(state)<>2 or not state @> jsonb_build_array(
+    jsonb_build_object('kind','box','target',coach_box,'reason','assigned','session',null),
+    jsonb_build_object('kind','chart','target',coach_chart,'reason','assigned','session',null))
+    then raise exception 'Missing coach seats before recording'; end if;
+  begin perform public.web_assign_game_seat(t,coach_chart,'box',coach,0); raise exception 'Coach claimed both seats'; exception when sqlstate 'PT409' then null; end;
+  begin perform public.web_assign_game_seat(t,g,'chart',coach,3); raise exception 'Coach replaced another recorder'; exception when insufficient_privilege then null; end;
+  perform pg_temp.sign_in(5);
+  state:=public.web_team_work(t);
+  if jsonb_array_length(state)<>1 or not state @> jsonb_build_array(jsonb_build_object('kind','chart','target',g,'session',sid,'reason','assigned'))
+    then raise exception 'Existing assigned chart must link to its session once'; end if;
+  perform pg_temp.sign_in(1);
+  perform public.web_assign_game_seat(t,g,'chart',coach,3);
+  perform pg_temp.sign_in(5);
+  state:=public.web_team_work(t);
+  if jsonb_array_length(state)<>1 or state->0->>'reason'<>'clock' then raise exception 'Handed-off chart lost independent clock assignment'; end if;
+
+  foreach cap in array array['stats.record','stats.publish','sessions.record','sessions.publish'] loop
+    seat:=case when cap like 'stats.%' then 'box' else 'chart' end;
+    perform pg_temp.sign_in(1);
+    perform public.team_set_capability(t,coach,cap,false,(public.team_access(t)->>'access_revision')::bigint);
+    begin perform public.web_assign_game_seat(t,case seat when 'box' then coach_box else coach_chart end,seat,coach,1);
+      raise exception 'Partial capabilities allowed % assignment',seat; exception when insufficient_privilege then null; end;
+    perform pg_temp.sign_in(4);
+    if public.web_team_work(t) @> jsonb_build_array(jsonb_build_object('kind',seat,'reason','assigned'))
+      then raise exception 'Seat still appears without %',cap; end if;
+    perform pg_temp.sign_in(1);
+    perform public.team_set_capability(t,coach,cap,true,(public.team_access(t)->>'access_revision')::bigint);
+    perform public.team_set_capability(t,player,cap,true,(public.team_access(t)->>'access_revision')::bigint);
+  end loop;
+  perform pg_temp.sign_in(3);
+  if public.web_game_seats(t,g)#>>'{box,eligible}'<>'false' or public.web_game_seats(t,g)#>>'{chart,eligible}'<>'false'
+    or public.web_team_work(t)<>'[]' then raise exception 'Grants alone made player eligible'; end if;
+  perform pg_temp.sign_in(1);
+  perform public.team_set_membership(t,coach,'removed',(public.team_access(t)->>'access_revision')::bigint);
+  begin perform public.web_assign_game_seat(t,coach_box,'box',coach,1); raise exception 'Removed coach eligible'; exception when insufficient_privilege then null; end;
+  perform pg_temp.sign_in(4);
+  begin perform public.web_team_work(t); raise exception 'Removed coach read assignments'; exception when insufficient_privilege then null; end;
 end $$;
 rollback;
