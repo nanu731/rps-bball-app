@@ -32,5 +32,10 @@ begin
   perform pg_temp.sign_in(3);
   if public.web_results(t,p_game_id=>g)#>'{games,0,game_roster}' is distinct from result->'game_roster' then raise exception 'Wrong game readback'; end if;
   begin perform public.web_create_rostered_game(t,gen_random_uuid(),current_date,'TEST ONLY opponent','home','regularSeason',array[p]); raise exception 'Player created game'; exception when insufficient_privilege then null; end;
+  begin perform public.web_add_game_player(t,g,bench); raise exception 'Player changed availability'; exception when insufficient_privilege then null; end;
+  perform pg_temp.sign_in(2);
+  result:=public.web_add_game_player(t,g,bench);
+  if not result->'game_roster' @> jsonb_build_array(jsonb_build_object('id',bench,'available',true,'selectedAtCreation',false)) or result is distinct from public.web_add_game_player(t,g,bench) then
+    raise exception 'Substitution did not retain roster history or retry safely'; end if;
 end $$;
 rollback;

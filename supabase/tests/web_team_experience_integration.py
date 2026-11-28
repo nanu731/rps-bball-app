@@ -53,6 +53,7 @@ def run(sql):
     denied('outsider cannot open a team draft',lambda:rpc(outsider,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores'))
     denied('player cannot open a draft',lambda:rpc(player,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores'))
     roster=rpc(owner,'team_save_roster',p_team_id=team,p_display_name='TEST ONLY player',p_jersey_number='0',p_expected_access_revision=access(owner)['access_revision'])
+    game_seat_race(rpc, team, owner, manager, roster)
     chart_box_contract(rpc, access, team, owner, coach, manager, player, outsider, roster)
     spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, player, outsider, roster)
     version=rpc(coach,'stats_open_draft',p_team_id=team,p_game_id=game['id'],p_dataset_type='box_scores')
@@ -171,6 +172,28 @@ def run(sql):
     sql(f"update public.team_memberships set status='removed' where team_id='{team}' and user_id='{coach}';")
     denied('removed staff member denied current access',lambda:access(coach))
     denied('removed staff member cannot read roster',lambda:roster_for(coach))
+
+def game_seat_race(rpc, team, owner, manager, roster):
+    from threading import Barrier
+    game = str(uuid.uuid4())
+    rpc(owner, 'web_create_rostered_game', p_team_id=team, p_game_id=game,
+        p_date='2037-01-01', p_opponent='TEST ONLY competing claims', p_home_away='home',
+        p_game_type='regularSeason', p_player_ids='{'+roster+'}')
+    start = Barrier(2)
+    def compete(actor):
+        start.wait(timeout=10)
+        try:
+            rpc(actor, 'web_assign_game_seat', p_team_id=team, p_game_id=game, p_seat='box',
+                p_user_id=actor, p_expected_revision=0)
+            return actor
+        except RuntimeError as error:
+            assert str(error) in ('SQLSTATE 42501', 'SQLSTATE PT409')
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        winners = [actor for actor in pool.map(compete, [manager, owner]) if actor]
+    state = rpc(owner, 'web_game_seats', p_team_id=team, p_game_id=game)
+    assert winners == [state['box']['user_id']] and state['box']['revision'] == 1 and state['chart']['user_id'] is None
+    print('PASS exactly one simultaneous manager claim commits', flush=True)
+
 
 def chart_box_contract(rpc, access, team, owner, coach, manager, viewer, outsider, roster):
     def uid(): return str(uuid.uuid4())
@@ -666,6 +689,8 @@ if __name__ == '__main__':
     pg.sql(target, Path(__file__).with_name('web_announcements.sql').read_text())
     pg.sql(target, Path(__file__).with_name('web_game_save.sql').read_text())
     pg.sql(target, Path(__file__).with_name('web_game_roster.sql').read_text())
+    pg.sql(target, Path(__file__).with_name('web_game_seats.sql').read_text())
+    pg.sql(target, Path(__file__).with_name('web_game_report.sql').read_text())
     run(sql)
     assert pg.snapshot(source)==before
     print('Synthetic web permission contracts passed; original recovery fixture preserved.')
