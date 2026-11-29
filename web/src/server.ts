@@ -142,9 +142,13 @@ export class ServerError extends Error {
       !["42501", "401", "403", "PT409", "409", "40001", "22023", "PT503", "PGRST202", "42883"].includes(code);
   }
 }
+export function isProductionSite(site = globalThis.location?.hostname) {
+  return site === "rps-teamstats.pages.dev" || site?.endsWith(".rps-teamstats.pages.dev");
+}
+
 export function publicConfiguration(url: string, key: string, site = globalThis.location?.hostname) {
   const u = new URL(url);
-  if ((site === "rps-teamstats.pages.dev" || site?.endsWith(".rps-teamstats.pages.dev")) &&
+  if (isProductionSite(site) &&
       u.origin !== "https://avtntkxbcualgivlkeyx.supabase.co") {
     throw Error("The team site is connected to the wrong database.");
   }

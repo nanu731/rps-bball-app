@@ -23,6 +23,7 @@ import { PreviewHome } from "./PreviewHome.tsx";
 import { Practice } from "./Practice.tsx";
 import { readPreference, rememberPreference } from "./team-tools.ts";
 import { Connected } from "./Connected.tsx";
+import { isProductionSite } from "./server.ts";
 import { GameChoices, Empty, Icon, Notice, Tabs, TeamLogo, download, taskLabel } from "./ui.tsx";
 const tabletPreview = import.meta.env.MODE === "tablet-preview";
 const localTools =
@@ -834,7 +835,7 @@ export default function App() {
           )}
         </main>
       </div>
-      <footer className="app-footer">TeamStats · Test version</footer>
+      <footer className="app-footer">{isProductionSite() ? "TeamStats" : "TeamStats · Test version"}</footer>
     </div>
   );
 }
