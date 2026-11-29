@@ -647,6 +647,48 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     denied('player cannot add hoop shots','42501',lambda:rpc(viewer,'web_save_shared_spot_hoop',**args))
     denied('hoop save preserves assignment','42501',lambda:rpc(coach,'web_save_shared_spot_hoop',**(args|{'p_command_id':uid()})))
     assert len(rpc(viewer,'web_plan_list',p_team_id=team,p_practice_id=practice))==1
+    # An offline recorder can finish their already claimed hoop after the coach ends practice.
+    base = dict(p_team_id=team, p_session_id=practice)
+    def finish(actor, revision, allow=False, reviewed=None):
+        return rpc(actor, 'web_end_practice', **base, p_expected_revision=revision,
+                   p_allow_pending=allow, p_expected_pending=reviewed)
+    def signoff(actor, hoop, count, token, reopen=False):
+        return rpc(actor, 'web_reopen_practice_hoop' if reopen else 'web_confirm_practice_hoop',
+                   **base, p_hoop=hoop, p_expected_count=count, p_expected_version=token)
+    def shared_save(actor, hoop, count, rows):
+        return rpc(actor, 'web_save_shared_spot_hoop', **base, p_hoop=hoop, p_expected_count=count,
+                   p_observations=rows, p_command_id=uid())
+    first_token = state(manager)['practice_finish']['hoop_versions'][long_hoop]
+    denied('player cannot end practice', '42501', lambda: finish(viewer, 2))
+    denied('another manager cannot confirm the recorder’s iPad', '42501', lambda: signoff(coach,long_hoop,4,first_token))
+    denied('cannot sign off stale count', 'PT409', lambda: signoff(manager,long_hoop,3,first_token))
+    assert signoff(manager,long_hoop,4,first_token)['confirmed_hoops']==[long_hoop]
+    assert rpc(manager,'web_save_shared_spot_hoop',**args)==ack
+    other_hoop = long_hoop.replace('Hoop 1','Hoop 2',1)
+    shared_save(coach,other_hoop,0,start_group(other_hoop,second))
+    other_token = state(coach)['practice_finish']['hoop_versions'][other_hoop]
+    active = state(viewer)['practice_finish']
+    assert active['hoop_versions']=={} and active['pending_hoops']==[other_hoop] and not active['ended_at']
+    latest = active['revision']
+    denied('stale end cannot discard a recently claimed hoop','PT409',lambda:finish(owner,latest-1,True))
+    denied('end needs explicit acknowledgement of pending hoop','PT409',lambda:finish(owner,latest))
+    denied('partial end needs the exact pending list','PT409',lambda:finish(owner,latest,True,'{}'))
+    ended = finish(owner,latest,True,'{'+other_hoop+'}')
+    assert ended['ended_at'] and state(viewer)['practice_finish']['ended_at']==ended['ended_at']
+    assert finish(owner,latest,True,'{'+other_hoop+'}')['ended_at']==ended['ended_at']
+    denied('closed station requires explicit reopen before a new save','PT409',
+           lambda:shared_save(manager,long_hoop,4,[attempt(long_hoop,roster)]))
+    denied('cannot start an unclaimed hoop after practice ends','PT409',
+           lambda:shared_save(coach,'Hoop 3',0,start_group('Hoop 3',second)))
+    delayed = attempt(other_hoop,second,'1')
+    shared_save(coach,other_hoop,3,[delayed])
+    assert records(state(viewer))[-1]['id']==delayed['id'] and state(viewer)['practice_finish']['pending_hoops']==[other_hoop]
+    assert not signoff(coach,other_hoop,4,other_token)['pending_hoops']
+    assert state(viewer)['practice_finish']['confirmed_hoops']==sorted([long_hoop,other_hoop])
+    reopened = signoff(manager,long_hoop,4,first_token,True)
+    denied('stale signoff cannot close a reopened station','PT409',lambda:signoff(manager,long_hoop,4,first_token))
+    assert not signoff(manager,long_hoop,4,reopened['hoop_versions'][long_hoop])['pending_hoops']
+    print('PASS partial report, late save, individual signoffs, explicit correction, replay and accepted player readback',flush=True)
     # A previously submitted plan can be fixed once, and clearing its last row cannot leave stale instructions current.
     practice=uid()
     new=deepcopy(plan);new['session']['id']=practice
@@ -658,6 +700,12 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     command(manager,'save_shared',state(manager)['session']['revision'],blank,{'assignment_revision':1})
     old_plans=rpc(viewer,'web_plan_list',p_team_id=team,p_practice_id=practice)
     assert old_plans and not any(p['is_current'] for p in old_plans) and state(viewer)['document']['session']['plan']==[]
+    base['p_session_id'] = practice
+    rpc(coach,'web_append_shared_practice_activity',**base,p_command_id=uid(),p_name='Warm-up')
+    ready = state(coach)
+    assert finish(coach,ready['session']['revision'])['pending_hoops']==[]
+    assert records(state(viewer))[-1]['note']=='Warm-up' and state(viewer)['practice_finish']['ended_at']
+    print('PASS activities-only practice can finish and reopen for a player',flush=True)
     print('PASS immediate plan/hoop/activity sharing, historical editing, duplicate/stale saves and player restrictions',flush=True)
 
 
