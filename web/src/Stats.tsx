@@ -31,20 +31,28 @@ async function statsIdentity(server: CoreServer, team: string, actor: string) {
   return { ownPlayer: links[0]?.player_id.toLowerCase() ?? "", playerView: !staff.can_post };
 }
 
+const rosterLinkHelp = "Ask the team owner to connect your account to your name on the roster so you can see your stats.";
+
 export function ProfileStatsShortcut({ server, team, actor, onOpen, onDenied }: {
   server: CoreServer; team: string; actor: string; onOpen: () => void; onDenied: () => void;
 }) {
-  const [linked, setLinked] = useState(false);
+  const [state, setState] = useState<"idle" | "linked" | "unlinked" | "error">("idle");
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let current = true;
+    setState("idle");
     statsIdentity(server, team, actor).then(({ ownPlayer, playerView }) => {
-      if (current) setLinked(playerView && !!ownPlayer);
+      if (current && playerView) setState(ownPlayer ? "linked" : "unlinked");
     }).catch((error) => {
-      if (current && accessDenied(error)) onDenied();
+      if (!current) return;
+      if (accessDenied(error)) onDenied();
+      else setState("error");
     });
     return () => { current = false; };
-  }, [server, team, actor]);
-  return linked ? <button type="button" onClick={onOpen}>View my stats</button> : null;
+  }, [server, team, actor, attempt]);
+  if (state === "error") return <Notice error>Couldn’t check your roster link. <button type="button" onClick={() => retry(n => n + 1)}>Try again</button></Notice>;
+  if (state === "unlinked") return <p>{rosterLinkHelp}</p>;
+  return state === "linked" ? <button type="button" onClick={onOpen}>View my stats</button> : null;
 }
 
 const averages = ["PTS", "REB", "AST", "STL", "BLK", "TOV"] as const;
@@ -312,12 +320,11 @@ export function Stats({
             <button onClick={() => retry((n) => n + 1)}>Retry stats</button>
           </Notice>
         ) : personal && ownPlayer === "" ? (
-          <p>
-            Your account is approved. Ask the team owner to link it to your
-            roster entry to see your stats here.
-          </p>
+          <p>{rosterLinkHelp}</p>
         ) : !data || !setup ? (
           <p role="status">Loading stats…</p>
+        ) : personal && !averageRows.length && !personalGames.length ? (
+          <p>No game stats recorded yet.</p>
         ) : (
           <>
             {!personal && playerView && <h2>Team stats</h2>}

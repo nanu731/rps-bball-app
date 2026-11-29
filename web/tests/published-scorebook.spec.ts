@@ -42,10 +42,13 @@ test("the printed scorebook contains only the selected published game or season"
     ]),
   ];
   let mismatchedSnapshot = false;
+  let failRosterLookup = false;
   await page.route(api + "/**", async (route) => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
     const name = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    if (name === "team_player_accounts" && failRosterLookup)
+      return route.fulfill({ headers, status: 400, json: { code: "PGRST000" } });
     const replies: Record<string, unknown> = {
       user: account,
       web_signup_status: { has_access: true, configured: true, request: null },
@@ -205,24 +208,31 @@ test("the printed scorebook contains only the selected published game or season"
 
   seasons = [season];
   linkedPlayer = "test-current-athlete";
-  await goToTeamPage(page, "Announcements");
-  await goToTeamPage(page, "Stats");
+  await goToTeamPage(page, "My profile");
+  await page.getByRole("button", { name: "View my stats" }).click();
+  await expect(stats.getByRole("button", {name:"My stats", exact:true})).toHaveAttribute("aria-current", "page");
   await expect(stats.getByLabel("Games included")).toHaveValue("season:"+season.id);
   await expect(stats.getByRole("heading",{name:/#03 TEST ONLY athlete/})).toBeVisible();
-  await expect(stats.getByText("No personal box score recorded for these games yet.")).toBeVisible();
-  await expect(stats.getByText(/Ask the team owner to link/)).toHaveCount(0);
+  await expect(stats.getByText("No game stats recorded yet.")).toBeVisible();
+  await expect(stats.getByText(/Ask the team owner to connect/)).toHaveCount(0);
   await expect(stats.getByRole("heading",{name:"Recent games"})).toHaveCount(0);
   linkedPlayer = "";
-  const lookup = page.waitForResponse(response => response.url().includes("/team_player_accounts?"));
+  failRosterLookup = true;
   await goToTeamPage(page, "My profile");
-  await lookup;
+  const guidance = page.getByText(/Ask the team owner to connect/);
+  const retry = page.getByRole("button", {name:"Try again", exact:true});
+  await expect(retry).toBeVisible();
+  await expect(guidance).toHaveCount(0);
+  failRosterLookup = false;
+  await retry.click();
+  await expect(guidance).toBeVisible();
   await expect(page.getByRole("button", { name: "View my stats" })).toHaveCount(0);
   await goToTeamPage(page, "Stats");
   await expect(stats.getByRole("button", { name: "Team stats", exact: true })).toHaveAttribute("aria-current", "page");
   await practices.click();
   await expect(stats.getByText("4 made · 1 missed · 5 attempts")).toBeVisible();
   await stats.getByRole("button",{name:"My stats"}).click();
-  await expect(stats.getByText(/Ask the team owner to link/)).toBeVisible();
+  await expect(stats.getByText(/Ask the team owner to connect/)).toBeVisible();
   await expect(categories).toHaveCount(0);
   await expect(stats.getByRole("table")).toHaveCount(0);
   await stats.getByRole("button",{name:"Team stats"}).click();
