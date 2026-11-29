@@ -142,8 +142,12 @@ export class ServerError extends Error {
       !["42501", "401", "403", "PT409", "409", "40001", "22023", "PT503", "PGRST202", "42883"].includes(code);
   }
 }
-export function publicConfiguration(url: string, key: string) {
+export function publicConfiguration(url: string, key: string, site = globalThis.location?.hostname) {
   const u = new URL(url);
+  if ((site === "rps-teamstats.pages.dev" || site?.endsWith(".rps-teamstats.pages.dev")) &&
+      u.origin !== "https://avtntkxbcualgivlkeyx.supabase.co") {
+    throw Error("The team site is connected to the wrong database.");
+  }
   if (
     !(
       (u.protocol === "https:" && u.hostname.endsWith(".supabase.co")) ||

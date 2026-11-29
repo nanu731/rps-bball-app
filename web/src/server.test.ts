@@ -30,6 +30,14 @@ test("browser configuration rejects secret keys and arbitrary destinations", () 
     publicConfiguration("https://example.supabase.co/path", legacy("anon")),
   );
 });
+test("the permanent site and its deployment aliases only accept the production database", () => {
+  const key = "sb_publishable_TEST_ONLY_PUBLIC_KEY";
+  for (const host of ["rps-teamstats.pages.dev", "release.rps-teamstats.pages.dev"]) {
+    assert.throws(() => publicConfiguration("https://example.supabase.co", key, host));
+    assert.equal(publicConfiguration("https://avtntkxbcualgivlkeyx.supabase.co", key, host).url,
+      "https://avtntkxbcualgivlkeyx.supabase.co");
+  }
+});
 test("shared count decoding never rounds Int64 values or converts missing to zero", () => {
   assert.equal(safeValue(null), "");
   assert.equal(safeValue(0), "0");
