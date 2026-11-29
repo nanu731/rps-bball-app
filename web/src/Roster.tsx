@@ -1,3 +1,4 @@
+import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useRef, useState } from "react";
 import { entryError, id } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
@@ -79,7 +80,7 @@ export function Roster({
   onPersonal: () => void;
   navigationGuard: NavigationGuard;
 }) {
-  const [data, setData] = useState<RosterReply | null>(null);
+  const [data, setData] = usePageValue<RosterReply | null>("roster", null);
   const [ownPlayer, setOwnPlayer] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState("");
@@ -263,7 +264,8 @@ export function Roster({
           </button>
         </Notice>
       )}
-      {(busy || message) && (
+      {!data && !error && <PageSkeleton label="Loading roster" />}
+      {busy !== "Loading roster…" && (busy || message) && (
         <p role="status" className={busy ? "muted" : "receipt"}>
           {busy || message}
         </p>

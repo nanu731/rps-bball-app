@@ -1,3 +1,4 @@
+import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useState } from "react";
 import { currentObservations, entryError, type Observation, type Player } from "./domain.ts";
 import { shootingFormats } from "./practice-shooting.ts";
@@ -26,18 +27,17 @@ type Attempt = ReturnType<typeof readShots>[number] & { date: string };
 export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
   server: CoreServer; team: string; player?: string; roster: Player[]; onDenied: () => void;
 }) {
-  const [attempts, setAttempts] = useState<Attempt[] | null>(null);
+  const [attempts, setAttempts] = usePageValue<Attempt[] | null>("practice-shots", null, player ?? "team");
   const [error, setError] = useState("");
   const [reload, retry] = useState(0);
-  const [shooter, setShooter] = useState("");
-  const [format, setFormat] = useState("all");
-  const [date, setDate] = useState("all");
+  const [shooter, setShooter] = usePageValue("practice-shooter", "", player ?? "team");
+  const [format, setFormat] = usePageValue("practice-format", "all", player ?? "team");
+  const [date, setDate] = usePageValue("practice-date", "all", player ?? "team");
 
   useEffect(() => {
     let current = true;
     async function load() {
       setError("");
-      setAttempts(null);
       await server.access(team);
       // Join the accepted pointer so a reopened practice still shows the last team save.
       const rows = await server.rows<PracticeRow>("web_sessions",
@@ -67,7 +67,7 @@ export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
   }, [server, team, player, reload]);
 
   if (error) return <Notice error>{error} <button onClick={() => retry(n => n + 1)}>Retry practice stats</button></Notice>;
-  if (!attempts) return <p role="status">Loading practice shooting…</p>;
+  if (!attempts) return <PageSkeleton label="Loading practice shooting" />;
   if (!attempts.length) return <p>{player ? "No practice shooting attempts have been saved for you yet." : "No practice shooting attempts have been saved for this team yet."}</p>;
 
   const labels = new Map(roster.map(p => [p.id.toLowerCase(), p.number ? `#${p.number} ${p.name}` : p.name]));

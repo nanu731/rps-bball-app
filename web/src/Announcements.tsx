@@ -1,3 +1,4 @@
+import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useRef, useState } from "react";
 import { id } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
@@ -32,7 +33,7 @@ export function Announcements({
   navigationGuard,
   onDenied,
 }: Props) {
-  const [feed, setFeed] = useState<Feed | null>(null);
+  const [feed, setFeed] = usePageValue<Feed | null>("announcements", null);
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -82,8 +83,7 @@ export function Announcements({
       })
       .catch((error) => {
         if (!current) return;
-        setFeed(null);
-        if (denied(error)) onDeniedRef.current();
+        if (denied(error)) { setFeed(null); onDeniedRef.current(); }
         else
           setIssue("Announcements couldn’t be loaded. Refresh to try again.");
       })
@@ -254,7 +254,7 @@ export function Announcements({
           </button>
         </div>
       </header>
-      {loading && <p role="status">Loading announcements…</p>}
+      {loading && !feed && <PageSkeleton label="Loading announcements" />}
       {issue && <p role="alert">{issue}</p>}
       {receipt && <p role="status">{receipt}</p>}
       {feed && (

@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { usePageValue } from "./PageMemory.tsx";
 import type { Player } from "./domain.ts";
 import type { Results } from "./results.ts";
 import { trendGames, trendStats, trendValue } from "./stat-trends.ts";
 
 export function StatTrends({ data, roster, player }: { data: Results; roster: Player[]; player?: string }) {
-  const [index, setIndex] = useState(0);
-  const [selected, select] = useState("");
+  const [index, setIndex] = usePageValue("trend-stat", 0, player ?? "team");
+  const [selected, select] = usePageValue("trend-player", "", player ?? "team");
   const subject = player ?? selected;
   const games = useMemo(() => trendGames(data, roster, subject || undefined), [data, roster, subject]);
   if (!games.length) return null;

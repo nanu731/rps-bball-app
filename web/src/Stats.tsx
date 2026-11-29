@@ -1,3 +1,4 @@
+import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useRef, useState } from "react";
 import { averageMetrics, shootingAverages, defaultRanking, playerAverages, rankedRows } from "./stat-ranking.ts";
 import { StatHeader } from "./StatHeader.tsx";
@@ -79,17 +80,17 @@ export function Stats({
   isOwner: boolean;
   onDenied: () => void;
 }) {
-  const [averageView, setAverageView] = useState("Player stats");
+  const [averageView, setAverageView] = usePageValue("stats-columns", "Player stats");
   const columns = averageView === "Shooting" ? shootingAverages : averageMetrics;
-  const [sort, setSort] = useState(defaultRanking);
-  const [view, setView] = useState("");
-  const [category, setCategory] = useState("Game stats");
-  const [scope, setScope] = useState("");
-  const [setup, setSetup] = useState<{
+  const [sort, setSort] = usePageValue("stats-sort", defaultRanking);
+  const [view, setView] = usePageValue("stats-view", "");
+  const [category, setCategory] = usePageValue("stats-category", "Game stats");
+  const [scope, setScope] = usePageValue("stats-scope", "");
+  const [setup, setSetup] = usePageValue<{
     ownPlayer: string;
     playerView: boolean;
     seasons: { id: string; name: string }[];
-  } | null>(null);
+  } | null>("stats-setup", null);
   const ownPlayer = setup?.ownPlayer ?? "";
   const playerView = setup?.playerView ?? false;
   const personal = playerView && (view ? view === "My stats" : !!ownPlayer);
@@ -104,14 +105,12 @@ export function Stats({
     if (detail) detailBack.current?.focus();
     else opener.current?.focus();
   }, [detail]);
-  const [data, setData] = useState<Results | null>(null);
+  const [data, setData] = usePageValue<Results | null>("stats-data", null, JSON.stringify([selection, personal ? ownPlayer : "team"]));
   const [error, setError] = useState("");
   const [reload, retry] = useState(0);
-  const [mode, setMode] = useState("Per game");
+  const [mode, setMode] = usePageValue("stats-mode", "Per game");
   useEffect(() => {
     let current = true;
-    setSetup(null);
-    setData(null);
     setError("");
     async function identify() {
       const [seasons, identity] = await Promise.all([
@@ -139,7 +138,6 @@ export function Stats({
     let current = true;
     if (!setup || practice || (personal && !ownPlayer)) return;
     async function load() {
-      setData(null);
       setError("");
       try {
         const result: Results = { games: [], versions: [], charts: [] };
@@ -264,7 +262,6 @@ export function Stats({
             value={personal ? "My stats" : "Team stats"}
             onChange={(next) => {
               if (next !== (personal ? "My stats" : "Team stats")) {
-                setData(null);
                 setDetail("");
                 setScope("");
                 setMode("Per game");
@@ -291,7 +288,6 @@ export function Stats({
             <select
               value={selection}
               onChange={(e) => {
-                setData(null);
                 setScope(e.target.value);
               }}
             >
@@ -330,7 +326,7 @@ export function Stats({
         ) : personal && ownPlayer === "" ? (
           <p>{rosterLinkHelp}</p>
         ) : !data || !setup ? (
-          <p role="status">Loading stats…</p>
+          <PageSkeleton label="Loading stats" />
         ) : personal && !averageRows.length && !personalGames.length ? (
           <p>No game stats recorded yet.</p>
         ) : (
@@ -458,7 +454,7 @@ export function Stats({
             rows={publishedBoxRows(report, roster, ownPlayer).rows}
             teamLabel="Player total"
           />
-          <StatsCourt data={report} roster={roster} player={ownPlayer} />
+          <StatsCourt detail data={report} roster={roster} player={ownPlayer} />
         </section>
       )}
     </section>
@@ -466,19 +462,23 @@ export function Stats({
 }
 
 function StatsCourt({
+  detail = false,
   data,
   roster,
   player,
 }: {
+  detail?: boolean;
   data: Results;
   roster: Player[];
   player?: string;
 }) {
-  const [choices, setChoices] = useState<Record<string, string>>({});
-  const [shooter, setWho] = useState("ours");
+  const court = detail ? "detail-court" : "stats-court";
+  const scope = player ?? "team";
+  const [choices, setChoices] = usePageValue<Record<string, string>>(court + "-charts", {}, scope);
+  const [shooter, setWho] = usePageValue(court + "-shooter", "ours", scope);
   const who = player ?? shooter;
-  const [value, setValue] = useState("all");
-  const [outcome, setOutcome] = useState("all");
+  const [value, setValue] = usePageValue(court + "-value", "all", scope);
+  const [outcome, setOutcome] = usePageValue(court + "-outcome", "all", scope);
   const selected = selectedCharts(data, choices);
   const team = who === "opponent" ? "opponent" : "ours";
   const players = new Map(

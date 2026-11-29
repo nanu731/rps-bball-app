@@ -41,12 +41,16 @@ test("the printed scorebook contains only the selected published game or season"
       shot("1", "Hoop 1 / " + longRun + " · 5 · Top of key three", "1"),
     ]),
   ];
+  let earlierPoints = 8;
+  let slowResults: Promise<void> | undefined;
+  let signalRequest = () => {};
   let mismatchedSnapshot = false;
   let failRosterLookup = false;
   await page.route(api + "/**", async (route) => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
     const name = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    if (name === "web_results" && slowResults) { signalRequest(); await slowResults; }
     if (name === "team_player_accounts" && failRosterLookup)
       return route.fulfill({ headers, status: 400, json: { code: "PGRST000" } });
     const replies: Record<string, unknown> = {
@@ -74,7 +78,7 @@ test("the printed scorebook contains only the selected published game or season"
     };
     if (name === "web_results" && route.request().postDataJSON().p_game_id === earlier.id) {
       replies.web_results = { games:[earlier], charts:[], versions:[{id:"first-box",game_id:earlier.id,dataset_type:"box_scores",
-        records:[{playerID:player,values:{points:8,assists:2}}]}] };
+        records:[{playerID:player,values:{points:earlierPoints,assists:2}}]}] };
     }
     const query = new URL(route.request().url()).searchParams;
     if (name === "web_sessions" && query.get("kind") === "eq.practice") {
@@ -137,12 +141,32 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(page.locator("#published-box-score")).toContainText("TEST ONLY player");
   await expect(page.getByRole("heading", { name: "No personal stats published for this selection" })).toHaveCount(0);
   await goToTeamPage(page, "My profile");
+  let release = () => {};
+  slowResults = new Promise<void>(resolve => { release = resolve; });
   await page.getByRole("button", { name: "View my stats", exact: true }).click();
+  await expect(page.locator(".team-stats .page-skeleton")).toBeVisible();
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect(page.locator(".team-stats .page-skeleton i").first()).toHaveCSS("animation-name","none");
+  release(); slowResults = undefined;
   const stats = page.locator(".team-stats");
   const row = stats.getByRole("row", { name: /^TEST ONLY player/ });
   await expect(row.getByRole("cell").nth(0)).toHaveText("2");
   await expect(row.getByRole("cell").nth(1)).toHaveText("4.0");
   await expect(row.getByRole("cell").nth(3)).toHaveText("2.0 (1g)");
+  // Hold both the return visit and the focus refresh until their previous rows are inspected.
+  for (const action of ["return", "focus"]) {
+    if (action === "return") await goToTeamPage(page, "Announcements");
+    const requested = new Promise<void>(resolve => { signalRequest = resolve; });
+    slowResults = new Promise<void>(resolve => { release = resolve; });
+    if (action === "return") await goToTeamPage(page, "Stats");
+    else await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await requested;
+    await expect(row.getByRole("cell").nth(1)).toHaveText((earlierPoints / 2).toFixed(1));
+    await expect(stats.locator(".page-skeleton")).toHaveCount(0);
+    earlierPoints = action === "return" ? 10 : 8;
+    release(); slowResults = undefined;
+    await expect(row.getByRole("cell").nth(1)).toHaveText((earlierPoints / 2).toFixed(1));
+  }
   const averagesTable = stats.getByRole("table");
   await expect(averagesTable.getByRole("columnheader", { name: "PRA" })).toHaveAttribute("aria-sort", "descending");
   await stats.getByRole("group", { name: "Per-game columns" }).getByRole("button", { name: "Shooting" }).click();
@@ -206,6 +230,9 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.getByRole("table")).toHaveCount(0);
   mismatchedSnapshot = false;
   await stats.getByRole("button", { name: "Retry practice stats" }).click();
+  await expect(stats.getByText("1 made · 0 missed · 1 attempt")).toBeVisible();
+  await stats.getByRole("combobox", { name: "Drill", exact: true }).selectOption("all");
+  await stats.getByLabel("Practice date").selectOption("all");
   await expect(stats.getByText("2 made · 1 missed · 3 attempts")).toBeVisible();
   await stats.getByRole("button",{name:"Team stats",exact:true}).click();
   await expect(stats.getByText("4 made · 1 missed · 5 attempts")).toBeVisible();
@@ -255,6 +282,10 @@ test("the printed scorebook contains only the selected published game or season"
   await goToTeamPage(page, "Stats");
   await expect(stats.getByRole("button", { name: "Team stats", exact: true })).toHaveAttribute("aria-current", "page");
   await practices.click();
+  await expect(stats.getByLabel("Practice date")).toHaveValue("2036-12-01");
+  await stats.getByRole("combobox", {name:"Player", exact:true}).selectOption("");
+  await stats.getByRole("combobox", {name:"Drill", exact:true}).selectOption("all");
+  await stats.getByLabel("Practice date").selectOption("all");
   await expect(stats.getByText("4 made · 1 missed · 5 attempts")).toBeVisible();
   await stats.getByRole("button",{name:"My stats"}).click();
   await expect(stats.getByText(/Ask the team owner to connect/)).toBeVisible();

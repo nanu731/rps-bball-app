@@ -1,3 +1,4 @@
+import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { StatsCsvExport } from "./StatsCsvExport.tsx";
 import { GameFinishReport } from "./GameFinishReport.tsx";
 import { gameFinishInput } from "./game-finish.ts";
@@ -46,29 +47,26 @@ export function Results({
   const [comparisonID, setComparisonID] = useState("");
   const [comparison, setComparison] = useState<ResultData | null>(null);
   const [comparisonNotice, setComparisonNotice] = useState("");
-  const [ownPlayer, setOwnPlayer] = useState(""),
-    [seasons, setSeasons] = useState<Season[]>([]),
+  const [ownPlayer, setOwnPlayer] = usePageValue("results-linked-player", ""),
+    [seasons, setSeasons] = usePageValue<Season[]>("results-seasons", []),
     [preferredScope, setScope] = useState(initialGame ? "Game" : readPreference(prefs+":scope") === "Season" ? "Season" : "Game"),
-    [setupLoaded, setSetupLoaded] = useState(false),
-    [seasonID, setSeasonID] = useState(""),
-    [gameID, setGameID] = useState(() => {
-      const saved = initialGame || readPreference(prefs + ":game");
-      return games.find(game => game.id === saved)?.id ?? "";
-    }),
+    [setupLoaded, setSetupLoaded] = usePageValue("results-setup", false),
+    [seasonID, setSeasonID] = usePageValue("results-season", readPreference(prefs + ":season")),
+    [gameID, setGameID] = usePageValue("results-game", games.find(game => game.id === (initialGame || readPreference(prefs + ":game")))?.id ?? "", initialGame),
     [selectedPlayer, setPlayer] = useState(() => {
       const saved = readPreference(prefs + ":player");
       return roster.find(player => player.id === saved)?.id ?? "";
     }),
-    [personal, setPersonal] = useState(!!initialPersonal),
+    [personal, setPersonal] = usePageValue("results-personal", !!initialPersonal),
     [side, setSide] = useState<"ours" | "opponent">("ours"),
     [choices, setChoices] = useState<Record<string, string>>({}),
-    [data, setData] = useState<ResultData | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const myStats = personal && !!ownPlayer;
   const player = myStats ? ownPlayer : selectedPlayer;
   const scope = setupLoaded && !seasons.length ? "Game" :
     !games.length && seasons.length ? "Season" : preferredScope;
+  const [data, setData] = usePageValue<ResultData | null>("game-results", null, scope + ":" + (scope === "Game" ? gameID : seasonID));
   const gamesByDate = [...games].sort((a, b) => b.date.localeCompare(a.date));
   const generation = useRef(0),
     active = useRef(true);
@@ -130,7 +128,6 @@ export function Results({
   };
   const load = async () => {
     const n = ++generation.current;
-    setData(null);
     setError("");
     const selected = scope === "Game" ? gameID : seasonID;
     if (!selected) {
@@ -292,7 +289,7 @@ export function Results({
         </button>}
 
       </div>
-      {!busy && !error && data && nowFigures && (
+      {!error && data && nowFigures && (
         <BoxScoreHeading points={nowFigures.PTS} player={!!player} matchup={scope === "Game" ? data.games[0] : undefined} />
       )}
       {setupLoaded && !error && !ownPlayer && !access.is_owner && !access.can_propose_stats && (
@@ -380,7 +377,7 @@ export function Results({
             </table>)}
         </section>
       )}
-      {!busy && !error && (!!box?.rows.length || !!data?.charts.length) && (
+      {!error && (!!box?.rows.length || !!data?.charts.length) && (
         <div className="result-jumps">
           {!!box?.rows.length && <a href="#published-box-score">View box score</a>}
           {!!data?.charts.length && <a href="#published-shot-charts">View shot chart</a>}
@@ -402,11 +399,11 @@ export function Results({
         </Notice>
       )}
       {calculationError && <Notice error>{calculationError}</Notice>}
-      {!busy && !error && noPersonalRows && <Empty title="No personal stats published for this selection">
+      {!error && noPersonalRows && <Empty title="No personal stats published for this selection">
         Your roster link is active. Published team results do not contain an entry for your player here.
       </Empty>}
-      {(busy || (!error && !setupLoaded)) && (
-        <p role="status">Loading published results…</p>
+      {!data && !error && (busy || !setupLoaded) && (
+        <PageSkeleton label="Loading game results" />
       )}
       {!busy && !error && setupLoaded && !games.length && !seasons.length && (
         <Empty title={myStats ? "No personal stats published yet" : "No published results yet"}>
@@ -446,7 +443,7 @@ export function Results({
                   totals={nowFigures}
                   teamLabel={player ? "Player total" : "Team"}
                 /></div>
-                {!busy && !error && <div className="actions">
+                {!error && <div className="actions">
                   <StatsCsvExport server={server} team={team} roster={roster} player={player || undefined}
                     scope={scope === "Game" ? "game:" + gameID : "season:" + seasonID} onDenied={onDenied} />
                   <button type="button" onClick={() => void printScorebook()}>Print scorebook</button>
@@ -1028,7 +1025,7 @@ export function GameSeasons({server, team, access, games, onDenied}: {
         </Notice>
       )}
 
-      {!loaded && !error && !uncertain && <p role="status">Loading seasons…</p>}
+      {!loaded && !error && !uncertain && <PageSkeleton label="Loading seasons" />}
       {!seasons.length && (loaded || uncertain) && createForm}
       {seasons.length > 0 && <details open={uncertain && setupAttempt.current?.name === "team_save_season" || undefined}>
         <summary>New season</summary>

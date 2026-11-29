@@ -2609,3 +2609,17 @@ thead button.stat-sort {
   padding: 0 .25rem;
   white-space: nowrap;
 }
+
+.page-skeleton { padding: 1rem 0; pointer-events: none; }
+.startup-skeleton { max-width: 56rem; margin: 4rem auto; padding-inline: 1.5rem; }
+.page-skeleton i {
+  display: block; height: .9rem; width: 86%; margin-bottom: 1.25rem; border-radius: .35rem;
+  background: linear-gradient(105deg, transparent 25%, color-mix(in srgb, currentColor 9%, transparent) 50%, transparent 75%)
+    color-mix(in srgb, currentColor 10%, transparent);
+  background-size: 240% 100%;
+  animation: team-loading 1.8s ease-in-out infinite;
+}
+.page-skeleton i:first-child { width: 36%; height: 1.6rem; margin-bottom: 1.75rem; }
+.page-skeleton i:last-child { width: 62%; }
+@keyframes team-loading { from { background-position: 130% 0; } to { background-position: -55% 0; } }
+@media (prefers-reduced-motion: reduce) { .page-skeleton i { animation: none; } }

@@ -1,3 +1,4 @@
+import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { GameEnd } from "./GameEnd.tsx";
 import type { GameSeats } from "./GameAssignments.tsx";
 import { readPreference, rememberPreference } from "./team-tools.ts";
@@ -206,7 +207,7 @@ export function WebSessions({
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
   const bufferKey = `teamstats-web-session-buffer:${encodeURIComponent(server.namespace)}:${team}:${actor}`;
-  const [rows, setRows] = useState<WebRow[]>([]),
+  const [rows, setRows] = usePageValue<WebRow[]>("practice-list", []),
     [reply, setReply] = useState<Reply | null>(null),
     [base, setBase] = useState<WebRow | null>(null),
     [draft, setDraft] = useState<Session | null>(null),
@@ -250,7 +251,7 @@ export function WebSessions({
     [assignmentStaff, setAssignmentStaff] = useState<{id: string; label: string; record: boolean}[] | null>(null),
     [assignmentIssue, setAssignmentIssue] = useState(""),
     [recorder, setRecorder] = useState(""),
-    [available, setAvailable] = useState(false),
+    [available, setAvailable] = usePageValue("practice-available", false),
     [receiptMissing, setReceiptMissing] = useState(false);
   useUnsavedGuard(navigationGuard, dirty);
   const gate = useRef(false),
@@ -989,6 +990,7 @@ export function WebSessions({
           {receipt}
         </p>
       )}
+      {!available && !error && !selected && <PageSkeleton label="Loading sessions" />}
       {!courtStatus && recovery}
       {!selected ? (
         <>
@@ -1394,7 +1396,7 @@ export function WebSessions({
                     </select>
                   </label>
                   {assignmentIssue ? <p role="status">{assignmentIssue} <button type="button" onClick={() => void loadAssignmentStaff()}>Try again</button></p> :
-                    !assignmentStaff && <p role="status">Loading eligible staff…</p>}
+                    !assignmentStaff && <PageSkeleton label="Loading eligible staff" />}
                   <button
                     type="button"
                     disabled={busy || !!pending || dirty || !assignmentStaff?.some((staff) => staff.id === recorder && staff.record)}

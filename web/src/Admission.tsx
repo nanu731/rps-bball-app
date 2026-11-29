@@ -1,3 +1,4 @@
+import { PageSkeleton, usePageValue } from "./PageMemory.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { applicantDetails, CoreServer, type SignupStatus } from "./server.ts";
@@ -314,7 +315,7 @@ export function OwnerApplications({
   onDenied: () => void;
   onKnown: (users: string[]) => void;
 }) {
-  const [rows, setRows] = useState<ApplicantReview[]>([]),
+  const [rows, setRows] = usePageValue<ApplicantReview[] | null>("owner-requests", null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [links, setLinks] = useState<Record<string, string>>({}),
@@ -455,13 +456,13 @@ export function OwnerApplications({
       </p>
       {error && <Notice error>{error}</Notice>}
       {noticeMessage && <p role="status">{noticeMessage}</p>}
-      {busy && <p role="status">Loading signup requests…</p>}
-      {!busy && !error && !rows.length && (
+      {!rows && !error && <PageSkeleton label="Loading signup requests" />}
+      {!error && rows?.length === 0 && (
         <Empty title="No signup requests">
           New requests appear here after email verification.
         </Empty>
       )}
-      {rows.map((row) => (
+      {rows?.map((row) => (
         <article className="create-form" key={row.id}>
           <h4>
             {row.first_name} {row.last_name}

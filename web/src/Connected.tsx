@@ -1,3 +1,4 @@
+import { PageMemory, PageSkeleton } from "./PageMemory.tsx";
 import { OpponentShootingEntry } from "./OpponentShootingEntry.tsx";
 import { encodeOpponentBox } from "./server.ts";
 import { CreateGameAssignments, GameAssignments, type GameSeats } from "./GameAssignments.tsx";
@@ -24,7 +25,7 @@ import {
 } from "./results.ts";
 import { Roster } from "./Roster.tsx";
 import { WebSessions } from "./WebSessions.tsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Manual, Player } from "./domain.ts";
 import { id, entryError, validateBoxValues } from "./domain.ts";
@@ -555,7 +556,7 @@ export function Connected({
   };
   if (authAction === "out") return <p role="status">{authProgress.out}</p>;
   if (checkingSession && !recovering)
-    return <p role="status">Checking sign-in…</p>;
+    return <PageSkeleton label="Checking sign-in" />;
   const startReset = () => {
     setFailedEmailLink(false);
     setExpiredLink(false);
@@ -1560,6 +1561,10 @@ function SharedTeam({
       ));
   const duplicateGame = games.find((g) => g.date === date && g.opponent.trim().toLowerCase() === opponent.trim().toLowerCase());
   const gameMatches = games.filter((g) => (g.opponent + " " + g.date).toLowerCase().includes(gameSearch.trim().toLowerCase()));
+  const scrollPositions = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    window.scrollTo(0, scrollPositions.current.get(section) ?? 0);
+  }, [section]);
   const navigate = (next: string) => {
     if (section !== next) {
       if (!navigationGuard.current()) return;
@@ -1567,6 +1572,7 @@ function SharedTeam({
       setShowSeasons(false);
       setCreatingGame(false);
       setManage(false);
+      scrollPositions.current.set(section, window.scrollY);
       if (next === "Game stats") { setGame(null); setGameShortcut(null); }
       setSection(next);
       if (readTeamLink(location.hash) || location.hash === "#access-requests")
@@ -1575,15 +1581,19 @@ function SharedTeam({
     }
     setMenuOpen(false);
     requestAnimationFrame(() => mainContent.current?.focus({preventScroll:true}));
-    window.scrollTo(0, 0);
   };
+  const pageMemory = useMemo(() => new Map(), [server, team.id, actor, access?.access_revision]);
   const currentPage = section === "Game stats" ? "Published results" : section;
+  const openPersonalStats = () => {
+    for (const key of ["stats-view", "stats-scope", "stats-category"]) pageMemory.delete(key);
+    navigate("Stats");
+  };
   const navButton = (value: string, label: string, icon: string) => (
     <button key={value} type="button" aria-current={currentPage === value ? "page" : undefined}
       onClick={() => navigate(value)}><Icon name={icon} /><span>{label}</span></button>
   );
   return (
-    <section className={access ? "shared-team team-hub" : "shared-team"}>
+    <PageMemory.Provider value={pageMemory}><section className={access ? "shared-team team-hub" : "shared-team"}>
       {access && <aside className="team-rail" onKeyDown={(event) => {
         if (event.key === "Escape" && menuOpen) { setMenuOpen(false); menuButton.current?.focus(); }
       }}>
@@ -1631,7 +1641,7 @@ function SharedTeam({
         {applicant && <h2>{applicant.first_name} {applicant.last_name}</h2>}
         {(access.is_owner || applicant?.confirmed_role) && <p className="profile-role">{access.is_owner ? "Team owner" : applicant?.confirmed_role}</p>}
         {!access.is_owner && <ProfileStatsShortcut key={access.access_revision} server={server} team={team.id} actor={actor}
-          onOpen={() => navigate("Stats")} onDenied={conceal} />}
+          onOpen={openPersonalStats} onDenied={conceal} />}
         {accountControls}
       </section>}
       {error && <Notice error>{error}</Notice>}
@@ -1643,7 +1653,7 @@ function SharedTeam({
           Retry
         </button>
       )}
-      {busy && <p role="status">Loading your team…</p>}
+      {!access && !error && <PageSkeleton label="Loading your team" />}
       {manage && access && (
         <section className="create-form team-administration">
           <h3>Manage team</h3>
@@ -2014,7 +2024,7 @@ function SharedTeam({
           onDenied={conceal}
           onSaved={load}
           actor={actor}
-          onPersonal={() => navigate("Stats")}
+          onPersonal={openPersonalStats}
           navigationGuard={navigationGuard}
         />
       ) : section === "Published results" && !chartGame && access ? (
@@ -2207,7 +2217,7 @@ function SharedTeam({
         )
       )}
       </div>
-    </section>
+    </section></PageMemory.Provider>
   );
 }
 function SharedGame({
@@ -2831,7 +2841,7 @@ function SharedGame({
         labels={directSave || (!access.can_propose_stats && !canReview) ? { "Draft entry": "Enter stats", "Review & history": "History", "Accepted summary": "Results" } : undefined}
         label="Team game section"
       />
-      {busy && <p role="status">Loading team stats…</p>}
+      {busy && !loaded && <PageSkeleton label="Loading team stats" />}
       {error && (
         <Notice error>
           {error}
