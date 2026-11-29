@@ -8,6 +8,8 @@ Choose **Create account**. Enter your first and last name, email address, and pa
 
 If you’re a player, the owner can link your account to your roster entry. You can then open **Stats → My stats** to see your own numbers or choose **Team stats** to see how your teammates did.
 
+For step-by-step iPad instructions, open the [player guide](docs/team-member-guide.md), [coach guide](docs/team-coach-guide.md), or [manager guide](docs/team-manager-guide.md).
+
 ## Where to go
 
 | Section | What you can do |

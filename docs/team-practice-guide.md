@@ -1,10 +1,12 @@
-# Using Practices in TeamStats
+# Practice on iPad
+
+Open [TeamStats](https://rps-teamstats.pages.dev/) and tap **Practices**. For signup, use the [player](team-member-guide.md), [coach](team-coach-guide.md) or [manager](team-manager-guide.md) guide.
 
 ## Find the plan and results
 
 Open **Practices** and tap the date you want. An open practice shows **Activities**. An ended practice opens its **Practice report**. Players can read both.
 
-In the report, activities appear in the order they happened. Each recorded shooting drill has team and player totals. For example, **3/5 made · 60%** means three makes from five attempts. A dash means there were no attempts. Tap **View team shot chart** or the chart button on a player’s row. **Back to totals** returns to the drill. If a hoop is still saving, you’ll see which hoop the report is waiting for. The numbers update when that iPad checks in.
+In the report, activities appear in the order they happened. Each recorded shooting drill has team and player totals. For example, **3/5 made · 60%** means three makes from five attempts. A dash means there were no attempts. Tap **View shooting results** on the drill, then **View team shot chart** or **View shot chart** beside a player. **Back to totals** returns to the drill. If a hoop is still saving, you’ll see which hoop the report is waiting for. The numbers update when that iPad checks in.
 
 ## Create a practice
 

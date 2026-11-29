@@ -1,63 +1,37 @@
-# Games, box scores and shot charts
+# Game day on iPad
 
-Open the [team hub](https://teamstats-nonproduction.pages.dev/), sign in and select your team if prompted. On an iPad, “tap” means touch once. On a laptop, click the same control. Wait for the loading or saving message to finish before trying again. Access depends on your approved team permissions, the status of the game, and your recording assignment.
-
-- [Read a game, season or player’s results](#read-a-game-or-season-as-a-player-coach-or-manager)
-- [Find or create a game](#create-or-find-a-game-as-a-coach-or-manager)
-- [Enter or correct a box score](#enter-and-finish-a-box-score-as-a-coach-or-manager)
-- [Record shots, free throws and other events](#record-shots-and-other-events-as-assigned-staff)
-
-For signup or approval, open the [team member guide](team-member-guide.md). For a shooting drill, open the [practice guide](team-practice-guide.md).
+Open [TeamStats](https://rps-teamstats.pages.dev/) and tap **Games**. If you need an account, start with your [player](team-member-guide.md), [coach](team-coach-guide.md) or [manager](team-manager-guide.md) guide.
 
 ## Read a game or season as a player, coach or manager
 
-1. Everyone taps **Games** to view results. Coaches and managers can switch to **Record stats** to enter stats.
-2. For a single game, choose **Game** if the choice is displayed. Open **Game** and select the opponent and date. For season totals, choose **Season**, open **Season** and select the season. Those choices appear when games and seasons exist. The owner groups games under **Settings → Manage team → Group games by season**. Choose a season (or use **New season** to create another), then tap **Add to season** beside the opponent and date. Moving an assigned game asks you to confirm the old and new seasons.
-3. Leave **Player** on **Our team — all players** for the team. For one person, open it and select their name and jersey number. If the owner linked your login to your roster entry, **My stats** selects you. Tap **Back to team results** to return to the team. If **My stats** is missing, open **Looking for My stats?** for help linking your account. You can still select your name under **Player** when results are available.
-4. Read the **Box score** team totals and player rows. Choose **Player stats** for points, rebounds, assists and other counts. Choose **Shooting** for makes/attempts and percentages. Swipe sideways over the stats, or use the scrolling arrows, for columns beyond the screen. A dash means the required data is unavailable. Zero is an entered or calculated zero.
-5. Expand **Which stats are included?** when shown to see how much data contributed. Season percentages use the included attempts. A missing game or sheet can leave the totals incomplete. Historical possession or paint-touch data appears only when available.
-6. Scroll to **Shot charts**, select a chart if prompted, then choose **Our team** or **Opponent**.
-   - **Read the court:** a circle means make and a cross means miss. Free throws have no location marker. Opponent shots are team-only.
-   - **Read the totals:** **Court** and **Free throws** appear when matching attempts are recorded. For **Our team**, compare the recorded attempts to **Box score → Shooting**, which can include official totals.
-   - **Return to the game:** in a single-game player view, use **Open game charts**, then **Back to game** when finished.
-7. If staff just saved results, tap **Refresh results**. Use **Retry results** after a loading error. If no results have been published for the selection, try another game or check back after staff save.
+1. Tap **Games**. If you’re in the staff recording list, tap **View results**.
+2. Choose **Game** and select the opponent and date. For a season, choose **Season** and select its name. Leave **Player** on the team or choose a player.
+3. Tap **View box score** for player lines or **View shot chart** for the court. On the chart, choose **Our team** or **Opponent**. A circle marks a make and a cross marks a miss. Free throws appear in the counts.
+4. If a recorder just saved, tap **Refresh results**. For a game with a finished assignment, open **Partial coach report** or **Coach report and shooting comparison** to read the report.
 
 ## Create or find a game as a coach or manager
 
-1. Tap **Games → Record stats**. Look for the opponent and date first to avoid creating a second copy. Tap its row to open an existing game.
-2. To create one, tap **Games → Add game**. Enter **Opponent**, choose the **Date**, tap **Home** or **Away**, then tap **Regular season** or **Playoff**.
-3. Everyone starts checked. Uncheck anyone unavailable. **Select all** restores the full roster. The owner can open **Assign managers (optional)**. Tap **Create team game** once. If the app cannot confirm creation, tap **Check for saved game** before trying again. Open the game and verify the opponent and date in its header.
-4. Choose **Results** to read team stats, **Enter stats** to edit a sheet, **History** to see earlier saves, or **Game shot recording** to open that game's charts. **Back to team games** returns to the list.
+1. Tap **Games → Record stats**. Under **Search games by date or opponent**, enter the opponent’s name and tap the matching game.
+2. If you need a game, tap **Add game**. Enter **Opponent** and **Date**, choose **Home** or **Away**, then choose **Regular season** or **Playoff**.
+3. Under **Players available for this game**, uncheck anyone unavailable. Everyone starts checked. Tap **Create team game**. If the app finds the game you want, tap **Open existing game**.
+4. In **Recording assignments**, find **Box score stats** or **Shot chart**. Tap **Take this assignment** if the seat is open, then tap **Open assigned box score stats** or **Open assigned shot chart**. A coach or manager can take one seat per game. The team owner can change assignments or cover both.
 
 ## Enter and finish a box score as a coach or manager
 
-1. In the game tap **Enter stats**. If there is a **Stat sheet** menu, choose the box score. Tap **Open stat sheet**.
-2. When the game uses a linked shot chart for shooting, use the chart for each shot and the box sheet for the remaining stats. **Enter official shooting manually**, where available, is for an independent official shooting line. Recording the same shot again in manual totals can produce a misleading comparison. Hosted operation of the chart-to-box link still needs verification.
-3. Use **Quick entry** courtside. Select the player, tap the stat you observed (enter makes and misses here only for manual shooting). Verify the player before the next tap. **Undo last action** corrects the most recent quick entry. Use **Single player** for exact totals or **Roster table** to work across players.
-4. Record two-point, three-point and free-throw makes and attempts, offensive and defensive rebounds, assists, steals, blocks, turnovers, fouls and charges drawn as applicable. The app calculates points, shooting percentages and rebounds from available inputs. Leave unknown values blank. Enter 0 when you know the value is zero. If **Check scoring** appears, compare the entered points with two points per made two, three per made three, and one per made free throw. Check missing makes before changing a total.
-5. Tap **Save** and wait for confirmation. Players can open **Games → Results** and see the saved numbers. If the app cannot confirm the save, keep the tab open and tap **Check save status** before entering anything again.
-6. To correct a stat, open the same sheet, change the value and save. Players see the new total when they refresh. Earlier versions remain in the game’s history.
+1. Open your box score assignment. If you see **Open stat sheet**, tap it. Choose **Quick entry**, then tap the player’s name or jersey.
+2. For each shot, tap **Make** or **Miss** on the **Twos**, **Threes** or **Free throws** row. Use **Opponent shooting** for the other team. For rebounds, assists and other counts, tap the stat under the selected player. Check the name before the next play.
+3. Tap **Undo last action** for a mistaken quick entry. Use **Single player** to correct exact totals or **Roster table** to see several players at once. Tap **Save**. If the save is uncertain, tap **Check save status** before entering the play again.
+4. At the buzzer, follow [Finish your assignment](#finish-your-assignment).
 
 ## Record shots and other events as assigned staff
 
-**Already assigned to a chart?** Open **Games → your game → Game shot recording → your chart → Record shots**. For each field goal, select the side and shooter (our team), tap the court location, check the point value, then tap **Make** or **Miss**. Use **Save to team** and wait for confirmation before leaving.
+1. Open your shot chart assignment. Tap the existing chart. If this is the first chart, enter a **Chart name** or use the suggested name, then tap **Create team shot chart**.
+2. In **Record shots**, tap **Our team** and choose the shooter, or tap **Opponent**. Tap the spot on the court, check the two- or three-point value, then tap **Make** or **Miss** once. For a free throw, tap **Free throw made** or **Free throw missed** without choosing a location.
+3. Use **Undo last change** after a mistaken tap. Use **Next quarter** if you want to group shots by quarter. If Wi-Fi drops, keep the recording tab open. Once connected, tap **Check change status** and **Send held entries** if offered.
+4. Check the save confirmation before finishing. If you see **Save to team** for outstanding changes, tap it.
 
-1. In **Games**, open the game and tap **Game shot recording**. Tap an existing chart, or, with management access, expand **Set up shot recording** or **Add another shot chart**. Enter a chart name if desired. When available, select **Use this chart for box-score shooting** only for the intended source. Tap **Create team shot chart**.
-2. Open the **Shot chart** assignment. Only the assigned recorder can enter attempts. If the game uses the earlier **Assign recording staff** menu, choose the recorder and tap **Assign recorder**.
-3. Start recording immediately in **Quarter 1**. Tap **Next quarter** when the quarter changes if you want shots grouped by quarter. After Quarter 4, tap **Start overtime** if needed.
-4. Open **Record shots**. Select **Our team** and the shooter, or **Opponent** for a team-only observation. Tap where the shot was taken. Check the highlighted two- or three-point selection and override it if needed. The line counts as two. Tap **Make** or **Miss** once to record. A court tap alone is only a location selection. Keyboard users can open **Choose location without tapping the court**.
-5. For free throws, select the shooter or opponent, then tap **Free throw made** or **Free throw missed** once for each attempt. For a mistake use **Undo last change**, or locate the entry under **Recorded shots & stats** and choose **Correct**.
-6. If the chart already includes coach-selected events, open **Other game stats**, choose **What to track**, supply the requested inputs and optional note, then tap **Record event**.
-7. Tap **Save to team** and wait for confirmation. Players can open the saved chart in **Games → Results**. To correct a shot, open the chart again, correct the entry and save. If the save is uncertain, use **Check change status** beside the court before retrying.
+## Finish your assignment
 
-Hosted game workflows and physical iPad operation still need end-to-end verification.
+Each recorder taps **End game** in their own assignment. When asked about a player with no stats, choose **Played** if they took the floor or **Did not play (DNP)** if they stayed on the bench. Tap **Confirm end game**.
 
-## Work from the assigned game
-
-**Games** surfaces unresolved saves before assigned work. Check the game and date before opening it. **Record stats** lets authorized staff search by date or opponent. A matching game prompts you to confirm before creating another.
-
-In a draft shot chart, use **Pregame setup** to check the roster and recorder. **Assign recording staff** lists eligible accounts using approved display names when available. Use **Find jersey** to narrow the player buttons or press Enter on an exact jersey. After selecting a location, M and X record Make and Miss while focus is inside the recorder. **Private scratch notes** are timestamped and stay on the current account’s browser tab.
-
-While offline, the recorder can hold up to 100 chart changes on that tab. Reconnect, choose **Check change status**, then **Send held entries** when offered. TeamStats checks the original assignment and saved chart before sending. If the assignment or revision changed, keep the held entries available for recovery. There is no automatic replay when another account signs in.
-
-Choose **Download box score (CSV)** or **Print scorebook** beside the box score. **Copy game link** copies the address for a teammate who already has access. Paste it into your message to send it. **View shot chart** jumps to the chart on the same page.
+The coach can open the first recorder’s report while the other finishes. After both finish, the report uses the shot chart’s makes and attempts when the two records differ. A DNP stays on the game report and does not count toward the player’s per-game averages.
