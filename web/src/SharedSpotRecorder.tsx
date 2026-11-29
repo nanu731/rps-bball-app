@@ -16,6 +16,7 @@ export type PracticeFinishStatus = {
   ended_at: string | null;
   revision: number;
   pending_hoops: string[];
+  legacy_hoops?: string[];
   confirmed_hoops: string[];
   hoop_versions: Record<string, string>;
 };
@@ -62,6 +63,16 @@ export function SharedSpotRecorder({
   back: () => void;
   refresh: () => Promise<void>;
 }) {
+  const [deviceID] = useState(() => {
+    try {
+      const item = storageKey + ":device";
+      const saved = sessionStorage.getItem(item);
+      if (saved) return saved;
+      const created = id();
+      sessionStorage.setItem(item, created);
+      return created;
+    } catch { return ""; }
+  });
   const [batch, setBatch] = useState<Batch | null>(() => {
     try {
       const raw = sessionStorage.getItem(storageKey);
@@ -144,9 +155,36 @@ export function SharedSpotRecorder({
     (o) => isSpotObservation(o) && o.note.split(" · ")[0] === key,
   );
   const signedOff = !!finishStatus?.confirmed_hoops.includes(key);
-  const waitingForClaim = shareOnSave && !!batch && confirmed.length === 0;
+  const waitingForClaim = !!batch && confirmed.length === 0;
+  const epoch = finishStatus?.hoop_versions[key];
+  const owned = claims?.[key] === true;
+  const [boundTo, setBoundTo] = useState("");
+  const [deviceError, setDeviceError] = useState("");
+  const [retryDevice, setRetryDevice] = useState(0);
+  const [adopt, setAdopt] = useState("");
+  const binding = key + "/" + (epoch ?? "");
+  const needsAdoption = !!finishStatus?.legacy_hoops?.includes(key) && adopt !== binding;
+  const needsDevice = owned && !signedOff && !!epoch && boundTo !== binding;
+  useEffect(() => {
+    if (!needsDevice || needsAdoption || !deviceID) return;
+    let active = true;
+    setDeviceError("");
+    server.command<PracticeFinishStatus>(team, "web_claim_practice_device", {
+      p_session_id: session.id, p_hoop: key, p_device_id: deviceID,
+    }).then(state => {
+      if (!active) return;
+      if (!state.pending_hoops.includes(key) || state.hoop_versions[key] !== epoch)
+        throw Error("This hoop changed. Return to the practice and reopen it.");
+      setBoundTo(binding);
+    }).catch(error => {
+      if (active) setDeviceError(error instanceof ServerError && ["PT409", "409"].includes(error.code)
+        ? "Another iPad is recording this hoop. Save and finish on that iPad first."
+        : "Couldn’t verify this iPad for recording. Reconnect and try again.");
+    });
+    return () => { active = false; };
+  }, [needsDevice, needsAdoption, deviceID, server, team, session.id, key, epoch, binding, retryDevice]);
   const closedForNewHoops = !!finishStatus?.ended_at && confirmed.length === 0;
-  const cannotEdit = busy || batch?.sent || batch?.finish || anotherRecorder || waitingForClaim ||
+  const cannotEdit = !deviceID || needsDevice || busy || batch?.sent || batch?.finish || anotherRecorder || waitingForClaim ||
     (shareOnSave && (!finishStatus || closedForNewHoops));
   function backToPractice() {
     if (!batch || window.confirm("Leave with changes waiting to save? Keep this tab open. Return here and save them so the team can see them.")) back();
@@ -222,13 +260,13 @@ export function SharedSpotRecorder({
   async function changeSignoff(reopen: boolean, hoopKey: string, expectedCount: number, version?: string) {
     if (!version) throw Error("Refresh this hoop before confirming its shots.");
     const result = await server.command<PracticeFinishStatus>(team, reopen ? "web_reopen_practice_hoop" : "web_confirm_practice_hoop", {
-      p_session_id: session.id, p_hoop: hoopKey, p_expected_count: expectedCount, p_expected_version: version,
+      p_session_id: session.id, p_hoop: hoopKey, p_expected_count: expectedCount, p_expected_version: version, p_device_id: deviceID,
     });
     if (!(reopen ? result.pending_hoops : result.confirmed_hoops).includes(hoopKey))
       throw Error("The team could not confirm this hoop. Check its status again.");
   }
   async function confirmOrReopen(reopen: boolean) {
-    if (gate.current || !finishStatus || anotherRecorder) return;
+    if (gate.current || !deviceID || needsDevice || !finishStatus || anotherRecorder) return;
     if (batch && !reopen) {
       const pending = { ...batch, finish: true };
       try { keep(pending); } catch (error) { setNotice(entryError(error)); return; }
@@ -250,7 +288,7 @@ export function SharedSpotRecorder({
     }
   }
   async function save(pending: Batch) {
-    if (gate.current) return;
+    if (gate.current || !deviceID || (needsDevice && !pending.sent)) return;
     gate.current = true;
     setBusy(true);
     try {
@@ -276,9 +314,9 @@ export function SharedSpotRecorder({
             (pending.expected === 0 ? owner === false : owner !== true))
           throw Error("This hoop changed or is no longer yours. Entries remain on this tab for recovery.");
         keep({ ...pending, sent: true });
-        receipt = await server.command<Receipt>(team, pending.shareOnSave === true ? "web_save_shared_spot_hoop" : "web_save_spot_hoop", {
+        receipt = await server.command<Receipt>(team, "web_save_practice_station", {
           p_session_id: session.id, p_hoop: pending.hoop, p_expected_count: pending.expected,
-          p_observations: pending.rows, p_command_id: pending.operation,
+          p_observations: pending.rows, p_command_id: pending.operation, p_device_id: deviceID, p_share: pending.shareOnSave === true,
         });
       }
       if (
@@ -516,6 +554,13 @@ export function SharedSpotRecorder({
         />
       </fieldset>
       {shareOnSave && !finishStatus && <p role="status">Hoop status unavailable. <button type="button" disabled={busy} onClick={() => void refresh().catch(e => setNotice(entryError(e)))}>Check hoop status</button></p>}
+      {!deviceID && <p role="alert">Turn on browser storage to record safely on this iPad.</p>}
+      {needsDevice && <p role="status">{needsAdoption
+        ? <>This hoop started in an older version. Save shots on the original iPad before choosing this one. <button type="button" onClick={() => setAdopt(binding)}>Use this iPad</button></>
+        : deviceError
+          ? <>{deviceError} <button type="button" onClick={() => setRetryDevice(n => n + 1)}>Check again</button></>
+          : "Checking this iPad’s hoop…"}
+      </p>}
       {closedForNewHoops && <p>Practice has ended. Only hoops that started during practice can finish saving.</p>}
       <div className="capture-save capture-recovery">
       <p role="status">
@@ -528,15 +573,15 @@ export function SharedSpotRecorder({
       {(!signedOff || batch) && <button
         type="button"
         className="primary"
-        aria-disabled={!batch || busy}
+        aria-disabled={!batch || busy || !deviceID || (needsDevice && !batch.sent)}
         onClick={() => { if (batch && !busy) void save(batch); }}
       >
         {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
       </button>}
-      {finishStatus && claims?.[key] && (!batch || batch.shareOnSave) && (!signedOff || !finishStatus.ended_at) && (
-        <details open={!!finishStatus.ended_at || undefined}>
+      {finishStatus && claims?.[key] && (!batch || batch.shareOnSave) && (
+        <details key={signedOff ? "correct" : "finish"} open={(!!finishStatus.ended_at && !signedOff) || undefined}>
           <summary>{signedOff ? "Correct this hoop" : finishStatus.ended_at ? "Finish this hoop for the report" : "Finished before the last rotation?"}</summary>
-          <button type="button" disabled={busy || !!batch?.sent} onClick={() => void confirmOrReopen(signedOff)}>
+          <button type="button" disabled={!deviceID || needsDevice || busy || !!batch?.sent} onClick={() => void confirmOrReopen(signedOff)}>
             {signedOff ? "Reopen this hoop" : "Save and finish this hoop"}
           </button>
         </details>

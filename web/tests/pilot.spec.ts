@@ -876,7 +876,9 @@ test("team results, recording, roster and saved plan sharing", async ({
         operation_id: hoopOperation, session: { id: practice.id }, count: entry.observations.length,
       } });
     }
-    if (name === "web_save_shared_spot_hoop") {
+    if (name === "web_save_practice_station") {
+      expect(args.p_device_id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(args.p_share).toBe(true);
       hoopRequests++;
       expect(args).toMatchObject({
         p_team_id: team,
@@ -1053,6 +1055,7 @@ test("team results, recording, roster and saved plan sharing", async ({
           title: "TEST ONLY B chart",
         },
       ],
+      web_claim_practice_device: { pending_hoops: ["Hoop 1"], hoop_versions: { "Hoop 1": "test-version" } },
       web_session_state: {
         practice_finish: {
           ended_at: null, revision: practice.revision,
@@ -1384,6 +1387,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await make.click();
   await expect(page.getByText("Hoop 1 · 1 change held on this tab.")).toBeVisible();
   expect(hoopRequests).toBe(1);
+  page.once("dialog", dialog => dialog.accept());
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
     .click();
@@ -1470,8 +1474,9 @@ test("team results, recording, roster and saved plan sharing", async ({
     sessionStorage.setItem(key, JSON.stringify(batch));
   });
   let draftSaves = 0;
-  await page.route("**/rpc/web_save_spot_hoop", (route) => {
+  await page.route("**/rpc/web_save_practice_station", (route) => {
     const batch = route.request().postDataJSON();
+    expect(batch.p_share).toBe(false);
     draftSaves++;
     entry.observations.push(...batch.p_observations);
     return route.fulfill({ json: { session: { id: practice.id }, operation_id: batch.p_command_id,
