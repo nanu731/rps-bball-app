@@ -26,7 +26,7 @@ The operating budget remains strictly $0.
 
 ## Pilot check-in, November 29, 2026
 
-The owner confirms that three testers could onboard independently, school email worked, and their roles were correct. Password recovery still needs a tester to open the newest reset email, save a new password, and sign in with it.
+The owner confirms that three testers could onboard independently, school email worked, their roles were correct, and Forgot password worked on the pilot.
 
 ## Confirmed new direction
 
