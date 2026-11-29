@@ -1054,6 +1054,11 @@ test("team results, recording, roster and saved plan sharing", async ({
         },
       ],
       web_session_state: {
+        practice_finish: {
+          ended_at: null, revision: practice.revision,
+          pending_hoops: recordedByThisUser === undefined ? [] : ["Hoop 1"], confirmed_hoops: [],
+          hoop_versions: recordedByThisUser === undefined ? {} : { "Hoop 1": "test-version" },
+        },
         spot_hoops:
           recordedByThisUser === undefined
             ? {}
@@ -1453,6 +1458,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Miss for Test Player", exact: true })
     .click();
+  page.once("dialog", dialog => dialog.accept());
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
     .click();
@@ -1476,6 +1482,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(page.getByText("Hoop 1 saved to staff draft.", { exact: true })).toBeVisible();
   expect(draftSaves).toBe(1);
   await page.getByRole("button", { name: "Miss for Test Player", exact: true }).click();
+  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Back to practice", exact: true }).click();
   await page.evaluate(() => {
     const key = Object.keys(sessionStorage).find((k) => k.endsWith(":hoop"));
@@ -1537,7 +1544,7 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
   expect(left!.y).toBe(right!.y);
   await button("Left elbow").click();
   await button("Miss for TEST ONLY Player A").click();
-  for (const action of ["Next rotation", "Next rotation", "Finish drill"]) {
+  for (const action of ["Next rotation", "Next rotation", "Finish this hoop"]) {
     await button("Next shooter").click();
     await button("Next shooter").click();
     await button(action).click();
@@ -1565,13 +1572,17 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
       .getByRole("row")
       .filter({ has: page.getByRole("rowheader", { name, exact: true }) });
   await expect(row("Right elbow").getByRole("cell")).toHaveText([
-    "20",
-    "0",
-    "20",
+    "20/20",
+    "100%",
   ]);
-  await expect(row("Left elbow").getByRole("cell")).toHaveText(["0", "1", "1"]);
+  await expect(row("Left elbow").getByRole("cell")).toHaveText(["0/1", "0%"]);
+  await expect(row("Left short corner").getByRole("cell")).toHaveText(["0/0", "—"]);
   await chart.getByRole("button", { name: "More marks" }).click();
   await expect(chart.getByText("Sheet 2 of 2")).toBeVisible();
+  await button("Back to totals").click();
+  await button("View team shot chart").click();
+  const teamCourt = page.getByRole("region", { name: "Team shot chart", exact: true });
+  await expect(teamCourt.getByRole("row", { name: /Right elbow/ }).getByRole("cell")).toHaveText(["20/21", "95.2%"]);
   await button("Back to totals").click();
   await button("View shot chart for TEST ONLY Player B").click();
   const second = page.getByRole("region", {
@@ -1585,5 +1596,5 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
         has: page.getByRole("rowheader", { name: "Right elbow", exact: true }),
       })
       .getByRole("cell"),
-  ).toHaveText(["0", "1", "1"]);
+  ).toHaveText(["0/1", "0%"]);
 });

@@ -1598,6 +1598,7 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   await recorder.getByRole("checkbox", { name: /Player A/ }).check();
   await recorder.getByRole("button", { name: "Start rotation 1" }).tap();
   await expect(recorder.getByText(/Hoop 1 is ready/)).toBeVisible();
+  recorder.once("dialog", dialog => dialog.accept());
   await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
   await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
   await recorder.getByRole("button", { name: new RegExp("Open assigned hoop 1.*" + title) }).tap();
@@ -1785,7 +1786,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   const spots = page.getByRole("group", { name: "Shooting location" });
   const finishTurn = async (last: boolean) => {
     await page.getByRole("button", { name: "Next shooter", exact: true }).click();
-    await page.getByRole("button", { name: last ? "Finish drill" : "Next rotation", exact: true }).click();
+    await page.getByRole("button", { name: last ? "Finish this hoop" : "Next rotation", exact: true }).click();
   };
   const perimeterRounds = [
     ["Right corner three", "Right elbow three"],
@@ -1804,6 +1805,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await start("25 minute shooting", 2);
   await make.click();
   await miss.click();
+  page.once("dialog", dialog => dialog.accept());
   await back.click();
   await page.getByRole("button", { name: "Record 12 minute shooting", exact: true }).click();
   await expect(page.getByText("25 minute shooting · Activity 2", { exact: true })).toBeVisible();
@@ -1840,8 +1842,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
     await miss.click();
     await finishTurn(index === 6);
   }
-  await save.click();
-  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByText("This hoop’s shots are confirmed for the practice report.", { exact: true })).toBeVisible();
   await back.click();
 
   await recordAtHoop("25 minute shooting", 2).click();
@@ -1852,8 +1853,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await page.getByRole("button", { name: "Start rotation 1", exact: true }).click();
   await page.getByRole("button", { name: "Make for " + secondPlayer.name, exact: true }).click();
   for (let index = 0; index < 7; index++) await finishTurn(index === 6);
-  await save.click();
-  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByText("This hoop’s shots are confirmed for the practice report.", { exact: true })).toBeVisible();
   await back.click();
 
   await start("12 minute shooting", 1);
@@ -1862,8 +1862,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
     await make.click();
     await finishTurn(index === 3);
   }
-  await save.click();
-  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByText("This hoop’s shots are confirmed for the practice report.", { exact: true })).toBeVisible();
   await back.click();
 
   const saved = await rpc("owner", "web_session_state", args);
@@ -1888,12 +1887,12 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await signed(viewer, "viewer");
   await openShared(viewer, title);
   for (const [name, teamTotal, playerTotal, chartLocation] of [
-    ["25 minute shooting · Activity 2", "8 made · 7 missed · 15 attempts", "7 made · 7 missed · 14 attempts", "Left corner three"],
-    ["12 minute shooting · Activity 1", "4 made · 0 missed · 4 attempts", "4 made · 0 missed · 4 attempts", "Top of the key"],
+    ["25 minute shooting · Activity 2", "8/15 made · 53.3%", "7/14 made · 50%", "Left corner three"],
+    ["12 minute shooting · Activity 1", "4/4 made · 100%", "4/4 made · 100%", "Top of the key"],
   ]) {
     await viewer.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "View shooting results" }).click();
-    await expect(viewer.getByText("Team total: " + teamTotal, { exact: true })).toBeVisible();
-    await expect(viewer.getByText(playerTotal, { exact: true })).toBeVisible();
+    await expect(viewer.locator(".section-heading p").getByText(teamTotal, { exact: true })).toBeVisible();
+    await expect(viewer.locator(".ledger-rows").getByText(playerTotal, { exact: true })).toBeVisible();
     await viewer.getByRole("button", { name: "View shot chart for " + player.name, exact: true }).click();
     const chart = viewer.getByRole("table", { name: "All attempts by shooting spot" });
     await expect(chart.getByRole("rowheader", { name: chartLocation, exact: true })).toBeVisible();
@@ -2043,5 +2042,5 @@ test("signed manager keeps rejected corrections and restores a backed-up corrupt
 
   await openShared(viewer, title);
   await viewer.getByRole("button", { name: "View shooting results", exact: true }).click();
-  await expect(viewer.getByText("Team total: 3 made · 0 missed · 3 attempts", { exact: true })).toBeVisible();
+  await expect(viewer.locator(".section-heading p").getByText("3/3 made · 100%", { exact: true })).toBeVisible();
 });

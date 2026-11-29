@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { Scroller } from "./ui.tsx";
 
+export function shootingPercent(made: number, attempts: number) {
+  return attempts ? Math.round(1000 * made / attempts) / 10 + "%" : "—";
+}
+
 const zones = [
   { spot: "Left short corner", x: 85, y: 78 },
   { spot: "Left elbow", x: 227, y: 202 },
@@ -99,7 +103,7 @@ export function SpotChart({
         Each mark is one attempt at the named spot. Positions inside a circle
         are spaced for readability.
       </p>
-      <Scroller label="Player shot chart">
+      <Scroller label={name + " shot chart court"}>
         <svg
           viewBox="0 0 640 428"
           role="img"
@@ -184,9 +188,8 @@ export function SpotChart({
           <thead>
             <tr>
               <th>Spot</th>
-              <th>Makes</th>
-              <th>Misses</th>
-              <th>Attempts</th>
+              <th>Made / attempted</th>
+              <th>Shooting %</th>
             </tr>
           </thead>
           <tbody>
@@ -202,9 +205,8 @@ export function SpotChart({
                       </small>
                     )}
                   </th>
-                  <td>{makes}</td>
-                  <td>{z.attempts.length - makes}</td>
-                  <td>{z.attempts.length}</td>
+                  <td>{makes}/{z.attempts.length}</td>
+                  <td>{shootingPercent(makes, z.attempts.length)}</td>
                 </tr>
               );
             })}

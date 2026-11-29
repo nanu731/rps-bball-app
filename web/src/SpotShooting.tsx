@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { Observation, Session, Template } from "./domain.ts";
 import { currentObservations, id } from "./domain.ts";
 import "./spot-shooting.css";
-import { orderedShootingLocations, SpotChart, SpotLocationCourt } from "./SpotChart.tsx";
+import { orderedShootingLocations, shootingPercent, SpotChart, SpotLocationCourt } from "./SpotChart.tsx";
 import { parseShootingHoop, shootingFormats, shootingHoop, shootingHoopLabel, type ShootingOccurrence } from "./practice-shooting.ts";
 
 // Fixed template identities keep the built-in drill distinct from coach-named drills in existing practice snapshots.
@@ -98,6 +98,8 @@ export function SpotShooting({
   onChange,
   playerFilter = "all",
   hoopKey,
+  hoopConfirmed = false,
+  embeddedResults = false,
   startRun = 1,
   occurrence,
 }: {
@@ -105,6 +107,8 @@ export function SpotShooting({
   onChange?: (s: Session) => string | void;
   playerFilter?: string;
   hoopKey?: string;
+  hoopConfirmed?: boolean;
+  embeddedResults?: boolean;
   startRun?: number;
   occurrence?: ShootingOccurrence;
 }) {
@@ -263,7 +267,7 @@ export function SpotShooting({
     setMessage("");
   }
   const finished = round === lastRotation + 1;
-  const results = !onChange || finished;
+  const results = !onChange || finished || hoopConfirmed;
   const scopeShots = onChange
     ? hoopShots
     : shots.filter((a) => inRun(a.hoop));
@@ -282,6 +286,8 @@ export function SpotShooting({
       participants.has(p.id) &&
       (playerFilter === "all" || playerFilter === p.id),
   );
+  const scopeMade = scopeShots.filter((shot) => shot.make).length;
+  const teamChart = chart === "team" && !onChange && playerFilter === "all";
   const chartPlayer = resultPlayers.find((p) => p.id === chart);
   if (!onChange && !records.some((o) => inRun(o.note))) return null;
   if (onChange && !s.players.length)
@@ -306,7 +312,7 @@ export function SpotShooting({
   );
   return (
     <section className="spot-drill" aria-label={title + " drill"}>
-      <div className="section-heading drill-title">
+      {!embeddedResults && <div className="section-heading drill-title">
         <h2>{title}</h2>
         {!hoopKey && onChange && (
           <label className="field">
@@ -347,28 +353,30 @@ export function SpotShooting({
             </select>
           </label>
         )}
-      </div>
+      </div>}
       {results ? (
-        chartPlayer ? (
+        chartPlayer || teamChart ? (
           <>
             <button type="button" onClick={() => setChart("")}>
               Back to totals
             </button>
             <SpotChart
-              key={chartPlayer.id}
-              name={chartPlayer.name}
+              key={chart}
+              name={chartPlayer?.name ?? "Team"}
               locations={[...new Set(rotations.flat())]}
-              shots={scopeShots.filter((a) => a.playerID === chartPlayer.id)}
+              shots={chartPlayer ? scopeShots.filter((a) => a.playerID === chartPlayer.id) : scopeShots}
             />
           </>
         ) : (
           <>
-            <h3 tabIndex={onChange ? -1 : undefined} ref={focusAdvanceTarget}>
+            {!embeddedResults && <h3 tabIndex={onChange ? -1 : undefined} ref={focusAdvanceTarget}>
               {onChange ? shootingHoopLabel(hoop) + " results" : "Practice totals"}
-            </h3>
-            {!onChange && playerFilter === "all" && scopeShots.length > 0 && (
-              <p>Team total: {scopeShots.filter((shot) => shot.make).length} made ·{" "}
-                {scopeShots.filter((shot) => !shot.make).length} missed · {scopeShots.length} attempts</p>
+            </h3>}
+            {!onChange && playerFilter === "all" && (
+              <div className="section-heading">
+                <p><strong>Team</strong><small>{scopeMade}/{scopeShots.length} made · {shootingPercent(scopeMade, scopeShots.length)}</small></p>
+                {scopeShots.length > 0 && <button type="button" onClick={() => setChart("team")}>View team shot chart</button>}
+              </div>
             )}
             {!resultPlayers.length ? (
               <p>No shots recorded for this selection.</p>
@@ -384,8 +392,7 @@ export function SpotShooting({
                           #{p.number} {p.name}
                         </strong>
                         <small>
-                          {made} made · {taken.length - made} missed ·{" "}
-                          {taken.length} attempts
+                          {made}/{taken.length} made · {shootingPercent(made, taken.length)}
                         </small>
                       </div>
                       <button
@@ -540,7 +547,7 @@ export function SpotShooting({
                 call.
               </p>
               <button type="button" className="primary" ref={focusAdvanceTarget} onClick={advance}>
-                {round === lastRotation ? "Finish drill" : "Next rotation"}
+                {round === lastRotation ? "Finish this hoop" : "Next rotation"}
               </button>
               {undoButton}
             </div>
@@ -555,7 +562,7 @@ export function SpotShooting({
           </div>
         </>
       )}
-      {onChange && !!round && !chartPlayer && (
+      {onChange && !hoopConfirmed && !!round && !chartPlayer && (
         <Corrections
           key={hoop}
           players={group}

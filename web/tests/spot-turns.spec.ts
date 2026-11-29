@@ -67,7 +67,7 @@ test("shooters alternate spots, wait together and keep corrected run results", a
     await b("Next shooter").click();
     await b("Next shooter").click();
   }
-  await b("Finish drill").click();
+  await b("Finish this hoop").click();
   await b("View shot chart for " + a).click();
   await expect(
     drill.getByRole("row").filter({ hasText: "Right short corner" }),
