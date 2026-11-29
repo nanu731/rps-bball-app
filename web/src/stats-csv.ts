@@ -1,30 +1,11 @@
 import { boxFigures, type StatLine } from "./box-score.ts";
+import { withPra } from "./stat-ranking.ts";
 import type { Player } from "./domain.ts";
 import { finishedStatResults, publishedBoxRows, summarizeResults, type Results } from "./results.ts";
 import { csvReport } from "./team-tools.ts";
 
 export type StatsExport = { results: Results; roster: Player[]; player_id: string | null };
 const metrics = Object.keys(boxFigures([])) as (keyof ReturnType<typeof boxFigures>)[];
-const counts = ["twos", "threes", "freeThrows"] as const;
-function shooting(lines: StatLine[]) {
-  const sum = (values: (number | null)[]) => {
-    if (!values.length || values.some(v => v === null)) return null;
-    const total = values.reduce<number>((a, b) => a + b!, 0);
-    return Number.isSafeInteger(total) ? total : null;
-  };
-  const value = (line: StatLine, field: string) => {
-    const raw = line[field];
-    return raw != null && /^\d+$/.test(String(raw)) && Number.isSafeInteger(Number(raw)) ? Number(raw) : null;
-  };
-  return counts.flatMap(key => [
-    sum(lines.map(line => value(line, key + "Made"))),
-    sum(lines.map(line => {
-      const made = value(line, key + "Made"), missed = value(line, key + "Missed");
-      return value(line, key + "Attempts") ?? (made === null || missed === null ? null : made + missed);
-    })),
-  ]);
-}
-
 // A rectangular CSV distinguishes game rows from totals and keeps unavailable values blank.
 // The same source-selection/finish logic drives the displayed scorebook and this export.
 export function statsCsv(payload: StatsExport, scope: string) {
@@ -37,11 +18,11 @@ export function statsCsv(payload: StatsExport, scope: string) {
   const rows: (string | number | null | undefined)[][] = [[
     "Row type", "Scope", "Game ID", "Date", "Opponent", "Player ID", "Player", "Jersey",
     "Participation", "Games played", "Result state", "Shooting source", "Box version IDs", "Chart snapshot IDs",
-    "2PT made", "2PT attempted", "3PT made", "3PT attempted", "FT made", "FT attempted", ...metrics,
+    "2PT made", "2PT attempted", "3PT made", "3PT attempted", "FT made", "FT attempted", "PRA", ...metrics,
   ]];
   const append = (prefix: (string | number | null | undefined)[], lines: StatLine[]) => {
-    const figures = boxFigures(lines);
-    rows.push([...prefix, ...shooting(lines), ...metrics.map(k => figures[k])]);
+    const figures = withPra(boxFigures(lines));
+    rows.push([...prefix, figures["2PM"], figures["2PA"], figures["3PM"], figures["3PA"], figures.FTM, figures.FTA, figures.PRA, ...metrics.map(k => figures[k])]);
   };
   for (const game of results.games) {
     const single = { games: [game], versions: results.versions.filter(v => v.game_id === game.id),
@@ -59,7 +40,7 @@ export function statsCsv(payload: StatsExport, scope: string) {
     ], player.lines);
     if (!box.rows.length) rows.push(["game_no_stats", scope, game.id, game.date, game.opponent,
       selectedPlayer, "", "", "Unknown", "", "No published player stats", "", versions, snapshots,
-      ...Array(6 + metrics.length).fill(null)]);
+      ...Array(7 + metrics.length).fill(null)]);
   }
   const totals = publishedBoxRows(results, payload.roster, selectedPlayer).rows;
   for (const player of totals) append([
