@@ -1,0 +1,19 @@
+{
+  "enabled": false,
+  "free_only_confirmed": false,
+  "project_ref": "REPLACE_WITH_DEDICATED_SUPABASE_PROJECT_REF",
+  "team_id": "REPLACE_WITH_TEAM_UUID",
+  "drive_id": "REPLACE_WITH_SCHOOL_SHARED_DRIVE_ID",
+  "drive_folder": "REPLACE_WITH_RESTRICTED_FOLDER_ID",
+  "drive_token_command": ["/usr/local/libexec/teamstats-school-drive-token"],
+  "recipient_certificate": "/etc/teamstats/backup-public.pem",
+  "state_dir": "/var/lib/teamstats-backup",
+  "max_archive_bytes": 100000000,
+  "drive_cap_bytes": 10000000000,
+  "alert": {
+    "host": "REPLACE_WITH_APPROVED_SCHOOL_SMTP_HOST",
+    "port": 587,
+    "from": "REPLACE_WITH_SCHOOL_SENDER",
+    "to": ["REPLACE_WITH_COACH_EMAIL", "REPLACE_WITH_IT_EMAIL"]
+  }
+}
