@@ -16,10 +16,6 @@ import {
   newSession,
   validateLedger,
   emptyLedger,
-  clockSeconds,
-  formatClock,
-  gamePeriods,
-  parseScoreboardTime,
 } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
 import type { Access, Game } from "./server.ts";
@@ -208,7 +204,6 @@ export function WebSessions({
     window.addEventListener("offline", update);
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
-  const [clockNow, setClockNow] = useState(Date.now);
   const bufferKey = `teamstats-web-session-buffer:${encodeURIComponent(server.namespace)}:${team}:${actor}`;
   const [rows, setRows] = useState<WebRow[]>([]),
     [reply, setReply] = useState<Reply | null>(null),
@@ -259,19 +254,12 @@ export function WebSessions({
     [recorder, setRecorder] = useState(""),
     [clockUser, setClockUser] = useState(""),
     [available, setAvailable] = useState(false),
-    [receiptMissing, setReceiptMissing] = useState(false),
-    [clockPeriod, setClockPeriod] = useState("Quarter 1"),
-    [clockRemaining, setClockRemaining] = useState("");
+    [receiptMissing, setReceiptMissing] = useState(false);
   useUnsavedGuard(navigationGuard, dirty);
   const gate = useRef(false),
     generation = useRef(0),
     dirtyRef = useRef(false),
     rowRef = useRef<WebRow | null>(null);
-  useEffect(() => {
-    if (!reply?.session.clock_started_at) return;
-    const timer = setInterval(() => setClockNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, [reply?.session.clock_started_at]);
   const can = (cap: string) =>
     access.is_owner || access.capabilities.includes(cap);
   const shareOnSave = can("sessions.publish");
@@ -498,7 +486,7 @@ export function WebSessions({
           ? r.session.accepted_snapshot_id && r.session.accepted_snapshot_id === r.session.current_snapshot_id
             ? "Saved to team." : "Staff draft saved."
           : action === "assign"
-            ? "Recorder and clock operator assigned."
+            ? "Recorder assigned."
             : action.startsWith("clock") ? "Team clock updated." : "Your change was saved.",
     );
   };
@@ -615,8 +603,8 @@ export function WebSessions({
   };
   const captureSave = async (s: Session) => {
     if (!reply || !draft || gate.current) return false;
-    const prior = pending?.held ? pending.document?.session.changes : draft.changes;
-    if (JSON.stringify(s.changes) !== JSON.stringify(prior)) {
+    const prior = pending?.held ? pending.document?.session : draft;
+    if (s.quarter !== prior?.quarter || JSON.stringify(s.changes) !== JSON.stringify(prior?.changes)) {
       if (!navigator.onLine) {
         const row = rowRef.current;
         if (!row || row.kind !== "game" || (!shareOnSave && row.status !== "draft") || row.recorder_user_id !== actor ||
@@ -642,32 +630,6 @@ export function WebSessions({
       }
       change(s);
       return save(s);
-    }
-    if (!navigator.onLine) {
-      setError("The shared clock needs an online connection.");
-      return false;
-    }
-    const priorClock = clockFor(reply);
-    if (JSON.stringify(s.clock) !== JSON.stringify(priorClock)) {
-      const current = rowRef.current!;
-      const action =
-        s.clock.startedAt !== null && priorClock.startedAt === null
-          ? "clock_start"
-          : s.clock.startedAt === null && priorClock.startedAt !== null
-            ? "clock_stop"
-            : "clock_set";
-      return command(
-        action,
-        null,
-        {
-          assignment_revision: current.assignment_revision,
-          ...(action === "clock_set"
-            ? { period: s.clock.period, seconds: Math.ceil(s.clock.seconds) }
-            : {}),
-        },
-        current.id,
-        current.clock_revision,
-      );
     }
     return false;
   };
@@ -757,12 +719,6 @@ export function WebSessions({
   const entriesLabel = reply?.document_scope === "accepted" ||
     (current?.accepted_snapshot_id && current.current_snapshot_id === current.accepted_snapshot_id)
     ? "Shared with team" : "Staff draft";
-  const clockInputSeconds = parseScoreboardTime(clockRemaining);
-  useEffect(() => {
-    if (!current || current.kind !== "game") return;
-    setClockPeriod(current.clock_revision && current.clock_period ? current.clock_period : gamePeriods[0]);
-    setClockRemaining(current.clock_revision ? formatClock(Number(current.clock_seconds)) : "");
-  }, [current?.id, current?.clock_revision]);
   const templates =
     draft?.plan.flatMap((p) => (p.template ? [p.template] : [])) ?? [];
   const heldDocument = canRecord && pending?.held && pending.session === current?.id &&
@@ -1251,7 +1207,6 @@ export function WebSessions({
                   <ul>
                     <li>{withClock?.players.length ? `${withClock.players.length} players in this roster snapshot` : "No players in this session roster"}</li>
                     <li>{canRecord ? "You are the assigned recorder" : "Confirm the recorder assignment"}</li>
-                    <li>{withClock?.clock.configured ? "The clock is configured" : "Ask the clock operator to set the period and time"}</li>
                     <li>{shareOnSave ? "Saving makes your changes visible to the team." : "Your saves are visible to staff."}</li>
                   </ul>
                 </details>
@@ -1352,98 +1307,6 @@ export function WebSessions({
                   </button>
                 </div>
               </details>}
-              {current!.kind === "game" &&
-                (!withClock || !canRecord) &&
-                reply && (
-                  <div className="clock-strip">
-                    <div>
-                      <strong className="clock">
-                        {formatClock(
-                          clockSeconds(
-                            clockFor(reply),
-                            Math.max(clockNow, reply.receivedAt ?? clockNow),
-                          ),
-                        )}
-                      </strong>
-                      <small>
-                        {current!.clock_period} · manager’s team clock reference
-                      </small>
-                    </div>
-                    {current!.clock_user_id === actor &&
-                      can("sessions.clock") && (
-                        <div>
-                          <div className="actions">
-                            <button
-                              type="button"
-                              disabled={busy || !!pending}
-                              onClick={() =>
-                                void command(
-                                  current!.clock_started_at
-                                    ? "clock_stop"
-                                    : "clock_start",
-                                  null,
-                                  {
-                                    assignment_revision:
-                                      current!.assignment_revision,
-                                  },
-                                  current!.id,
-                                  current!.clock_revision,
-                                )
-                              }
-                            >
-                              {current!.clock_started_at
-                                ? "Stop shared clock"
-                                : "Start shared clock"}
-                            </button>
-                          </div>
-                          <details>
-                            <summary>Set shared clock</summary>
-                            <label className="field">
-                              Clock period
-                              <select value={clockPeriod} onChange={(e) => setClockPeriod(e.target.value)}>
-                                {!gamePeriods.includes(clockPeriod) && <option>{clockPeriod}</option>}
-                                {gamePeriods.map((period) => <option key={period}>{period}</option>)}
-                              </select>
-                            </label>
-                            <label className="field">
-                              Time remaining (m:ss)
-                              <input
-                                placeholder="6:30"
-                                value={clockRemaining}
-                                onChange={(e) =>
-                                  setClockRemaining(e.target.value)
-                                }
-                              />
-                            </label>
-                            <button
-                              type="button"
-                              disabled={
-                                busy ||
-                                !!pending ||
-                                clockInputSeconds === null
-                              }
-                              onClick={() =>
-                                void command(
-                                  "clock_set",
-                                  null,
-                                  {
-                                    assignment_revision:
-                                      current!.assignment_revision,
-                                    period: clockPeriod,
-                                    seconds: clockInputSeconds,
-                                  },
-                                  current!.id,
-                                  current!.clock_revision,
-                                )
-                              }
-                            >
-                              Set stopped shared clock
-                            </button>
-                          </details>
-                        </div>
-                      )}
-                  </div>
-                )}
               {current!.kind === "practice" && (
                 <PracticePlans
                   key={current!.id}
@@ -1473,7 +1336,7 @@ export function WebSessions({
               )}
               {withClock ? (
                 <>
-                  {editableSession && (canRecord || can("sessions.manage") || canUseHoop || can("sessions.clock")) ? (
+                  {editableSession && (canRecord || can("sessions.manage") || canUseHoop) ? (
                     <>
                       <Tabs
                         items={
@@ -1569,12 +1432,6 @@ export function WebSessions({
                               save={captureSave}
                               templates={templates}
                               blocked={busy || (!!pending && (!pending.held || online)) || !canRecord}
-                              clockBlocked={
-                                !online || busy ||
-                                !!pending ||
-                                current!.clock_user_id !== actor ||
-                                !can("sessions.clock")
-                              }
                             />
                           ) : (
                             <ShotResults
@@ -1634,7 +1491,7 @@ export function WebSessions({
                 </>
               ) : (
                 <Empty title="No entries available to you">
-                  Your access lets you view this practice or game and its clock,
+                  Your access lets you view this practice or game,
                   but not these entries.
                 </Empty>
               )}
@@ -1644,30 +1501,29 @@ export function WebSessions({
                 <CopyTeamLink href={teamLink(team,"practice",current!.id)} subject="practice" />
                 <button type="button" onClick={()=>calendar(current!)}>Add date to calendar</button>
               </div>}
-              {isWorking && can("sessions.manage") && (chartGame?.game_roster || current!.status === "draft") && (
+              {isWorking && can("sessions.manage") && !chartGame?.game_roster && current!.status === "draft" && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {
                   setRecorder(current!.recorder_user_id);
                   setClockUser(current!.clock_user_id);
                   void loadAssignmentStaff();
                 } }}>
-                  <summary>{chartGame?.game_roster ? "Assign clock operator" : "Assign recording staff"}</summary>
-                  <p>
-                    Changing the assignment stops the clock.
-                  </p>
+                  <summary>Assign recording staff</summary>
                   <label className="field">
                     Recorder
-                    <select value={recorder} disabled={!!chartGame?.game_roster || !assignmentStaff || busy} onChange={(e) => setRecorder(e.target.value)}>
+                    <select value={recorder} disabled={!assignmentStaff || busy} onChange={(e) => setRecorder(e.target.value)}>
                       <option value="">Choose a recorder</option>
                       {assignmentStaff?.filter((staff) => staff.record).map((staff) => <option key={staff.id} value={staff.id}>{staff.label}</option>)}
                     </select>
                   </label>
-                  <label className="field">
+                  {(current!.kind === "practice" || (assignmentStaff && !assignmentStaff.some(staff => staff.id === current!.clock_user_id && staff.clock))) && (
+                    <label className="field">
                     Clock operator
                     <select value={clockUser} disabled={!assignmentStaff || busy} onChange={(e) => setClockUser(e.target.value)}>
                       <option value="">Choose a clock operator</option>
                       {assignmentStaff?.filter((staff) => staff.clock).map((staff) => <option key={staff.id} value={staff.id}>{staff.label}</option>)}
                     </select>
                   </label>
+                  )}
                   {assignmentIssue ? <p role="status">{assignmentIssue} <button type="button" onClick={() => void loadAssignmentStaff()}>Try again</button></p> :
                     !assignmentStaff && <p role="status">Loading eligible staff…</p>}
                   <button
@@ -1682,7 +1538,7 @@ export function WebSessions({
                       })
                     }
                   >
-                    {chartGame?.game_roster ? "Assign clock operator" : "Assign recorder & clock operator"}
+                    {current!.kind === "practice" ? "Assign recorder & clock operator" : "Assign recorder"}
                   </button>
                 </details>
               )}

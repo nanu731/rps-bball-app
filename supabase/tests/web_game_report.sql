@@ -51,7 +51,7 @@ begin
  if saved->'opponent_box' is distinct from item->'opponent_box' then raise exception 'Wrong saved opponent counts'; end if;
  perform pg_temp.sign_in(3);
  shot:=jsonb_build_object('id',gen_random_uuid(),'kind','shot','team','ours','playerID',b,'x',0.4,'y',0.4,
-   'value',2,'made',false,'label','','note','','at','2037-01-01T12:00:00Z','period','Quarter 1','clock',1);
+   'value',2,'made',false,'label','','note','','at','2037-01-01T12:00:00Z','period','Quarter 1','clock',null);
  change:=jsonb_build_object('id',gen_random_uuid(),'eventID',shot->'id','before',null,'after',shot,'at',shot->'at');
  doc:=jsonb_build_object('schema',1,'session',jsonb_build_object('id',sid,'kind','game','title','TEST chart','date','2037-01-01',
   'venue','home','season','regularSeason','players',(select jsonb_agg(p-'available'-'selectedAtCreation') from public.games,
@@ -60,6 +60,12 @@ begin
   'observations','[]'::jsonb,'changes',jsonb_build_array(change),'savedAt','2037-01-01T12:00:00Z','courtBox',true));
  chart_save:=public.web_session_command(t,gen_random_uuid(),'create_shared',sid,0,(public.team_access(t)->>'access_revision')::bigint,
    doc,jsonb_build_object('game_id',g,'seat_revision',1));
+ -- A quarter-only save works before the recorder takes the next shot.
+ doc:=jsonb_set(doc,'{session,quarter}','"Quarter 2"');
+ chart_save:=public.web_session_command(t,gen_random_uuid(),'save_shared',sid,(chart_save#>>'{session,revision}')::bigint,
+   (public.team_access(t)->>'access_revision')::bigint,doc,jsonb_build_object('assignment_revision',chart_save#>'{session,assignment_revision}'));
+ if public.web_session_state(t,sid)#>'{document,session}' is distinct from doc->'session' then
+   raise exception 'Quarter or original shot failed to round trip'; end if;
  chart_review:=public.web_game_end_review(t,g,'chart');
  if chart_review->>'source_id' is distinct from chart_save#>>'{session,accepted_snapshot_id}' then raise exception 'Wrong chart source'; end if;
  perform pg_temp.sign_in(4);

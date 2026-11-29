@@ -113,7 +113,7 @@ This checkpoint does not mark the finished team experience or release accepted.
 |---|---|
 | Q1 | Responsive React/TypeScript web app for phone, iPad and desktop, using the existing Supabase backend. Preserve the Swift app as legacy work, not a parallel active product. |
 | Q2 | First web pilot includes practice plans/PDFs, practice shooting (the two fixed templates above), game shot recording and selected game events, plus player box scores. Additional game metrics depend on the coach’s selection. |
-| Q3 | Our-team game shots require player selection; opponent shots are team-only. Include a running game clock in the app. Practice shooting remains player-attributed. |
+| Q3 | Our-team game shots require player selection; opponent shots are team-only. Start shot charts in Quarter 1 and let the recorder advance the quarter. Practice shooting remains player-attributed. |
 | Q4 | Support simple reusable coach-selected templates using counts, makes/attempts, timed events and notes. Preserve the definition used for earlier sessions. |
 
 ## Owner-confirmed team experience — 2026-11-17
@@ -173,7 +173,7 @@ they are requirements, not claims that the current app implements them.
 
 1. Define role presets using separately enforced permissions. Coaches and managers
    receive the same plan-upload, builder and statistics rights; players receive
-   viewing rights only. Preserve recorder/clock assignments
+   viewing rights only. Preserve recorder assignments
    and safe handoff independently of a user's role. Test both allowed actions
    and direct denied requests, not just navigation visibility.
 2. Complete email/password signup, confirmation, sign-in, recovery and session
@@ -201,7 +201,7 @@ they are requirements, not claims that the current app implements them.
 
 Still resolve before dependent work: explicit season boundaries,
 the existing
-coach drill/clock definitions. Privacy, backup and real-user rollout decisions
+coach drill definitions. Privacy, backup and real-user rollout decisions
 remain separate gates. No hosted migration, grant, provider activation or release
 is authorized solely by recording these requirements.
 
@@ -211,11 +211,6 @@ retained for later scope review; they are not silently deleted or claimed ported
 
 Before detailed capture implementation obtain:
 
-- TODO_GAME_CLOCK_RULES: period lengths/overtime, who starts/stops/corrects the
-  clock, and how other managers share it. The running clock is confirmed; exact
-  operation is not. It is a manager-maintained reference, not verified official
-  scoreboard synchronization. Drill countdown, video offset and device time
-  remain separate; do not infer one from another.
 - TODO_EVENT_DEFINITIONS: e.g. when a missed box out or successful stunt counts,
   whether attribution is player/team and whether opportunities are observed.
 - TODO_PILOT_DEVICES_AND_CRITERIA: actual browsers/devices, manager rehearsal and
@@ -245,12 +240,10 @@ player results are required. Preserve historical player attribution. Every game 
 
 Linked players open Games or Practices inside My stats. Practice shooting initially combines their recorded 12 minute and 25 minute drills, with drill and practice-date filters.
 
-The running game clock accompanies capture. Store the period and displayed clock
-reading associated with an event separately from device timestamps. Define how
-recorders share clock authority and handle pauses, corrections or disconnection
-before dependent implementation; do not silently rewrite older event times.
-Period selection uses a dropdown: Quarter 1–4 and Overtime. New games start at
-Quarter 1; older saved labels remain intact until the user explicitly sets a period.
+New games begin with all roster players selected as available. Staff can deselect anyone before creation.
+Shot charts start in Quarter 1. The assigned recorder can advance through Quarter 4 and into overtime.
+Each attempt keeps its quarter through correction and Undo. New attempts have no game-clock reading.
+Historical readings remain available. A quarter change persists even before the next shot.
 
 ## Data and analysis rules to retain
 
@@ -280,9 +273,7 @@ Cloudflare Pages Free is a frontend-host candidate, not proof all services are f
 Offline capture needs an explicit bounded design: local journal, clear pending /
 server-confirmed states, duplicate prevention, connection recovery and authority
 checks at submission. Browser storage is not an independent backup. Do not add
-full offline synchronization or promise uninterrupted background clock operation.
-Clock recovery after backgrounding, refresh and connection loss needs explicit
-verification; the confirmed running-clock feature must not be dropped as a shortcut.
+full offline synchronization. Verify quarter recovery after refresh and connection loss.
 
 OCR and voice are optional proposal generators, not dependencies for manual entry.
 Photo → template/cell recognition → field mapping → validation → human review →
@@ -317,7 +308,7 @@ reduced motion and screen-reader paths. Prototype/native passes do not accept we
 
 ## Working sequence and chat roles
 
-1. Q1–Q4 are resolved above. Define remaining clock, drill and collector rules;
+1. Q1–Q4 are resolved above. Define remaining drill and collector rules;
    retain explicit TODOs for coach facts that are still unknown.
 2. Define one real practice protocol and its desired results. Prototype the
    approved court/player flow without manufacturing coach facts.
@@ -325,7 +316,7 @@ reduced motion and screen-reader paths. Prototype/native passes do not accept we
    correct/Undo, save/reopen, review and results. Define its checkable acceptance.
 4. Implement/test that slice on actual target browsers, including authorization,
    interrupted connection, duplicate handling, touch speed and accessibility.
-5. Deliver the rest of the approved pilot: running-clock shot capture, selected
+5. Deliver the rest of the approved pilot: quarter-based shot capture, selected
    game events, reusable templates and player box scores. Smaller delivery slices do not remove pilot features.
    Then evaluate OCR/voice separately against manual effort. Expand analysis only
    with evidence.

@@ -70,9 +70,9 @@ import type { NavigationGuard } from "./ui.tsx";
 const CONFIG = "teamstats-web-public-config";
 type TeamWork = { kind: "box" | "chart" | "practice" | "review"; target: string; title: string; date: string;
   reason: "assigned" | "clock" | "review" | "correction"; hoop: string | null; saved_at: string; session: string | null };
-const isAssignment = (work: TeamWork) => work.reason === "assigned" || work.reason === "clock";
+const isAssignment = (work: TeamWork) => work.reason === "assigned";
 const workAction = (work: TeamWork) => work.reason === "review" ? "Review saved entries" :
-  work.reason === "correction" ? "Review correction request" : work.reason === "clock" ? "Open assigned game clock"
+  work.reason === "correction" ? "Review correction request"
     : work.kind === "box" ? "Open assigned box score stats"
     : work.hoop ? "Open assigned " + shootingHoopLabel(work.hoop).toLowerCase() : "Open assigned game chart";
 const kinds = Object.keys(KIND_LABEL) as Kind[];
@@ -1089,8 +1089,8 @@ function SharedTeam({
     const result = await server.command<TeamWork[]>(team.id, "web_team_work", {});
     if (!Array.isArray(result)) return [];
     // Staff save straight to the team. Legacy reviewers may still have assignments.
-    return result.filter((item) => isAssignment(item) || !(access?.is_owner ||
-      access?.capabilities.includes(item.kind === "review" ? "stats.publish" : "sessions.publish")));
+    return result.filter((item) => item.reason !== "clock" && (isAssignment(item) || !(access?.is_owner ||
+      access?.capabilities.includes(item.kind === "review" ? "stats.publish" : "sessions.publish"))));
   }
   const accessRevision = access?.access_revision;
   useEffect(() => {
@@ -1732,7 +1732,7 @@ function SharedTeam({
                     Coaches and managers can plan practices, upload plans,
                     record and correct stats, and verify their own entries.
                     Players can only view published results and shared plans.
-                    Recorder and clock assignments still apply.
+                    Recorder assignments still apply.
                   </p>
                   <label className="field">
                     Permission preset
@@ -1953,7 +1953,7 @@ function SharedTeam({
             </div>
             {workIssue && <Notice error>Team work could not be checked. Try Refresh team work.</Notice>}
             {assignmentNotices && !!work?.some(isAssignment) &&
-              <p role="status">You have a recording or clock assignment for this team.</p>}
+              <p role="status">You have a recording assignment for this team.</p>}
             <ul className="ledger-rows">{work?.slice(0, workExpanded ? undefined :
                 work.filter(isAssignment).length > 1 ? work.filter(isAssignment).length : 1)
               .map((item) => (

@@ -19,9 +19,7 @@ shooting and selected game observations; players and coaches view the latest sav
 web app for phone, iPad and desktop with existing Supabase; Swift remains legacy.
 The pilot includes practice plans/PDFs, two reusable shooting templates (12 minute shooting and 25 minute shooting),
 game shots, coach-selected events and player box scores. Possessions and paint touches are historical or game-specific.
-In a court-recorded game, one Make or Miss supplies both the shot chart and the player’s shooting line. Undo and corrections update both. Official entered totals take precedence where an independent box score already exists. Our-team shots are player-attributed; opponent shots are team-only. A running game
-clock and simple reusable collection templates are confirmed. Detailed clock
-operation and future coach-selected drill protocols remain unresolved.
+In a court-recorded game, one Make or Miss supplies both the shot chart and the player’s shooting line. Undo and corrections update both. Official entered totals take precedence where an independent box score already exists. Our-team shots are player-attributed; opponent shots are team-only. New games select the full roster by default. Shot charts start in Quarter 1 and the recorder can advance the quarter without tracking time. Simple reusable collection templates are confirmed. Future coach-selected drill protocols remain unresolved.
 The web pilot is implemented under web/ with local and signed isolated-service
 checks documented in web/README.md. SwiftUI/Supabase remains preserved legacy work.
 Source and local evidence do not establish hosted deployment or device acceptance.

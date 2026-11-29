@@ -309,17 +309,13 @@ async function assign(page: Page, recorder = "recorder") {
   await page
     .getByRole("combobox", { name: "Recorder", exact: true })
     .selectOption(fixture.actors[recorder].id);
+  const clockOperator = page.getByRole("combobox", { name: "Clock operator", exact: true });
+  if (await clockOperator.isVisible()) await clockOperator.selectOption(fixture.actors.clock.id);
   await page
-    .getByRole("combobox", { name: "Clock operator", exact: true })
-    .selectOption(fixture.actors.clock.id);
-  await page
-    .getByRole("button", {
-      name: "Assign recorder & clock operator",
-      exact: true,
-    })
+    .getByRole("button", { name: /^Assign recorder(?: & clock operator)?$/ })
     .click();
   await expect(
-    page.getByText(/Recorder and clock operator assigned/),
+    page.getByText(/Recorder assigned/),
   ).toBeVisible();
 }
 test("one staff save shares the plan and results, and a second save corrects the player view", async ({
@@ -473,7 +469,7 @@ test("one staff save shares the plan and results, and a second save corrects the
   await Promise.all([recorder.close(), viewer.close()]);
 });
 
-test("separate assigned clock operator and recorder save an actual shared shot while clock runs", async ({
+test("assigned recorder advances the quarter and saves a shared shot without a clock", async ({
   page,
   browser,
 }) => {
@@ -481,32 +477,11 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   const title = "TEST ONLY game capture " + randomUUID().slice(0, 8);
   const session = await createShared(page, "game", title);
   await assign(page);
-  const clock = await browser.newPage();
-  await signed(clock, "clock");
-  await goToTeamPage(clock, "Games");
-  const work = clock.getByRole("region", { name: "Team work" });
-  await expect(work).toBeVisible();
-  const all = work.getByRole("button", { name: "All assignments and reviews" });
-  if (await all.isVisible()) await all.click();
-  await work.getByRole("listitem").filter({ hasText: title })
-    .getByRole("button", { name: "Open assigned game clock" }).click();
-  await clock.getByText("Set shared clock", { exact: true }).click();
-  await clock.getByLabel("Clock period").selectOption("Quarter 2");
-  await clock.getByLabel("Time remaining (m:ss)", { exact: true }).fill("6:65");
-  await expect(clock.getByRole("button", { name: "Set stopped shared clock" })).toBeDisabled();
-  await clock.getByLabel("Time remaining (m:ss)", { exact: true }).fill("8:00");
-  await clock
-    .getByRole("button", { name: "Set stopped shared clock", exact: true })
-    .click();
-  await expect(clock.getByText(/Team clock updated/)).toBeVisible();
-  await clock
-    .getByRole("button", { name: "Start shared clock", exact: true })
-    .click();
-  await expect(clock.getByText(/Team clock updated/)).toBeVisible();
   const recorder = await browser.newPage({ viewport: { width: 1024, height: 590 }, hasTouch: true });
   await signed(recorder, "recorder");
   await openShared(recorder, title, "game");
-  await expect(recorder.getByRole("button", { name: "Stop clock", exact: true })).toBeDisabled();
+  await recorder.getByRole("button", { name: "Next quarter" }).click();
+  await expect(recorder.getByText("Quarter 2", { exact: true })).toBeVisible();
   await recorder.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   await recorder.getByRole("img", { name: /Schematic court/ }).tap({ position: { x: 150, y: 170 } });
   await recorder.getByRole("button", { name: "3 points", exact: true }).tap();
@@ -557,7 +532,8 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   });
   expect(saved.document.session.changes).toHaveLength(1);
   expect(saved.document.session.changes[0].after.value).toBe(3);
-  expect(saved.session.clock_started_at).not.toBeNull();
+  expect(saved.document.session.quarter).toBe("Quarter 2");
+  expect(saved.document.session.changes[0].after).toMatchObject({period: "Quarter 2", clock: null});
   await recorder
     .getByRole("button", { name: "Free throw missed", exact: true })
     .click();
@@ -576,10 +552,6 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   expect(after.document.session.changes[2].undoOf).toBe(
     after.document.session.changes[1].id,
   );
-  await clock
-    .getByRole("button", { name: "Stop shared clock", exact: true })
-    .click();
-  await expect(clock.getByText(/Team clock updated/)).toBeVisible();
   await recorder.setViewportSize({ width: 390, height: 844 });
   await shot(recorder, "phone-shared-game-capture");
   await expect(recorder.getByRole("button", { name: "Send for review" })).toHaveCount(0);
@@ -609,7 +581,7 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   await expect(
     viewer.getByRole("columnheader", { name: "Observed %", exact: true }),
   ).toBeInViewport();
-  await expect(viewer.locator(".clock-strip .clock")).toHaveText(/^\d+:\d{2}$/);
+  await expect(viewer.locator(".clock-strip")).toHaveCount(0);
   await shot(viewer, "tablet-shared-game-accepted");
   const accepted = await rpc("viewer", "web_session_state", {
     p_team_id: fixture.team,
@@ -618,7 +590,6 @@ test("separate assigned clock operator and recorder save an actual shared shot w
   expect(accepted.document_scope).toBe("accepted");
   expect(accepted.document.session.changes).toHaveLength(3);
   await Promise.all([
-    clock.close(),
     recorder.close(),
     viewer.close(),
   ]);

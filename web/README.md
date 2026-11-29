@@ -34,7 +34,7 @@ journeys, including automatic selection at phone/tablet widths and manual overri
 
 - **Browser-local**: practice plans and print/PDF, configurable nine shooting
   spots, FT conditioning, versioned collection templates, player/team court
-  capture, corrections/Undo, running reference clock, and independent manual
+  capture, corrections/Undo, optional quarter advancement, and independent manual
   box scores, paired possessions and player paint touches. Local and explicitly
   labeled synthetic-demo ledgers are separate. Neither uploads automatically.
 - **Existing shared contracts**: verified Auth, active membership and current

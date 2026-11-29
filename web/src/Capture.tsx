@@ -3,10 +3,8 @@ import type { Capture, Session, Template, Values } from "./domain.ts";
 import {
   entryError,
   id,
-  clockSeconds,
   formatClock,
   gamePeriods,
-  parseScoreboardTime,
   currentEvents,
   recordChange,
   undoChange,
@@ -21,8 +19,6 @@ export function CaptureEntry({
   save,
   blocked,
   templates,
-  pending = false,
-  clockBlocked = blocked,
   shared = false,
   boxFeedback,
   scratchKey,
@@ -35,8 +31,6 @@ export function CaptureEntry({
   save: (s: Session) => Promise<boolean | "held">;
   blocked: boolean;
   templates: Template[];
-  pending?: boolean;
-  clockBlocked?: boolean;
   shared?: boolean;
   boxFeedback?: "linked" | "separate";
   scratchKey?: string;
@@ -73,19 +67,8 @@ export function CaptureEntry({
     [label, setLabel] = useState(""),
     [note, setNote] = useState(""),
     [correct, setCorrect] = useState<string | null>(null),
-    [now, setNow] = useState(Date.now()),
-    [minutes, setMinutes] = useState(""),
-    [period, setPeriod] = useState(
-      gamePeriods.includes(s.clock.period)
-        ? s.clock.period
-        : s.clock.configured
-          ? ""
-          : "Quarter 1",
-    ),
-    [remaining, setRemaining] = useState(""),
     [issue, setIssue] = useState(""),
     [captureStatus, setCaptureStatus] = useState(""),
-    [clockOpen, setClockOpen] = useState(false),
     [eventValues, setEventValues] = useState<Values>({});
   const correctionAttempt = useRef<{ event: string; change: string } | null>(null);
   useEffect(() => {
@@ -97,12 +80,9 @@ export function CaptureEntry({
     setPoint(null);
     setIssue("");
   }, [blocked, confirmedChanges, correct]);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, []);
-  const seconds = clockSeconds(s.clock, now),
-    events = useMemo(() => currentEvents(s.changes), [s.changes]);
+  const period = s.quarter ?? (s.clock.configured ? s.clock.period : gamePeriods[0]);
+  const nextPeriod = gamePeriods[gamePeriods.indexOf(period) + 1];
+  const events = useMemo(() => currentEvents(s.changes), [s.changes]);
   const correction = events.find((e) => e.id === correct);
   const eventTemplate =
       correction?.template ?? templates.find((t) => t.id === label),
@@ -174,8 +154,8 @@ export function CaptureEntry({
             }
           : {}),
         at: prior?.at ?? new Date().toISOString(),
-        period: prior?.period ?? s.clock.period,
-        clock: prior?.clock ?? Math.ceil(clockSeconds(s.clock)),
+        period: prior?.period ?? period,
+        clock: prior?.clock ?? null,
       };
       const confirmation = prior
         ? "Correction saved."
@@ -206,48 +186,6 @@ export function CaptureEntry({
       setIssue(entryError(e));
     }
   };
-  const clock = async (action: "start" | "stop" | "set") => {
-    try {
-      let c = {
-        ...s.clock,
-        seconds: clockSeconds(s.clock),
-        startedAt: null as number | null,
-      };
-      if (action === "set") {
-        const n = count(minutes);
-        if (
-          n === null ||
-          n === 0 ||
-          n > Math.floor(Number.MAX_SAFE_INTEGER / 60)
-        )
-          throw Error(
-            "Enter a positive whole-number period length in minutes.",
-          );
-        if (!gamePeriods.includes(period))
-          throw Error("Choose a quarter or overtime.");
-        c = {
-          period: period.trim(),
-          length: n * 60,
-          seconds: n * 60,
-          startedAt: null,
-          configured: true,
-        };
-      }
-      if (action === "start") {
-        if (!c.configured || c.seconds === 0)
-          throw Error(
-            "Set a period length and remaining time before starting.",
-          );
-        c.startedAt = Date.now();
-      }
-      if (await save({ ...s, clock: c })) {
-        setIssue("");
-        setClockOpen(false);
-      }
-    } catch (e) {
-      setIssue(entryError(e));
-    }
-  };
   const chooseCorrection = (e: Capture) => {
     correctionAttempt.current = null;
     setCorrect(e.id);
@@ -264,116 +202,13 @@ export function CaptureEntry({
   for (const e of events) if (e.kind !== "event" && e.made) known += e.value;
   return (
     <>
-      <div className="clock-strip">
-        <div>
-          <span className="muted">{s.clock.period} · manager reference</span>
-          <strong
-            className="clock"
-            aria-label={`Game clock ${formatClock(seconds)}`}
-          >
-            {formatClock(seconds)}
-          </strong>
-          <small>
-            {pending
-              ? "Clock save not yet confirmed"
-              : s.clock.startedAt !== null && seconds > 0
-                ? shared
-                  ? "Team clock · manager’s reference"
-                  : "Running in this browser"
-                : "Stopped"}{" "}
-            · not the official scoreboard
-          </small>
-        </div>
-        <div className="actions">
-          <button
-            type="button"
-            disabled={clockBlocked}
-            className="primary"
-            onClick={() =>
-              void clock(s.clock.startedAt === null ? "start" : "stop")
-            }
-          >
-            {s.clock.startedAt === null ? "Start clock" : "Stop clock"}
-          </button>
-          <details
-            open={clockOpen}
-            onToggle={(e) => setClockOpen(e.currentTarget.open)}
-          >
-            <summary>Set game clock</summary>
-            <div className="clock-settings">
-              <label className="field">
-                Period
-                <select
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
-                >
-                  {period === "" && (
-                    <option value="" disabled>
-                      Choose a period
-                    </option>
-                  )}
-                  {gamePeriods.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Count
-                label="Period length (minutes)"
-                value={minutes}
-                onChange={setMinutes}
-              />
-              <button
-                type="button"
-                disabled={clockBlocked}
-                onClick={() => void clock("set")}
-              >
-                Set stopped period
-              </button>
-              <label className="field">
-                Time remaining (m:ss)
-                <input
-                  placeholder="6:30"
-                  value={remaining}
-                  onChange={(e) => setRemaining(e.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                disabled={clockBlocked}
-                onClick={() => {
-                  try {
-                    const n = parseScoreboardTime(remaining);
-                    if (n === null) throw Error("Enter minutes and seconds, such as 6:30.");
-                    void save({
-                      ...s,
-                      clock: {
-                        ...s.clock,
-                        seconds: n,
-                        startedAt: null,
-                        configured: true,
-                      },
-                    });
-                  } catch (e) {
-                    setIssue(entryError(e));
-                  }
-                }}
-              >
-                Correct stopped clock
-              </button>
-            </div>
-          </details>
-        </div>
+      <div className="actions">
+        <strong aria-live="polite">{period}</strong>
+        {nextPeriod && <button type="button" disabled={blocked || !!correct}
+          onClick={() => void save({ ...s, quarter: nextPeriod })}>
+          {nextPeriod === "Overtime" ? "Start overtime" : "Next quarter"}
+        </button>}
       </div>
-      <details className="clock-guidance">
-        <summary>About the game clock</summary>
-        <p>
-          {shared
-            ? "Only the assigned clock operator can change the team clock. After a lost connection, reload to check it. Earlier shot times stay unchanged."
-            : "The clock keeps time when this tab is in the background. Use one browser to control it. Earlier shot times stay unchanged."}
-        </p>
-      </details>
       {issue && <Notice error>{issue}</Notice>}
       <div className="section-heading">
         <h2 id={shared ? "active-chart-correction" : undefined} tabIndex={shared ? -1 : undefined}>
@@ -702,7 +537,7 @@ export function CaptureEntry({
       </div>
       <p className="muted">
         {events.length} entries · {known} recorded points across both teams, not
-        a final score. Corrections keep the original shot time.
+        a final score. Corrections keep the original quarter.
       </p>
       <div className="ledger-rows">
         {[...events].reverse().map((e) => (
@@ -719,7 +554,7 @@ export function CaptureEntry({
                   : `${e.value === 1 ? "FT" : e.value + "PT"} ${e.made ? "make" : "miss"}`}
               </strong>
               <small>
-                {e.period} · {formatClock(e.clock)} ·{" "}
+                {e.period}{e.clock !== null && ` · ${formatClock(e.clock)}`}{" "}
                 {e.values
                   ? Object.entries(e.values)
                       .map(
@@ -955,7 +790,7 @@ export function ShotResults({
                         `${k === "made" ? "Makes" : k === "attempts" ? "Attempts" : e.template?.kind === "timed" ? "Time (seconds)" : "Count"}: ${v || "Not entered"}`,
                     )
                     .join(", ")}{" "}
-                  · {e.note} · {e.period} {formatClock(e.clock)}
+                  · {e.note} · {e.period}{e.clock !== null && ` · ${formatClock(e.clock)}`}
                 </small>
                 <small>
                   {e.template?.definition} · definition v

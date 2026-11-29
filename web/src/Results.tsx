@@ -723,7 +723,7 @@ export function Results({
                       <ol>{[...attempts].sort((a,b)=>(a.at ?? "").localeCompare(b.at ?? "")).map(e=><li key={e.id}>
                         {e.kind==="freeThrow" ? "Free throw" : `${e.value}-point shot`} · {e.made ? "Made" : "Missed"} · {
                           e.team==="opponent" ? "Opponent" : roster.find(p=>p.id.toLowerCase()===e.playerID?.toLowerCase())?.name ?? "Recorded player"
-                        } · {e.period}, {e.clock} seconds remaining
+                        } · {e.period}{e.clock != null && `, ${e.clock} seconds remaining`}
                       </li>)}</ol>
                     </details>}
                     <h4>Other recorded game stats</h4>
@@ -760,7 +760,7 @@ export function Results({
                                 ? (roster.find((p) => p.id.toLowerCase() === event.playerID?.toLowerCase())
                                     ?.name ?? "Player not in current roster")
                                 : "Team"}{" "}
-                              · {event.period}, clock {event.clock} seconds.
+                              · {event.period}{event.clock != null && `, ${event.clock} seconds remaining`}.
                               {Object.entries(event.values ?? {}).map(
                                 ([key, value]) => (
                                   <span key={key}>

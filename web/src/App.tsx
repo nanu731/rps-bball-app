@@ -175,7 +175,7 @@ export default function App() {
       setStorageFailure(false);
       setReceipt(
         retain
-          ? "Shots and clock saved in this browser. Other entries still need saving."
+          ? "Shot chart saved in this browser. Other entries still need saving."
           : demo
             ? "Sample data saved in this browser only."
             : "Saved in this browser only. Not sent to your team.",
@@ -204,7 +204,7 @@ export default function App() {
         canStartChartBox(base) &&
         canStartChartBox(draft));
     const capture = {
-      clock: s.clock,
+      quarter: s.quarter,
       changes: s.changes,
       ...(link ? { courtBox: true as const } : {}),
     };
@@ -651,7 +651,6 @@ export default function App() {
                           save={saveCapture}
                           blocked={busy || storageFailure}
                           templates={work.templates}
-                          pending={storageFailure}
                         />
                       </div>
                       <div hidden={tab !== "Manual entry"}>

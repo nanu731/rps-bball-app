@@ -139,7 +139,7 @@ export type Capture = {
   note: string;
   at: string;
   period: string;
-  clock: number;
+  clock: number | null;
   template?: Template;
   values?: Values;
 };
@@ -166,6 +166,7 @@ export type Manual = {
 };
 export type Session = {
   courtBox?: true;
+  quarter?: string;
   id: string;
   kind: "practice" | "game";
   title: string;
@@ -534,6 +535,8 @@ export function validateLedger(db: Ledger): Ledger {
       throw Error(
         "A saved practice or game could not be read. Keep the original backup and ask for help.",
       );
+    if (s.quarter !== undefined && (s.kind !== "game" || !gamePeriods.includes(s.quarter)))
+      throw Error("Invalid shot-chart quarter.");
     const players = new Set(s.players.map((p) => p.id));
     if (players.size !== s.players.length)
       throw Error(
@@ -653,8 +656,7 @@ export function validateLedger(db: Ledger): Ledger {
           (e.team === "ours" && (!e.playerID || !players.has(e.playerID))) ||
           (e.team === "opponent" && e.playerID !== null) ||
           !iso(e.at) ||
-          !Number.isSafeInteger(e.clock) ||
-          e.clock < 0 ||
+          (e.clock !== null && (!Number.isSafeInteger(e.clock) || e.clock < 0)) ||
           !e.period?.trim() ||
           typeof e.note !== "string" ||
           e.note.length > 4000 ||

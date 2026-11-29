@@ -144,7 +144,7 @@ test("court locations automatically select shot value, with manual override and 
   await expect(observations).toHaveCount(before + 1);
 });
 
-test("game court provisional selection, explicit value, FT, correction Undo and running clock", async ({
+test("game court provisional selection, explicit value, FT, correction Undo and optional quarters", async ({
   page,
 }) => {
   await demo(page);
@@ -178,47 +178,25 @@ test("game court provisional selection, explicit value, FT, correction Undo and 
   await expect(
     page.getByText("Last change undone.", { exact: true }),
   ).toBeVisible();
-  await page.getByText("Set game clock", { exact: true }).click();
-  const period = page.getByRole("combobox", { name: "Period", exact: true });
-  await expect(period.locator("option")).toHaveText([
-    "Quarter 1",
-    "Quarter 2",
-    "Quarter 3",
-    "Quarter 4",
-    "Overtime",
-  ]);
-  await period.selectOption("Quarter 3");
-  await page.getByLabel("Period length (minutes)", { exact: true }).fill("8");
-  await page
-    .getByRole("button", { name: "Set stopped period", exact: true })
-    .click();
-  await expect(
-    page.getByText("Quarter 3 · manager reference", { exact: true }),
-  ).toBeVisible();
-  await page.getByText("Set game clock", { exact: true }).click();
-  await period.selectOption("Overtime");
-  await page
-    .getByRole("button", { name: "Set stopped period", exact: true })
-    .click();
-  await expect(
-    page.getByText("Overtime · manager reference", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Start clock", exact: true }).click();
-  await expect(
-    page.getByText("Running in this browser", { exact: false }),
-  ).toBeVisible();
+  await expect(page.getByText("Quarter 1", { exact: true })).toBeVisible();
+  for (const next of ["Quarter 2", "Quarter 3", "Quarter 4"]) {
+    await page.getByRole("button", { name: "Next quarter" }).click();
+    await expect(page.getByText(next, { exact: true })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Start overtime" }).click();
+  await expect(page.getByText("Overtime", { exact: true })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: evidence + "/desktop-game-court-light.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Stop clock", exact: true }).click();
   await page.reload();
   await page.getByRole("button", { name: "My drafts", exact: true }).click();
   await page
     .getByRole("button", { name: "Try sample demo", exact: true })
     .click();
   await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
+  await expect(page.getByText("Overtime", { exact: true })).toBeVisible();
   await expect(
     page.getByText("TEST ONLY Player A · 3PT make", { exact: true }),
   ).toBeVisible();
@@ -317,7 +295,7 @@ test("responsive phone/tablet, dark, reduced motion and accessible scrolling ren
   });
 });
 
-test("clock stop persists despite unrelated invalid manual input; capture selection survives tabs", async ({
+test("quarter persists despite unrelated invalid manual input; capture selection survives tabs", async ({
   page,
 }) => {
   await demo(page);
@@ -327,12 +305,7 @@ test("clock stop persists despite unrelated invalid manual input; capture select
     .getByRole("button", { name: /#1/ })
     .click();
   await page.getByRole("button", { name: "3 points", exact: true }).click();
-  await page.getByText("Set game clock", { exact: true }).click();
-  await page.getByLabel("Period length (minutes)", { exact: true }).fill("8");
-  await page
-    .getByRole("button", { name: "Set stopped period", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Start clock", exact: true }).click();
+  await page.getByRole("button", { name: "Next quarter" }).click();
   await page
     .getByRole("button", { name: "Record box score", exact: true })
     .click();
@@ -349,9 +322,9 @@ test("clock stop persists despite unrelated invalid manual input; capture select
       .getByRole("group", { name: "Quick player selection" })
       .getByRole("button", { name: /#1/ }),
   ).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Stop clock", exact: true }).click();
+  await page.getByRole("button", { name: "Next quarter" }).click();
   await expect(
-    page.getByText("Stopped · not the official scoreboard", { exact: false }),
+    page.getByText("Quarter 3", { exact: true }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Record box score", exact: true })
@@ -361,9 +334,8 @@ test("clock stop persists despite unrelated invalid manual input; capture select
     JSON.parse(localStorage.getItem("teamstats.web.demo.v1")!),
   );
   expect(
-    stored.sessions.find((s: { kind: string }) => s.kind === "game").clock
-      .startedAt,
-  ).toBeNull();
+    stored.sessions.find((s: { kind: string }) => s.kind === "game").quarter,
+  ).toBe("Quarter 3");
   expect(
     stored.sessions.find((s: { kind: string }) => s.kind === "game").manual.box,
   ).toEqual({});
