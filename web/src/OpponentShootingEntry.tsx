@@ -2,7 +2,7 @@ import { BOX_SHOTS, count, validCount, type Values } from "./domain.ts";
 import { Count } from "./ui.tsx";
 
 export function OpponentShootingEntry({ values, onChange }: { values: Values; onChange: (v: Values) => void }) {
-  return <section aria-label="Opponent shooting">
+  return <section className="opponent-shooting" aria-label="Opponent shooting">
     <h3>Opponent shooting</h3>
     {BOX_SHOTS.map(shot => {
       const made = values[shot.made] ?? "";
@@ -13,7 +13,7 @@ export function OpponentShootingEntry({ values, onChange }: { values: Values; on
         onChange({ ...values, [shot.made]: String((count(made) ?? 0) + Number(make)),
           [shot.attempted]: String((count(attempted) ?? 0) + 1) });
       }
-      return <div className="section-heading" key={shot.made}>
+      return <div className="opponent-shot-row" key={shot.made}>
         <div><h4>{shot.label}</h4><small className="muted">
           {made === "" && attempted === "" ? "Not entered" : `${made || "–"} made · ${attempted || "–"} attempted`}
         </small></div>

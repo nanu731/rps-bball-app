@@ -2580,3 +2580,21 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
   body:has(.shared-plan-version[data-print-selected]) > :not(:has(.shared-plan-version[data-print-selected])),
   .shared-plan-version[data-print-selected] button { display: none !important; }
 }
+
+.opponent-shooting {
+  max-inline-size: 26rem;
+  font-variant-numeric: tabular-nums;
+}
+.opponent-shooting h3 { margin-block-end: .25rem; }
+.opponent-shot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  padding-block: .375rem;
+  border-bottom: 1px solid var(--border);
+}
+.opponent-shot-row h4 { margin: 0; }
+.opponent-shot-row .actions { margin: 0; gap: .5rem; }
+.opponent-shot-row button { min-width: 44px; min-height: 44px; }
