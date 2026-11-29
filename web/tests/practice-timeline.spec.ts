@@ -14,33 +14,32 @@ test("planned drills and recorded activities remain separate when the practice i
   const timeline = page.getByRole("region", { name: "Practice timeline" });
   await expect(timeline.getByRole("listitem")).toHaveCount(0);
   await expect(page.getByText("Name the nine shooting spots")).toHaveCount(0);
-  await expect(page.getByLabel("Activity or drill", { exact: true })).toHaveValue(
-    "12 minute shooting",
-  );
-  await page
-    .getByRole("button", { name: "12 minute shooting", exact: true })
-    .click();
-  await expect(page.getByLabel("Activity or drill", { exact: true })).toHaveCount(2);
+  const name = page.getByRole("combobox", {name: "Activity name", exact: true});
+  const add = page.getByRole("button", {name: "Add activity", exact: true});
+  await expect(add).toBeDisabled();
+  await expect(page.getByLabel("Activity 1", { exact: true })).toHaveValue("12 minute shooting");
+  await name.fill("12 Minute Shooting");
+  await add.click();
+  await expect(page.getByLabel("Activity 2", { exact: true })).toHaveValue("12 minute shooting");
+  await name.fill("25 minute shooting");
+  await name.press("Enter");
+  await expect(page.getByLabel("Activity 3", {exact: true})).toHaveValue("25 minute shooting");
+  await expect(name).toBeFocused();
+  await name.fill("  Walkthrough  ");
+  await name.press("Enter");
+  await expect(page.getByLabel("Activity 4", {exact: true})).toHaveValue("Walkthrough");
   await expect(timeline.getByRole("listitem")).toHaveCount(0);
-  await page.getByRole("button", {name: "Name an activity"}).click();
-  const customName = page.getByLabel("Activity to plan");
-  await expect(page.getByRole("button", {name: "Add to plan", exact: true})).toBeDisabled();
-  await expect(customName).toBeFocused();
-  await customName.fill("Walkthrough");
-  await customName.press("Enter");
-  await expect(page.getByLabel("Activity or drill").last()).toHaveValue("Walkthrough");
-  await page.getByRole("button", {name: "Jump to activity log"}).click();
-  await expect(timeline.getByLabel("Activity name")).toBeFocused();
+  await timeline.getByText("Log a completed activity", {exact: true}).click();
   await page.clock.setFixedTime(new Date("2030-11-20T14:00:00Z"));
-  await timeline.getByLabel("Activity name").fill("  Stretches  ");
+  await timeline.getByLabel("Completed activity").fill("  Stretches  ");
   await timeline
     .getByRole("button", { name: "Log completed activity", exact: true })
     .click();
   await expect(timeline.getByRole("listitem")).toHaveText("Stretches");
-  await expect(timeline.getByLabel("Activity name")).toHaveValue("");
+  await expect(timeline.getByLabel("Completed activity")).toHaveValue("");
   await page.clock.setFixedTime(new Date("2030-11-20T14:30:00Z"));
-  await timeline.getByLabel("Activity name").fill("Scrimmage");
-  await timeline.getByLabel("Activity name").press("Enter");
+  await timeline.getByLabel("Completed activity").fill("Scrimmage");
+  await timeline.getByLabel("Completed activity").press("Enter");
   await expect(timeline.getByRole("listitem")).toHaveText([
     "Stretches",
     "Scrimmage",
@@ -64,9 +63,11 @@ test("planned drills and recorded activities remain separate when the practice i
     .getByRole("button", { name: "Try sample demo", exact: true })
     .click();
   await openPractice();
+  await expect(page.getByLabel("Activity 4", {exact: true})).toHaveValue("Walkthrough");
+  await expect(page.getByRole("button", {name: "Record 25 minute shooting", exact: true})).toBeVisible();
   await expect(timeline.getByRole("listitem")).toContainText([
     "Stretches",
-    "12 minute shooting · Drill 1",
+    "12 minute shooting · Activity 1",
     "Scrimmage",
   ]);
 });

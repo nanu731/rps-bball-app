@@ -349,7 +349,7 @@ export function SharedSpotRecorder({
           heading.focus();
         }
       }}>{session.title}</h2>
-      {drill && <p>{shootingFormats[drill.format].title} · Drill {session.plan.findIndex((row) => row.id === drill.id) + 1}</p>}
+      {drill && <p>{shootingFormats[drill.format].title} · Activity {session.plan.findIndex((row) => row.id === drill.id) + 1}</p>}
       </header>
       {resume && <p>
         Check {stationLabel} before opening {shootingHoopLabel(resume.key)}.

@@ -30,8 +30,8 @@ Coaches and managers can create and share plans. Check **Roster** first. Creatin
 
 ### Build a plan
 
-1. Open the practice plan. Under **Add to plan**, choose **12 minute shooting** or **25 minute shooting**. The minutes, shooting spots and their order are already set. If the drill is planned twice, add the template twice so each run has its own results. To plan a different activity, tap **Name an activity**, type its name and tap **Add to plan**. Open **Edit details** beside a plan item to set minutes or instructions.
-2. Repeat for each activity. Use **Move earlier** and **Move later** to put the drills in order. Tap **Save to team**. After the confirmation, players can open the updated plan under **Shared practice plan**. To change it, edit the plan and save again.
+1. In **Practice plan**, type the **Activity name** and tap **Add activity**. You can also press Enter. For tracked shooting, type or choose **12 minute shooting** or **25 minute shooting** in the same field. Adding it a second time creates a separate run.
+2. Repeat in practice order. Open **Edit details** on an activity for minutes, instructions or reordering. Tap **Save to team**. After the confirmation, players can open the updated plan under **Shared practice plan**. To change it, edit the plan and save again.
 
 ### Share an existing PDF
 
@@ -41,7 +41,7 @@ Coaches and managers can create and share plans. Check **Roster** first. Creatin
 
 ### Log an activity by name
 
-To record stretches, a scrimmage or an impromptu drill, save other practice changes first. Open **Plan → Practice timeline**, enter **Activity name** and tap **Log completed activity**. Check the activity appears in the timeline. Use this path once recording has begun, including when the plan is a PDF.
+To record stretches, a scrimmage or an impromptu drill, save other practice changes first. Open **Plan → Practice timeline → Log a completed activity**, enter **Completed activity** and tap **Log completed activity**. Check the activity appears in the timeline. Use this path once recording has begun, including when the plan is a PDF.
 
 ## Record a shooting drill at your hoop
 
@@ -71,8 +71,8 @@ An **elbow three** is a perimeter shot on the same side as the elbow. The elbow 
 
 ## Track another drill
 
-1. To define a tracked drill in this practice, open **Other drills → Create a stat to track**. Enter **Name**, select **Type** (Count, Makes / attempts, Timed event in seconds, or Note), enter **What counts?**, and tap **Add tracking rule**. Save the team draft. Pick a simple timeline activity instead if all you need is its name.
-2. Open **Other drills**, choose the **Player** and **Template**, and fill the fields for that rule. Add an **Observation note** as appropriate. Tap **Add observation to draft**, then **Save to team**. Use **Correct observation**, **Save observation correction**, **Withdraw with history**, or **Undo last observation change** for mistakes.
+1. To define a tracked drill in this practice, open **Activity stats → Create a stat to track**. Enter **Name**, select **Type** (Count, Makes / attempts, Timed event in seconds, or Note), enter **What counts?**, and tap **Add tracking rule**. Save the team draft. Pick a simple timeline activity instead if all you need is its name.
+2. Open **Activity stats**, choose the **Player** and **Template**, and fill the fields for that rule. Add an **Observation note** as appropriate. Tap **Add observation to draft**, then **Save to team**. Use **Correct observation**, **Save observation correction**, **Withdraw with history**, or **Undo last observation change** for mistakes.
 3. If the plan includes free-throw conditioning, open **FT conditioning**, choose the player, enter **Free-throw makes** and **Free-throw attempts**, and save. An older practice can also show its earlier nine-spot fields. Leave unobserved values blank. Enter zero when you actually observed zero.
 
 ## Save or correct results

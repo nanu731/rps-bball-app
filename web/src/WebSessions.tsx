@@ -953,7 +953,7 @@ export function WebSessions({
         <button key={drill.id} type="button" className="primary" disabled={busy || dirty || !!pending}
           onClick={() => openHoop(drill)}>
           Record {shootingFormats[drill.format].title}
-          {scheduledDrills.filter((item) => item.drill.format === drill.format).length > 1 && ` · Drill ${position}`}
+          {scheduledDrills.filter((item) => item.drill.format === drill.format).length > 1 && ` · Activity ${position}`}
         </button>
       ))}
       {dirty && <span>Save the practice to open a hoop.</span>}
@@ -989,6 +989,34 @@ export function WebSessions({
     requestAnimationFrame(() => addButton.current?.focus());
   }
   const refreshList = () => { void loadList(); if (!chartGame) onPracticeList(false); };
+  const planEditor = withClock?.kind === "practice" && editableSession && can("sessions.manage");
+  const sharedPlan = current?.kind === "practice" && (
+    <PracticePlans
+      key={current!.id}
+      server={server}
+      onCopy={can("plans.manage") && can("sessions.manage") ? copied=>{
+        if(busy||pending||!navigationGuard.current())return;
+        const seedTitle = ("Copy of " + current!.title).slice(0, 100);
+        setPlanCopy({ ...copied, seedTitle });
+        setTitle(seedTitle);
+        setDate(today);
+        setSelected(null);
+        setDraft(null);setReply(null);setBase(null);setDirty(false);dirtyRef.current=false;
+      }:undefined}
+      team={team}
+      actor={actor}
+      practice={current!.id}
+      revision={current!.revision}
+      editable={can("plans.manage")}
+      recordActivity={canUseHoop ? row => {
+        const match = scheduledDrills.find(({ drill }) => drill.id === row.id && drill.format === shootingOccurrence(row)?.format);
+        return match ? () => openHoop(match.drill) : undefined;
+      } : undefined}
+      staffDraftPlan={!shareOnSave && isWorking && !!draft?.plan.length}
+      sessionBlocked={busy || !!pending || dirty}
+      onDenied={onDenied}
+    />
+  );
   return (
     <section className="web-sessions">
       {chartGame && !selected && (
@@ -1210,7 +1238,7 @@ export function WebSessions({
                   </ul>
                 </details>
               )}
-              {current!.kind === "practice" && (
+              {current!.kind === "practice" && !planEditor && (
                 <a className={!canUseHoop || !unfinishedHoops.length ? "team-action" : undefined} href="#shared-practice-plan">View plan</a>
               )}
               {canUseHoop && (!plannedShooting || unfinishedLegacyHoop) && (
@@ -1306,33 +1334,7 @@ export function WebSessions({
                   </button>
                 </div>
               </details>}
-              {current!.kind === "practice" && (
-                <PracticePlans
-                  key={current!.id}
-                  server={server}
-                  onCopy={can("plans.manage") && can("sessions.manage") ? copied=>{
-                    if(busy||pending||!navigationGuard.current())return;
-                    const seedTitle = ("Copy of " + current!.title).slice(0, 100);
-                    setPlanCopy({ ...copied, seedTitle });
-                    setTitle(seedTitle);
-                    setDate(today);
-                    setSelected(null);
-                    setDraft(null);setReply(null);setBase(null);setDirty(false);dirtyRef.current=false;
-                  }:undefined}
-                  team={team}
-                  actor={actor}
-                  practice={current!.id}
-                  revision={current!.revision}
-                  editable={can("plans.manage")}
-                  recordActivity={canUseHoop ? row => {
-                    const match = scheduledDrills.find(({ drill }) => drill.id === row.id && drill.format === shootingOccurrence(row)?.format);
-                    return match ? () => openHoop(match.drill) : undefined;
-                  } : undefined}
-                  staffDraftPlan={!shareOnSave && isWorking && !!draft?.plan.length}
-                  sessionBlocked={busy || !!pending || dirty}
-                  onDenied={onDenied}
-                />
-              )}
+              {!planEditor && sharedPlan}
               {withClock ? (
                 <>
                   {editableSession && (canRecord || can("sessions.manage") || canUseHoop) ? (
@@ -1494,6 +1496,7 @@ export function WebSessions({
                   but not these entries.
                 </Empty>
               )}
+              {planEditor && sharedPlan}
               {chartGame?.game_roster && current?.box_shooting && <GameEnd server={server} team={team} game={chartGame}
                 role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>}
               {current!.kind === "practice" && <div className="actions">

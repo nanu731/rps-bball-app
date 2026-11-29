@@ -42,9 +42,9 @@ export function Practice({
   provenance?: string;
 }) {
   const planNamesID = useId();
-  const logInputID = useId();
+  const suggestedNamesID = useId();
   const [lastPlannedID, setLastPlannedID] = useState("");
-  const [plannedName, setPlannedName] = useState<string | null>(null);
+  const [plannedName, setPlannedName] = useState("");
   const [spotMode, setSpotMode] = useState(true);
   const [activity, setActivity] = useState("");
   const [addingActivity, setAddingActivity] = useState(false);
@@ -72,7 +72,7 @@ export function Practice({
       const position = recorded.drill ? s.plan.findIndex((row) => row.id === recorded.drill?.id) + 1 : 0;
       const title = shootingFormats[recorded.drill?.format ?? 12].title;
       return [{ id: recorded.scope, scope: recorded.scope,
-        name: position > 0 ? title + " · Drill " + position : recorded.run === 1 ? title : title + " · Run " + recorded.run }];
+        name: position > 0 ? title + " · Activity " + position : recorded.run === 1 ? title : title + " · Run " + recorded.run }];
     });
   const focusedRun = viewRun === null ? undefined : runs.get(viewRun);
   const dailyRun = focusedRun ?? runs.values().next().value;
@@ -84,10 +84,13 @@ export function Practice({
     s.plan.some(
       (p) => p.name.trim().toLowerCase() === "free-throw conditioning",
     );
-  const shootingTemplates = [spotShootingDrill, longShootingDrill];
-  const otherTemplates = [...new Map(templates.filter(t => !shootingTemplates.some(drill => drill.id === t.id)).map(t => [t.id, t])).values()];
+  const activityTemplates = [spotShootingDrill, longShootingDrill, ...templates];
+  const suggestedNames = [...new Set(activityTemplates.map(template => template.name))];
   const lastAdded = s.plan.find(row => row.id === lastPlannedID);
-  function appendDrill(template?: Template, name = "") {
+  function appendActivity() {
+    const name = plannedName.trim();
+    if (!name) return;
+    const template = activityTemplates.find(item => item.name.toLowerCase() === name.toLowerCase());
     const row = {
       id: id(), name: template?.name ?? name,
       minutes: template?.id === spotShootingDrill.id ? "12" : template?.id === longShootingDrill.id ? "25" : "",
@@ -96,6 +99,7 @@ export function Practice({
     };
     onChange({ ...s, plan: [...s.plan, row] });
     setLastPlannedID(row.id);
+    setPlannedName("");
   }
   const addActivity = async () => {
     if (!activityName || addingActivity) return;
@@ -229,18 +233,32 @@ export function Practice({
         <>
           <div className="section-heading">
             <h2>Practice plan</h2>
-            {s.plan.length > 1 && (!shared || onAddActivity) && <button type="button" onClick={() => document.getElementById(logInputID)?.focus()}>Jump to activity log</button>}
             <button type="button" onClick={() => window.print()}>
               Print / Save PDF
             </button>
           </div>
+          {canEditPlan && <form className="actions" onSubmit={event => {
+            event.preventDefault();
+            appendActivity();
+            event.currentTarget.querySelector("input")?.focus();
+          }}>
+            <label className="field">Activity name
+              <input list={suggestedNamesID} maxLength={100} value={plannedName}
+                placeholder="e.g. Warm-up" onChange={event => setPlannedName(event.target.value)} />
+            </label>
+            <datalist id={suggestedNamesID}>
+              {suggestedNames.map(name => <option key={name} value={name} />)}
+            </datalist>
+            <button className="primary" type="submit" disabled={!plannedName.trim()}>Add activity</button>
+            <span role="status">{lastAdded && `${shootingPlanName(lastAdded)} added to the plan.`}</span>
+          </form>}
           <div className="print-plan">
             <div className="print-heading">
               <h2>{s.title}</h2>
               <p>{s.date} · Practice plan</p>
             </div>
             {s.plan.length === 0 && (
-              <p className="muted">Choose a shooting drill or name another activity below.</p>
+              <p className="muted">No activities planned yet.</p>
             )}
             {s.plan.map((row, i) => (
               <section className="plan-row" key={row.id}>
@@ -248,7 +266,7 @@ export function Practice({
                 <div>
                   <fieldset disabled={!canEditPlan} className="entry-fields">
                     <label className="field">
-                      Activity or drill
+                      Activity {i + 1}
                       <input
                         value={shootingPlanName(row)}
                         maxLength={100}
@@ -340,43 +358,17 @@ export function Practice({
             ))}
           </div>
           <fieldset disabled={!canEditPlan} className="entry-fields">
-            <div className="drill-picker" role="group" aria-label="Add to plan">
-              <h3>Add to plan</h3>
-              <div className="actions">
-                {shootingTemplates.map(template => (
-                  <button key={template.id} type="button" onClick={() => appendDrill(template)}>
-                    {template.name}
-                  </button>
-                ))}
-                <button type="button" aria-expanded={plannedName !== null} onClick={() => setPlannedName(plannedName === null ? "" : null)}>Name an activity</button>
-              </div>
-              {plannedName !== null && <form className="actions" onSubmit={event => {
-                event.preventDefault();
-                if (!plannedName.trim()) return;
-                appendDrill(undefined, plannedName.trim());
-                setPlannedName(null);
-              }}>
-                <label className="field">Activity to plan
-                  <input autoFocus maxLength={100} value={plannedName} onChange={event => setPlannedName(event.target.value)} />
-                </label>
-                <button type="submit" disabled={!plannedName.trim()}>Add to plan</button>
-              </form>}
-              <p role="status">{lastAdded && `${shootingPlanName(lastAdded)} added to the plan.`}</p>
-              {otherTemplates.length > 0 && <details>
-                <summary>Saved drill templates</summary>
-                <div className="actions">{otherTemplates.map(template =>
-                  <button key={template.id} type="button" onClick={() => appendDrill(template)}>{template.name}</button>
-                )}</div>
-              </details>}
-            </div>
-            <label className="field">
-              Practice instructions (optional)
-              <textarea
-                value={s.protocol}
-                maxLength={4000}
-                onChange={(e) => onChange({ ...s, protocol: e.target.value })}
-              />
-            </label>
+            <details>
+              <summary>Practice notes</summary>
+              <label className="field">
+                Practice instructions (optional)
+                <textarea
+                  value={s.protocol}
+                  maxLength={4000}
+                  onChange={(e) => onChange({ ...s, protocol: e.target.value })}
+                />
+              </label>
+            </details>
           </fieldset>
         </>
       )}
@@ -411,42 +403,44 @@ export function Practice({
             <SpotShooting key={focusedRun.scope} session={s} startRun={focusedRun.run} occurrence={focusedRun.drill} />
           )}
           {tab === "Plan" && (!shared || !!onAddActivity) && (
-            <form
-              className="actions"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void addActivity();
-              }}
-            >
-              <label className="field">
-                Activity name
-                <input
-                  id={logInputID}
-                  list={planNamesID}
-                  maxLength={100}
-                  value={activity}
-                  disabled={addingActivity}
-                  onChange={(e) => setActivity(e.target.value)}
-                  placeholder="e.g. Stretches"
-                />
-              </label>
-              <datalist id={planNamesID}>
-                {[
-                  ...new Set(
-                    s.plan
-                      .filter((p) => !shootingOccurrence(p))
-                      .map((p) => p.name.trim())
-                      .filter(Boolean),
-                  ),
-                ].map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
-              <button disabled={!activityName || addingActivity}>
-                {addingActivity ? "Logging…" : "Log completed activity"}
-              </button>
-              {activityIssue && <Notice error>{activityIssue}</Notice>}
-            </form>
+            <details>
+              <summary>Log a completed activity</summary>
+              <form
+                className="actions"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void addActivity();
+                }}
+              >
+                <label className="field">
+                  Completed activity
+                  <input
+                    list={planNamesID}
+                    maxLength={100}
+                    value={activity}
+                    disabled={addingActivity}
+                    onChange={(e) => setActivity(e.target.value)}
+                    placeholder="e.g. Stretches"
+                  />
+                </label>
+                <datalist id={planNamesID}>
+                  {[
+                    ...new Set(
+                      s.plan
+                        .filter((p) => !shootingOccurrence(p))
+                        .map((p) => p.name.trim())
+                        .filter(Boolean),
+                    ),
+                  ].map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+                <button disabled={!activityName || addingActivity}>
+                  {addingActivity ? "Logging…" : "Log completed activity"}
+                </button>
+                {activityIssue && <Notice error>{activityIssue}</Notice>}
+              </form>
+            </details>
           )}
         </section>
       )}
@@ -471,7 +465,7 @@ export function Practice({
       {tab === "Shooting" && spotMode && (
         <>
           {!shared && plannedDrills.map((row) => <div className="actions" key={row.id}>
-            <span>Drill {s.plan.indexOf(row) + 1} · {shootingPlanName(row)}</span>
+            <span>Activity {s.plan.indexOf(row) + 1} · {shootingPlanName(row)}</span>
             {recordDrill(row)}
           </div>)}
           {(!plannedDrills.length || hasLegacyRun) && (
@@ -613,7 +607,7 @@ export function Practice({
               )}
               {tab === "Collection" && (
                 <>
-                  <h2>Record other drill stats</h2>
+                  <h2>Record activity stats</h2>
                   <label className="field">
                     Template
                     <select
@@ -624,7 +618,7 @@ export function Practice({
                         setNote("");
                       }}
                     >
-                      <option value="" disabled>Choose a drill</option>
+                      <option value="" disabled>Choose an activity</option>
                       {templates.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.name}
@@ -855,7 +849,7 @@ export function Practice({
               </table>
             </Scroller>
           )}
-          <h3>Other drill results</h3>
+          <h3>Other activity results</h3>
           {resultObservations.length === 0 ? (
             <p className="muted">No observations entered.</p>
           ) : (

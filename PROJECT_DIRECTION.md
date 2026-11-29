@@ -30,13 +30,13 @@ The operating budget remains strictly $0.
 
 - Develop the blueprint for a web app with Add Practice beside Add Game.
 - Practices need plans available as PDFs before practice and manager collection
-  during practice. Keep an ordered record of what actually happened. An activity
-  can be listed by name alone; a tracked drill links to its results. The coach
+  during practice. Keep an ordered record of what actually happened. Staff build the plan
+  with one **Activity name** field and **Add activity** button. A tracked activity links to its results. The coach
   usually prepares the plan before practice. A coach, manager or owner can upload
   it. During practice, staff can append an impromptu activity by name in one
   short action, including when the original plan is a PDF.
 - Coaches and managers choose **12 minute shooting** or **25 minute shooting**
-  when adding a drill to a dated practice plan. Each selection has its own
+  in the same activity field on a dated practice plan. Each selection has its own
   results for that practice, even when the same drill runs twice. Existing Spot
   shooting records belong to the four-rotation, 12 minute protocol.
   A manager opens the planned drill, chooses their hoop and the players shooting

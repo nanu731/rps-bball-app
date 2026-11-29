@@ -361,7 +361,7 @@ export function PracticePlans({
     } catch (e) {
       if (e instanceof ServerError && e.code === "P0001") {
         remember("upload", null);
-        throw Error("PDF storage is unavailable. Keep the file or add the drills in the practice plan.");
+        throw Error("PDF storage is unavailable. Keep the file or enter the activities in the practice plan.");
       }
       if (e instanceof ServerError && !e.uncertain) remember("upload", null);
       throw e;
@@ -549,7 +549,7 @@ export function PracticePlans({
       {busy && <p role="status">Working with the practice plan…</p>}
       {loaded && !plans.some((plan) => plan.is_current) && (
         <Empty title="No shared plan yet">
-          A coach or manager can add drills to the plan or share a practice PDF.
+          A coach or manager can add activities to the plan or share a practice PDF.
         </Empty>
       )}
       {plans

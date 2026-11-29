@@ -2389,7 +2389,6 @@ a.team-action {
 .published-results .section-heading { justify-content: flex-start; flex-wrap: wrap; }
 .published-results .section-heading h2 { margin-inline-end: auto; }
 button.quiet-action { color: var(--muted); border-color: transparent; background: transparent; }
-.drill-picker { margin-block: 1.2rem; }
 .game-options { border: 0; padding: 0; margin: 0; min-width: 0; }
 .game-options label { display: inline-flex; align-items: center; min-height: 44px; gap: .35rem; margin-inline-end: 1rem; }
 .game-options input[type="radio"] { width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--fill); }

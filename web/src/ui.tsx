@@ -129,7 +129,7 @@ export const taskLabel = (value: string) =>
     "Shared team": "Team",
     Setup: "Settings",
     "FT conditioning": "Free throws",
-    Collection: "Other drills",
+    Collection: "Activity stats",
     "Manual entry": "After-game stats",
     "Accepted summary": "Team results",
     "Draft entry": "Enter stats",

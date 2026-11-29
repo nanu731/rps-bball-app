@@ -325,6 +325,7 @@ test("one staff save shares the plan and results, and a second save corrects the
   await signed(page, "coach");
   const title = "TEST ONLY practice journey " + randomUUID().slice(0, 8);
   const session = await createShared(page, "practice", title);
+  await page.getByText("Practice notes", {exact: true}).click();
   await page
     .getByRole("textbox", {
       name: "Practice instructions (optional)",
@@ -333,9 +334,8 @@ test("one staff save shares the plan and results, and a second save corrects the
     .fill(
       "TEST ONLY protocol: observed station totals; synthetic fixture only.",
     );
-  await page.getByRole("button", { name: "Name an activity" }).click();
-  await page.getByLabel("Activity to plan").fill("TEST ONLY station work");
-  await page.getByRole("button", { name: "Add to plan", exact: true }).click();
+  await page.getByLabel("Activity name").fill("TEST ONLY station work");
+  await page.getByRole("button", { name: "Add activity", exact: true }).click();
   await page.locator(".plan-item-options > summary").last().click();
   await page.getByLabel("Minutes", { exact: true }).fill("12");
   await page
@@ -690,6 +690,7 @@ test("committed save with a lost reply reconciles after remount without duplicat
   await signed(page);
   const title = "TEST ONLY lost reply " + randomUUID().slice(0, 8);
   const session = await createShared(page, "practice", title);
+  await page.getByText("Practice notes", {exact: true}).click();
   await page
     .getByRole("textbox", {
       name: "Practice instructions (optional)",
@@ -836,6 +837,7 @@ test("dirty shared navigation keeps editing when recovery storage is unavailable
       return original.call(this, k, v);
     };
   });
+  await page.getByText("Practice notes", {exact: true}).click();
   await page
     .getByRole("textbox", {
       name: "Practice instructions (optional)",
@@ -967,7 +969,7 @@ for (const kind of ["practice", "game"] as const)
       }
       const session = await createShared(page, kind, title);
       if (kind === "practice") {
-        await page.getByRole("button", { name: "Other drills", exact: true }).click();
+        await page.getByRole("button", { name: "Activity stats", exact: true }).click();
         await page.getByText("Create a stat to track", { exact: true }).click();
         for (const type of ["count", "makes", "timed", "note"]) {
           await page
@@ -1001,7 +1003,7 @@ for (const kind of ["practice", "game"] as const)
       await openShared(recorder, title, kind);
       if (kind === "practice")
         await recorder
-          .getByRole("button", { name: "Other drills", exact: true })
+          .getByRole("button", { name: "Activity stats", exact: true })
           .click();
       const chooser = recorder.getByRole("combobox", {
         name: kind === "practice" ? "Template" : "What to track",
@@ -1140,6 +1142,7 @@ test("shared Save stays in flow without covering the banner and works in a short
     return { bannerBottom: a.bottom, saveTop: b.top };
   });
   expect(geometry.saveTop).toBeGreaterThanOrEqual(geometry.bannerBottom);
+  await page.getByText("Practice notes", {exact: true}).click();
   await page
     .getByRole("textbox", {
       name: "Practice instructions (optional)",
@@ -1166,6 +1169,7 @@ test("shared Save stays in flow without covering the banner and works in a short
     .getByRole("button", { name: "Back to practices", exact: true })
     .click();
   await openShared(page, title);
+  await page.getByText("Practice notes", {exact: true}).click();
   await expect(
     page.getByRole("textbox", {
       name: "Practice instructions (optional)",
@@ -1676,10 +1680,10 @@ for (const exit of ["cancel", "recover"] as const) {
     await signed(page);
     const sourceTitle = "TEST ONLY source plan " + randomUUID().slice(0, 8);
     await createShared(page, "practice", sourceTitle);
+    await page.getByText("Practice notes", {exact: true}).click();
     await page.getByLabel("Practice instructions (optional)", { exact: true }).fill("TEST ONLY copied protocol");
-    await page.getByRole("button", { name: "Name an activity" }).click();
-    await page.getByLabel("Activity to plan").fill("TEST ONLY copied drill");
-    await page.getByRole("button", { name: "Add to plan", exact: true }).click();
+    await page.getByLabel("Activity name").fill("TEST ONLY copied drill");
+    await page.getByRole("button", { name: "Add activity", exact: true }).click();
     await page.getByRole("button", { name: "Save to team", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Saved to team." })).toBeVisible();
 
@@ -1744,9 +1748,12 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await signed(page, "coach");
   const title = "TEST ONLY timed shooting " + randomUUID().slice(0, 8);
   const practiceID = await createShared(page, "practice", title);
-  await page.getByRole("button", { name: "12 minute shooting", exact: true }).click();
-  await page.getByRole("button", { name: "25 minute shooting", exact: true }).click();
-  await page.getByRole("button", { name: "25 minute shooting", exact: true }).click();
+  await page.getByLabel("Activity name", {exact: true}).fill("12 minute shooting");
+  await page.getByRole("button", {name: "Add activity", exact: true}).click();
+  await page.getByLabel("Activity name", {exact: true}).fill("25 minute shooting");
+  await page.getByRole("button", {name: "Add activity", exact: true}).click();
+  await page.getByLabel("Activity name", {exact: true}).fill("25 minute shooting");
+  await page.getByRole("button", {name: "Add activity", exact: true}).click();
   await page.getByRole("button", { name: "Save to team", exact: true }).click();
   await expect(page.getByText(/Saved to team/)).toBeVisible();
 
@@ -1790,7 +1797,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   const repeatControl = recordAtHoop("25 minute shooting", 3);
   await repeatControl.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("25 minute shooting · Drill 3", { exact: true })).toBeVisible();
+  await expect(page.getByText("25 minute shooting · Activity 3", { exact: true })).toBeVisible();
   await back.click();
 
   // The perimeter sequence starts at the right spot even though the left button comes first.
@@ -1799,12 +1806,12 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await miss.click();
   await back.click();
   await page.getByRole("button", { name: "Record 12 minute shooting", exact: true }).click();
-  await expect(page.getByText("25 minute shooting · Drill 2", { exact: true })).toBeVisible();
+  await expect(page.getByText("25 minute shooting · Activity 2", { exact: true })).toBeVisible();
   await expect(page.getByText(/2 changes held on this tab/)).toBeVisible();
   await expect(page.getByText("Check Hoop 1 · 25 minute shooting before opening Hoop 1 · 12 minute shooting.", { exact: false })).toBeVisible();
   await save.click();
   await expect(save).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByText("12 minute shooting · Drill 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("12 minute shooting · Activity 1", { exact: true })).toBeVisible();
   const held = await rpc("owner", "web_session_state", args);
   const attempted = (row: { values: { attempts?: string } }) => row.values.attempts === "1";
   expect(held.document.session.observations.filter(attempted).map((row: { note: string }) => row.note)).toEqual([
@@ -1881,8 +1888,8 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await signed(viewer, "viewer");
   await openShared(viewer, title);
   for (const [name, teamTotal, playerTotal, chartLocation] of [
-    ["25 minute shooting · Drill 2", "8 made · 7 missed · 15 attempts", "7 made · 7 missed · 14 attempts", "Left corner three"],
-    ["12 minute shooting · Drill 1", "4 made · 0 missed · 4 attempts", "4 made · 0 missed · 4 attempts", "Top of the key"],
+    ["25 minute shooting · Activity 2", "8 made · 7 missed · 15 attempts", "7 made · 7 missed · 14 attempts", "Left corner three"],
+    ["12 minute shooting · Activity 1", "4 made · 0 missed · 4 attempts", "4 made · 0 missed · 4 attempts", "Top of the key"],
   ]) {
     await viewer.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "View shooting results" }).click();
     await expect(viewer.getByText("Team total: " + teamTotal, { exact: true })).toBeVisible();
@@ -1965,7 +1972,8 @@ test("signed manager keeps rejected corrections and restores a backed-up corrupt
   const title = "TEST ONLY correction and recovery " + randomUUID().slice(0, 8);
   const practice = await createShared(page, "practice", title);
   const args = { p_team_id: fixture.team, p_session_id: practice };
-  await page.getByRole("button", { name: "12 minute shooting", exact: true }).click();
+  await page.getByLabel("Activity name", {exact: true}).fill("12 minute shooting");
+  await page.getByRole("button", {name: "Add activity", exact: true}).click();
   await page.getByRole("button", { name: "Save to team", exact: true }).click();
   await expect(page.getByText(/Saved to team/)).toBeVisible();
 

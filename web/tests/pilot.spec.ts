@@ -65,7 +65,8 @@ test("practice timeline entry, save/reopen and plan PDF", async ({ page }) => {
     format: "A4",
     printBackground: true,
   });
-  await page.getByLabel("Activity name", { exact: true }).fill("Stretches");
+  await page.getByText("Log a completed activity", {exact: true}).click();
+  await page.getByLabel("Completed activity", { exact: true }).fill("Stretches");
   await page.getByRole("button", { name: "Log completed activity", exact: true }).click();
   await page
     .getByRole("button", { name: "Save in this browser", exact: true })
@@ -1323,14 +1324,14 @@ test("team results, recording, roster and saved plan sharing", async ({
     page.getByRole("button", { name: "Shooting", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Plan", exact: true }).click();
-  await page.getByRole("textbox", { name: "Activity or drill", exact: true }).fill("Saved test drill");
+  await page.getByRole("textbox", { name: "Activity 1", exact: true }).fill("Saved test drill");
   await savePlan.click();
   await expect(
     page.getByText("Current shared plan", { exact: false }),
   ).toBeVisible();
   expect(shareRequests).toBe(1);
   await page
-    .getByRole("textbox", { name: "Activity or drill", exact: true })
+    .getByRole("textbox", { name: "Activity 1", exact: true })
     .fill("Unsaved test drill");
   await expect(savePlan).toBeEnabled();
   await expect(page.locator(".shared-practice-plan")).toContainText("Saved test drill");
@@ -1340,7 +1341,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page.getByRole("button", {name: "Print shared plan / Save PDF"}).click();
   await page.emulateMedia({media: "print"});
   await expect(page.getByText("Saved test drill", {exact: true})).toBeVisible();
-  await expect(page.getByRole("textbox", {name: "Activity or drill", exact: true})).toBeHidden();
+  await expect(page.getByRole("textbox", {name: "Activity 1", exact: true})).toBeHidden();
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   await page.emulateMedia({media: "screen"});
 
@@ -1403,7 +1404,8 @@ test("team results, recording, roster and saved plan sharing", async ({
     name: "Practice timeline",
     exact: true,
   });
-  await timeline.getByLabel("Activity name").fill("Scrimmage");
+  await timeline.getByText("Log a completed activity", {exact: true}).click();
+  await timeline.getByLabel("Completed activity").fill("Scrimmage");
   await timeline
     .getByRole("button", { name: "Log completed activity", exact: true })
     .click();
