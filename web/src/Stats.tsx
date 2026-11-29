@@ -416,7 +416,7 @@ export function Stats({
               </p>
             )}
             {!playerView && <StatsCsvExport server={server} team={team} scope={selection} roster={roster} onDenied={onDenied} />}
-            <StatTrends key={view + selection} data={data} roster={roster} player={personal ? ownPlayer : undefined} />
+            <StatTrends key={"trends:" + selection + ":" + view} data={data} roster={roster} player={personal ? ownPlayer : undefined} />
             <StatsCourt
               key={selection + view}
               data={data}
