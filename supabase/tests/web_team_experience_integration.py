@@ -652,12 +652,13 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     def finish(actor, revision, allow=False, reviewed=None):
         return rpc(actor, 'web_end_practice', **base, p_expected_revision=revision,
                    p_allow_pending=allow, p_expected_pending=reviewed)
-    def signoff(actor, hoop, count, token, reopen=False):
+    devices={manager:uid(), coach:uid(), owner:uid()}
+    def signoff(actor, hoop, count, token, reopen=False, device=None):
         return rpc(actor, 'web_reopen_practice_hoop' if reopen else 'web_confirm_practice_hoop',
-                   **base, p_hoop=hoop, p_expected_count=count, p_expected_version=token)
-    def shared_save(actor, hoop, count, rows):
-        return rpc(actor, 'web_save_shared_spot_hoop', **base, p_hoop=hoop, p_expected_count=count,
-                   p_observations=rows, p_command_id=uid())
+                   **base, p_hoop=hoop, p_expected_count=count, p_expected_version=token, p_device_id=device or devices[actor])
+    def shared_save(actor, hoop, count, rows, device=None):
+        return rpc(actor, 'web_save_practice_station', **base, p_hoop=hoop, p_expected_count=count,
+                   p_observations=rows, p_command_id=uid(), p_device_id=device or devices[actor], p_share=True)
     first_token = state(manager)['practice_finish']['hoop_versions'][long_hoop]
     denied('player cannot end practice', '42501', lambda: finish(viewer, 2))
     denied('another manager cannot confirm the recorder’s iPad', '42501', lambda: signoff(coach,long_hoop,4,first_token))
@@ -667,6 +668,16 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     other_hoop = long_hoop.replace('Hoop 1','Hoop 2',1)
     shared_save(coach,other_hoop,0,start_group(other_hoop,second))
     other_token = state(coach)['practice_finish']['hoop_versions'][other_hoop]
+    other_ipad=uid()
+    denied('same account on another iPad cannot declare the original queue empty','PT409',
+           lambda:signoff(coach,other_hoop,3,other_token,device=other_ipad))
+    denied('same account on another iPad cannot start buffering at this claimed station','PT409',
+           lambda:rpc(coach,'web_claim_practice_device',**base,p_hoop=other_hoop,p_device_id=other_ipad))
+    denied('legacy client cannot update a bound recorder','PT409',
+           lambda:rpc(coach,'web_save_shared_spot_hoop',**base,p_hoop=other_hoop,p_expected_count=3,
+                      p_observations=[attempt(other_hoop,second)],p_command_id=uid()))
+    denied('cannot take a station from an iPad with unsaved work','PT409',
+           lambda:take_over(owner,other_hoop,state(owner)['session']['revision']))
     active = state(viewer)['practice_finish']
     assert active['hoop_versions']=={} and active['pending_hoops']==[other_hoop] and not active['ended_at']
     latest = active['revision']
@@ -676,6 +687,11 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     ended = finish(owner,latest,True,'{'+other_hoop+'}')
     assert ended['ended_at'] and state(viewer)['practice_finish']['ended_at']==ended['ended_at']
     assert finish(owner,latest,True,'{'+other_hoop+'}')['ended_at']==ended['ended_at']
+    stale=state(coach)
+    denied('a stale plan save cannot change a completed report','PT409',
+           lambda:command(coach,'save_shared',stale['session']['revision'],stale['document'],{'assignment_revision':1}))
+    denied('a stale quick log cannot change a completed report','PT409',
+           lambda:rpc(manager,'web_append_shared_practice_activity',**base,p_command_id=uid(),p_name='Late tap'))
     denied('closed station requires explicit reopen before a new save','PT409',
            lambda:shared_save(manager,long_hoop,4,[attempt(long_hoop,roster)]))
     denied('cannot start an unclaimed hoop after practice ends','PT409',
@@ -685,9 +701,13 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     assert records(state(viewer))[-1]['id']==delayed['id'] and state(viewer)['practice_finish']['pending_hoops']==[other_hoop]
     assert not signoff(coach,other_hoop,4,other_token)['pending_hoops']
     assert state(viewer)['practice_finish']['confirmed_hoops']==sorted([long_hoop,other_hoop])
-    reopened = signoff(manager,long_hoop,4,first_token,True)
-    denied('stale signoff cannot close a reopened station','PT409',lambda:signoff(manager,long_hoop,4,first_token))
-    assert not signoff(manager,long_hoop,4,reopened['hoop_versions'][long_hoop])['pending_hoops']
+    # A confirmed station can move to a different iPad, but the old tab cannot finish its new queue.
+    replacement=uid()
+    reopened = signoff(manager,long_hoop,4,first_token,True,device=replacement)
+    denied('former device cannot access reopened recording','PT409',
+           lambda:signoff(manager,long_hoop,4,reopened['hoop_versions'][long_hoop]))
+    denied('stale signoff cannot close a reopened station','PT409',lambda:signoff(manager,long_hoop,4,first_token,device=replacement))
+    assert not signoff(manager,long_hoop,4,reopened['hoop_versions'][long_hoop],device=replacement)['pending_hoops']
     print('PASS partial report, late save, individual signoffs, explicit correction, replay and accepted player readback',flush=True)
     # A previously submitted plan can be fixed once, and clearing its last row cannot leave stale instructions current.
     practice=uid()
@@ -706,6 +726,32 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     assert finish(coach,ready['session']['revision'])['pending_hoops']==[]
     assert records(state(viewer))[-1]['note']=='Warm-up' and state(viewer)['practice_finish']['ended_at']
     print('PASS activities-only practice can finish and reopen for a player',flush=True)
+    # The same team lock orders finishing and first registration on an independent connection.
+    practice=uid()
+    base['p_session_id']=practice
+    raced=deepcopy(plan);raced['session']['id']=practice
+    command(coach,'create_shared',0,raced)
+    from threading import Barrier
+    ready_to_race=Barrier(2)
+    def compete(operation):
+        ready_to_race.wait(timeout=10)
+        try:
+            if operation=='finish':
+                finish(owner,1)
+            else:
+                shared_save(manager,long_hoop,0,start_group(long_hoop,roster))
+            return operation
+        except RuntimeError as exc:
+            assert 'PT409' in str(exc)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        winners=[winner for winner in pool.map(compete,['finish','start']) if winner]
+    after=state(viewer)['practice_finish']
+    assert len(winners)==1
+    if winners==['finish']:
+        assert after['ended_at'] and not after['pending_hoops']
+    else:
+        assert not after['ended_at'] and after['pending_hoops']==[long_hoop]
+    print('PASS concurrent first device registration and End cannot produce a false complete report',flush=True)
     print('PASS immediate plan/hoop/activity sharing, historical editing, duplicate/stale saves and player restrictions',flush=True)
 
 
