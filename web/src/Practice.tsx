@@ -1,4 +1,5 @@
 import { parseShootingHoop, shootingFormats, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
+import { PracticeDay } from "./PracticeDay.tsx";
 import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
 import { useId, useState } from "react";
 import type { Pair, PlanItem, Session, Template, Values } from "./domain.ts";
@@ -15,32 +16,53 @@ import {
   validatePair,
 } from "./domain.ts";
 import { Count, Empty, Notice, Scroller } from "./ui.tsx";
-export function Practice({
+type PracticeProps = {
+  session: Session;
+  onChange: (s: Session) => void;
+  templates: Template[];
+  tab: string;
+  shared?: boolean;
+  ended?: boolean;
+  onAddPlannedActivity?: (row: PlanItem) => Promise<boolean>;
+  onSavePractice?: (session: Session) => Promise<boolean>;
+  canRecord?: boolean;
+  canEditPlan?: boolean;
+  startWithSpotShooting?: boolean;
+  onAddActivity?: (name: string, planItemID?: string) => Promise<boolean>;
+  onOpenHoop?: (occurrence?: ShootingOccurrence) => void;
+  hoopNeedsSave?: boolean;
+  provenance?: string;
+};
+
+export function Practice(props: PracticeProps) {
+  if (props.shared && (props.tab === "Plan" || props.tab === "Results")) {
+    const s = props.session;
+    const historical = Object.keys(s.shooting).length > 0 || Object.keys(s.ft).length > 0 ||
+      currentObservations(s.observations).some(o => !isSpotObservation(o) && o.template.id !== completedActivity.id);
+    return <PracticeDay key={s.id} {...props}>
+      {historical && <details>
+        <summary>Earlier activity stats</summary>
+        <PracticeEditor {...props} tab="Results" historicalOnly />
+      </details>}
+    </PracticeDay>;
+  }
+  return <PracticeEditor {...props} />;
+}
+
+function PracticeEditor({
   session: s,
   onChange,
   templates,
   tab,
   shared = false,
+  historicalOnly = false,
   canRecord = true,
   canEditPlan = true,
   onAddActivity,
   onOpenHoop,
   hoopNeedsSave = false,
   provenance = "Draft on this device · not reviewed",
-}: {
-  session: Session;
-  onChange: (s: Session) => void;
-  templates: Template[];
-  tab: string;
-  shared?: boolean;
-  canRecord?: boolean;
-  canEditPlan?: boolean;
-  startWithSpotShooting?: boolean;
-  onAddActivity?: (name: string) => Promise<boolean>;
-  onOpenHoop?: (occurrence?: ShootingOccurrence) => void;
-  hoopNeedsSave?: boolean;
-  provenance?: string;
-}) {
+}: PracticeProps & { historicalOnly?: boolean }) {
   const planNamesID = useId();
   const suggestedNamesID = useId();
   const [lastPlannedID, setLastPlannedID] = useState("");
@@ -372,7 +394,7 @@ export function Practice({
           </fieldset>
         </>
       )}
-      {(tab === "Plan" || tab === "Results") && (
+      {!historicalOnly && (tab === "Plan" || tab === "Results") && (
         <section className="practice-timeline" aria-label="Practice timeline">
           <h2>Practice timeline</h2>
           {timeline.length > 0 ? (
@@ -798,7 +820,7 @@ export function Practice({
           <Notice>
             {provenance} Percentages use the makes and attempts entered.
           </Notice>
-          {dailyRun && (
+          {dailyRun && !historicalOnly && (
             <SpotShooting key={dailyRun.scope} session={s} playerFilter={resultPlayer}
               startRun={dailyRun.run} occurrence={dailyRun.drill} />
           )}
@@ -849,9 +871,9 @@ export function Practice({
               </table>
             </Scroller>
           )}
-          <h3>Other activity results</h3>
+          {(!historicalOnly || resultObservations.length > 0) && <h3>Other activity results</h3>}
           {resultObservations.length === 0 ? (
-            <p className="muted">No observations entered.</p>
+            historicalOnly ? null : <p className="muted">No observations entered.</p>
           ) : (
             resultObservations.map((o) => (
               <p key={o.id}>

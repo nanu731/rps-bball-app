@@ -1,0 +1,13 @@
+.practice-day > h2 { margin-block: 0 1rem; }
+.practice-day > section > .actions { margin-block-end: .65rem; }
+.practice-day > ol { list-style: none; padding-inline-start: 0; margin-block: 0; }
+.practice-day > ol > li {
+  display: grid;
+  justify-content: stretch;
+  gap: .45rem;
+  padding-block: .85rem;
+}
+.practice-day > ol > li > .section-heading { margin: 0; }
+.practice-day > ol > li > button { justify-self: start; }
+.practice-day > ol > li > p { margin: 0; white-space: pre-wrap; }
+.practice-day > ol > li > details { margin: 0; }
