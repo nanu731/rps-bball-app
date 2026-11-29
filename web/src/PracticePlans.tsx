@@ -49,6 +49,8 @@ export function PracticePlans({
   staffDraftPlan,
   onCopy,
   recordActivity,
+  archiveOnly = false,
+  showCurrentBuilder = false,
   onDenied,
 }: {
   server: CoreServer;
@@ -58,6 +60,8 @@ export function PracticePlans({
   revision: number;
   editable: boolean;
   sessionBlocked: boolean;
+  archiveOnly?: boolean;
+  showCurrentBuilder?: boolean;
   staffDraftPlan: boolean;
   recordActivity?: (row: PlanItem) => (() => void) | undefined;
   onCopy?: (plan: NonNullable<SharedPlan["builder"]>) => void;
@@ -530,14 +534,17 @@ export function PracticePlans({
       )}
     </section>
   );
-  return (
+  const historical = plans.filter(p => p.kind === "pdf" || !p.is_current || showCurrentBuilder);
+  const recoveringFile = !!(upload || share || ready || fileDrafts.length);
+  if (archiveOnly && !historical.length && !recoveringFile && !error) return null;
+  const panel = (
     <section
       className="shared-practice-plan"
       id="shared-practice-plan"
       tabIndex={-1}
     >
       <div className="section-heading">
-        <h3>Shared practice plan</h3>
+        {!archiveOnly && <h3>Shared practice plan</h3>}
         <button type="button" disabled={busy} onClick={() => void load()}>
           Refresh shared plan
         </button>
@@ -547,13 +554,13 @@ export function PracticePlans({
       {shareReceipt && <p role="status">{shareReceipt}</p>}
       {error && <Notice error>{error}</Notice>}
       {busy && <p role="status">Working with the practice plan…</p>}
-      {loaded && !plans.some((plan) => plan.is_current) && (
+      {!archiveOnly && loaded && !plans.some((plan) => plan.is_current) && (
         <Empty title="No shared plan yet">
           A coach or manager can add activities to the plan or share a practice PDF.
         </Empty>
       )}
       {plans
-        .filter((p) => p.is_current)
+        .filter((p) => p.is_current && (!archiveOnly || historical.includes(p)))
         .map((p) => (
           <div key={p.id}>{show(p)}</div>
         ))}
@@ -579,7 +586,7 @@ export function PracticePlans({
           </p>
         </>
       )}
-      {editable && (
+      {editable && (!archiveOnly || recoveringFile) && (
         <>
           {share && (
             <Notice>
@@ -716,4 +723,8 @@ export function PracticePlans({
       )}
     </section>
   );
+  return archiveOnly ? <details className="practice-plan-archive">
+    <summary>{recoveringFile ? "Recover practice plan" : "Saved plans and attachments"}</summary>
+    {panel}
+  </details> : panel;
 }

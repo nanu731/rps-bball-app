@@ -630,7 +630,7 @@ export class CoreServer {
       "web_game_seats", "web_game_seat_candidates", "web_game_end_review", "web_game_report",
       "web_announcements",
       "web_roster",
-      "web_plan_list",
+      "web_plan_list", "web_practice_finish_status",
       "web_session_state",
       "web_session_receipt",
       "web_announcement_change_receipt",

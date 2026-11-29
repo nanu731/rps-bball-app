@@ -1,16 +1,16 @@
 import { GameEnd } from "./GameEnd.tsx";
 import type { GameSeats } from "./GameAssignments.tsx";
-import { practiceCalendar, readPreference, rememberPreference, teamLink } from "./team-tools.ts";
+import { readPreference, rememberPreference } from "./team-tools.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
-import { SharedSpotRecorder } from "./SharedSpotRecorder.tsx";
-import { isShootingFinished, parseShootingHoop, shootingFormats, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
+import { PracticeEnd } from "./PracticeEnd.tsx";
+import { SharedSpotRecorder, type PracticeFinishStatus } from "./SharedSpotRecorder.tsx";
+import { parseShootingHoop, type ShootingOccurrence } from "./practice-shooting.ts";
 import { PracticePlans } from "./PracticePlans.tsx";
 import { useEffect, useRef, useState } from "react";
-import type { Player, Session, Template, Ledger, PlanItem } from "./domain.ts";
+import type { Player, Session, Ledger } from "./domain.ts";
 import {
   currentEvents,
-  currentObservations,
   entryError,
   id,
   newSession,
@@ -22,7 +22,6 @@ import type { Access, Game } from "./server.ts";
 import { Practice } from "./Practice.tsx";
 import { CaptureEntry, ShotResults } from "./Capture.tsx";
 import {
-  CopyTeamLink,
   Empty,
   Notice,
   Tabs,
@@ -38,6 +37,7 @@ type WebRow = {
   game_id: string | null;
   box_shooting?: boolean;
   title: string;
+  practice_ended_at?: string | null;
   session_date: string;
   revision: number;
   status: "draft" | "submitted" | "published" | "rejected";
@@ -59,6 +59,7 @@ type Reply = {
   document: Document | null;
   server_time: string;
   document_scope?: "working" | "accepted" | "unavailable";
+  practice_finish?: PracticeFinishStatus;
   spot_hoops?: Record<string, boolean>;
   document_snapshot_id?: string;
   document_revision?: number;
@@ -176,10 +177,8 @@ export function WebSessions({
 }) {
   const filterKey=`teamstats-practices:${server.namespace}:${team}:${actor}`;
   const [upcomingMode,setUpcomingMode]=useState(()=>["Upcoming","Past"].includes(readPreference(filterKey))?readPreference(filterKey):"All");
-  const [nextPlan,setNextPlan]=useState("");
   const [creating, setCreating] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
-  const [planCopy, setPlanCopy] = useState<(Pick<Session, "plan" | "spots" | "protocol"> & { seedTitle: string }) | null>(null);
   const followedSession=useRef("");
   const [chartSeat, setChartSeat] = useState<GameSeats["chart"] | null>(null);
   useEffect(() => {
@@ -245,9 +244,6 @@ export function WebSessions({
         };
       }
     }),
-    [templateName, setTemplateName] = useState(""),
-    [templateKind, setTemplateKind] = useState<Template["kind"]>("count"),
-    [definition, setDefinition] = useState(""),
     [practicePlayer, setPracticePlayer] = useState(""),
     [assignmentStaff, setAssignmentStaff] = useState<{id: string; label: string; record: boolean}[] | null>(null),
     [assignmentIssue, setAssignmentIssue] = useState(""),
@@ -443,7 +439,6 @@ export function WebSessions({
     if (!isCreate(action)) return;
     setCreating(false);
     if (session.kind !== "practice") return;
-    setPlanCopy(null);
     setTitle((current) => current.trim() === session.title ? "" : current);
   };
   const apply = (r: Reply, action: string) => {
@@ -730,22 +725,8 @@ export function WebSessions({
     : rows.filter((row) => row.kind === "practice");
   const samePractice = !chartGame && listedRows.find(row => row.session_date === date && row.title.trim().toLowerCase() === (title.trim() || "Practice").toLowerCase());
   const today=new Date().toLocaleDateString("en-CA");
-  const nextPractice=chartGame?undefined:listedRows.filter(r=>r.session_date>=today).sort((a,b)=>a.session_date.localeCompare(b.session_date))[0];
+  const nextPractice=chartGame?undefined:listedRows.filter(r=>!r.practice_ended_at && r.session_date>=today).sort((a,b)=>a.session_date.localeCompare(b.session_date))[0];
   const visibleRows=chartGame || upcomingMode==="All"?listedRows:listedRows.filter(r=>upcomingMode==="Upcoming"?r.session_date>=today:r.session_date<today);
-  useEffect(()=>{
-    setNextPlan("");
-    if(!nextPractice || selected) return;
-    let current=true;
-    server.command<{kind:string;is_current:boolean;builder?:{plan?:PlanItem[]}}[]>(team,"web_plan_list",{p_practice_id:nextPractice.id})
-      .then(plans=>{if(current){
-        const plan=plans.find(p=>p.is_current);
-        setNextPlan(plan?.kind==="pdf"?"Shared PDF plan":plan?.builder?.plan?.slice(0,3).map(shootingPlanName).filter(Boolean).join(" · ") || (plan?"Shared practice plan":"No shared plan yet"));
-      }}).catch((reason)=>{if(current){
-        if(reason instanceof ServerError && ["401","403","42501"].includes(reason.code)) fail(reason);
-        else setNextPlan("Shared plan could not be checked.");
-      }});
-    return ()=>{current=false;};
-  },[team,nextPractice?.id,selected]);
   useEffect(()=>{
     const target = chartGame ? initialChartSession : initialPractice;
     if (!target || !available || pending || followedSession.current === target) return;
@@ -755,10 +736,6 @@ export function WebSessions({
     if (match) { setSelected(match.id); void state(match.id); }
     else setError("This linked session is unavailable. Choose a session from the list.");
   }, [initialPractice, initialChartSession, initialHoop, available, rows, pending, chartGame]);
-  const calendar=(row:WebRow)=> {
-    try {download("teamstats-practice.ics",practiceCalendar(row),"text/calendar;charset=utf-8");}
-    catch(e){fail(e);}
-  };
   const existingBoxChart = rows.some(
     (row) => row.game_id === chartGame?.id && row.box_shooting === true,
   );
@@ -766,17 +743,6 @@ export function WebSessions({
     withClock?.kind === "practice" &&
     editableSession &&
     can("sessions.record");
-  const unfinishedHoops =
-    withClock?.kind === "practice"
-      ? currentObservations(withClock.observations)
-          .filter(
-            (o) =>
-              o.template.id === "92b0e320-f0e6-44c9-bd56-f9b5e27daa02" &&
-              !isShootingFinished(o.note, o.values.count) &&
-              Object.hasOwn(reply?.spot_hoops ?? {}, o.note),
-          )
-          .map((o) => o.note)
-      : [];
   const scope = bufferKey + ":" + selected;
   const playerOperationKey = scope + ":add-player";
   const [playerPending, setPlayerPending] = useState(false);
@@ -828,7 +794,7 @@ export function WebSessions({
       setBusy(false);
     }
   }
-  async function appendActivity(name: string) {
+  async function appendActivity(name: string, planItemID?: string) {
     if (
       !selected ||
       !current ||
@@ -847,8 +813,8 @@ export function WebSessions({
       const stored = sessionStorage.getItem(key);
       const cmd = stored
         ? (JSON.parse(stored) as { name: string; operation: string; shareOnSave?: boolean })
-        : { name, operation: id(), shareOnSave };
-      if (cmd.name !== name)
+        : { name, operation: planItemID ?? id(), shareOnSave };
+      if (cmd.name !== name || (planItemID && cmd.operation !== planItemID))
         throw Error("Retry the previous activity first: " + cmd.name);
       sessionStorage.setItem(key, JSON.stringify(cmd));
       const receipt = await server.command<{
@@ -942,24 +908,13 @@ export function WebSessions({
   const openHoop = (occurrence?: ShootingOccurrence) => {
     if (selected) setStation({ practice: selected, occurrence });
   };
-  const scheduledDrills = (withClock?.plan ?? []).flatMap((row, index) => {
-    const drill = shootingOccurrence(row);
-    return drill ? [{ drill, position: index + 1 }] : [];
-  });
-  const plannedShooting = scheduledDrills.length > 0;
-  const scheduledRecording = canUseHoop && scheduledDrills.length > 0 && (
-    <div className="actions">
-      {scheduledDrills.map(({ drill, position }) => (
-        <button key={drill.id} type="button" className="primary" disabled={busy || dirty || !!pending}
-          onClick={() => openHoop(drill)}>
-          Record {shootingFormats[drill.format].title}
-          {scheduledDrills.filter((item) => item.drill.format === drill.format).length > 1 && ` · Activity ${position}`}
-        </button>
-      ))}
-      {dirty && <span>Save the practice to open a hoop.</span>}
-    </div>
-  );
-  const unfinishedLegacyHoop = unfinishedHoops.some((key) => !parseShootingHoop(key)?.drill);
+  const ended = Boolean(current?.practice_ended_at);
+  const finishStatus = reply?.practice_finish;
+  const canManagePractice = editableSession && can("sessions.manage");
+  const hasLegacyHoop = Object.keys(reply?.spot_hoops ?? {}).some(key => !parseShootingHoop(key)?.drill);
+  const resumeStation = (key: string) => {
+    if (selected) setStation({ practice: selected, assignedHoop: key, occurrence: parseShootingHoop(key)?.drill });
+  };
   if (selected && station?.practice === selected && canUseHoop && withClock)
     return (
       <SharedSpotRecorder
@@ -967,6 +922,7 @@ export function WebSessions({
         session={withClock}
         actor={actor}
         claims={reply?.spot_hoops}
+        finishStatus={finishStatus}
         canManage={can("sessions.manage")}
         shareOnSave={shareOnSave}
         revision={current!.revision}
@@ -980,43 +936,14 @@ export function WebSessions({
       />
     );
   const canCreate = available && can("sessions.manage") && chartAllowed && !(chartGame?.game_roster && existingBoxChart);
-  const showCreate = canCreate && (creating || !!planCopy || (!!chartGame && !listedRows.length));
+  const showCreate = canCreate && (creating || (!!chartGame && !listedRows.length));
   function cancelCreate() {
     if (gate.current || pending) return;
-    if (!chartGame && (!planCopy || title === planCopy.seedTitle)) setTitle("");
-    setPlanCopy(null);
+    if (!chartGame) setTitle("");
     setCreating(false);
     requestAnimationFrame(() => addButton.current?.focus());
   }
   const refreshList = () => { void loadList(); if (!chartGame) onPracticeList(false); };
-  const planEditor = withClock?.kind === "practice" && editableSession && can("sessions.manage");
-  const sharedPlan = current?.kind === "practice" && (
-    <PracticePlans
-      key={current!.id}
-      server={server}
-      onCopy={can("plans.manage") && can("sessions.manage") ? copied=>{
-        if(busy||pending||!navigationGuard.current())return;
-        const seedTitle = ("Copy of " + current!.title).slice(0, 100);
-        setPlanCopy({ ...copied, seedTitle });
-        setTitle(seedTitle);
-        setDate(today);
-        setSelected(null);
-        setDraft(null);setReply(null);setBase(null);setDirty(false);dirtyRef.current=false;
-      }:undefined}
-      team={team}
-      actor={actor}
-      practice={current!.id}
-      revision={current!.revision}
-      editable={can("plans.manage")}
-      recordActivity={canUseHoop ? row => {
-        const match = scheduledDrills.find(({ drill }) => drill.id === row.id && drill.format === shootingOccurrence(row)?.format);
-        return match ? () => openHoop(match.drill) : undefined;
-      } : undefined}
-      staffDraftPlan={!shareOnSave && isWorking && !!draft?.plan.length}
-      sessionBlocked={busy || !!pending || dirty}
-      onDenied={onDenied}
-    />
-  );
   return (
     <section className="web-sessions">
       {chartGame && !selected && (
@@ -1046,7 +973,6 @@ export function WebSessions({
         <>
           {showCreate && (
             <section aria-label={chartGame ? "Set up shot recording" : "New practice"}>
-              {planCopy && <p>Choose a date for this copy of the practice plan. Results and PDFs stay with the original practice.</p>}
               <form
                 className="create-form"
                 onSubmit={(e) => {
@@ -1060,11 +986,7 @@ export function WebSessions({
                       roster.map(({id,name,version,number}) => ({id,name,version,number})),
                     );
                     if (chartGame) { s.venue = chartGame.home_away; s.season = chartGame.game_type; }
-                    if (!chartGame && planCopy) {
-                      s.plan=planCopy.plan.map(row=>({...row,id:id()}));
-                      s.spots=planCopy.spots;
-                      s.protocol=planCopy.protocol;
-                    }
+
                     if (chartGame && (chartGame.game_roster || useBoxShooting) && !existingBoxChart)
                       s.courtBox = true;
                     void command(
@@ -1126,7 +1048,7 @@ export function WebSessions({
                     {chartGame ? "Create team shot chart" : "Create practice"}
                   </button>
                   {(!chartGame || listedRows.length > 0) && <button type="button" disabled={busy || !!pending} onClick={cancelCreate}>
-                    {planCopy ? "Cancel copy" : "Cancel"}
+                    Cancel
                   </button>}
                 </div>
               </form>
@@ -1134,13 +1056,7 @@ export function WebSessions({
           )}
           {!chartGame && available && !showCreate && <>
             {!pending && practiceWork}
-            {nextPractice && <section className="next-practice" aria-label="Next practice">
-              <h3>Next practice</h3>
-              <p><strong>{nextPractice.title}</strong> · {nextPractice.session_date}</p>
-              {nextPlan && <p>{nextPlan}</p>}
-              <button type="button" onClick={()=>{setSelected(nextPractice.id);void state(nextPractice.id);}}>Open next practice</button>
-            </section>}
-            {listedRows.length > 0 && <Tabs items={["All","Upcoming","Past"]} value={upcomingMode} label="Practice date filter" onChange={next=>{setUpcomingMode(next);rememberPreference(filterKey,next);}}/>}
+            {(upcomingMode !== "All" || (listedRows.some(r => r.session_date < today) && listedRows.some(r => r.session_date >= today))) && <Tabs items={["All","Upcoming","Past"]} value={upcomingMode} label="Practice date filter" onChange={next=>{setUpcomingMode(next);rememberPreference(filterKey,next);}}/>}
           </>}
           {available && !showCreate && (
             <section
@@ -1162,18 +1078,18 @@ export function WebSessions({
                         <strong>{row.title}</strong>
                         <small>
                           {row.session_date} ·{" "}
-                          {row.kind === "practice" ? "Practice" : "Game"}
+                          {row.id === nextPractice?.id && !row.practice_ended_at ? "Next practice" : row.kind === "practice" ? "Practice" : "Game"}
                         </small>
                       </span>
                       <span>
                         {row.kind === "practice"
-                          ? "Open practice"
+                          ? (row.practice_ended_at ? "View practice report" : "Open practice")
                           : row.recorder_user_id === actor &&
                               can("sessions.record")
                             ? "Record shots"
                             : "Open game"}
                       </span>
-                      {row.accepted_snapshot_id && <span className="badge">Shared with team</span>}
+                      {row.kind === "game" && row.accepted_snapshot_id && <span className="badge">Shared with team</span>}
                     </button>
                   ))}
                 </div>
@@ -1186,7 +1102,7 @@ export function WebSessions({
               )}
             </section>
           )}
-          {!showCreate && <button type="button" disabled={busy} onClick={refreshList}>
+          {!showCreate && (chartGame || !available || error) && <button type="button" disabled={busy} onClick={refreshList}>
             {chartGame ? "Refresh shot charts" : "Refresh practices"}
           </button>}
         </>
@@ -1227,7 +1143,6 @@ export function WebSessions({
                 </div>
                 {current!.accepted_snapshot_id && <span>Shared with team</span>}
               </div>
-              {tab !== "Shooting" && scheduledRecording}
               {current!.kind === "game" && editableSession && (canRecord || can("sessions.manage")) && (
                 <details>
                   <summary>Pregame setup</summary>
@@ -1237,19 +1152,6 @@ export function WebSessions({
                     <li>{shareOnSave ? "Saving makes your changes visible to the team." : "Your saves are visible to staff."}</li>
                   </ul>
                 </details>
-              )}
-              {current!.kind === "practice" && !planEditor && (
-                <a className={!canUseHoop || !unfinishedHoops.length ? "team-action" : undefined} href="#shared-practice-plan">View plan</a>
-              )}
-              {canUseHoop && (!plannedShooting || unfinishedLegacyHoop) && (
-                <button
-                  type="button"
-                  className={unfinishedHoops.length ? "primary" : undefined}
-                  disabled={busy || dirty || !!pending}
-                  onClick={() => openHoop()}
-                >
-                  {plannedShooting ? "Resume earlier hoop run" : "Record at a hoop"}
-                </button>
               )}
               {current!.kind === "game" &&
                 !canRecord &&
@@ -1334,46 +1236,20 @@ export function WebSessions({
                   </button>
                 </div>
               </details>}
-              {!planEditor && sharedPlan}
               {withClock ? (
                 <>
-                  {editableSession && (canRecord || can("sessions.manage") || canUseHoop) ? (
+                  {withClock.kind === "practice" ? (
                     <>
-                      <Tabs
-                        items={
-                          withClock.kind === "practice"
-                            ? [
-                                "Plan",
-                                "Shooting",
-                                ...(Object.keys(withClock.ft).length ||
-                                withClock.plan.some((p) =>
-                                  /free.throw conditioning/i.test(p.name),
-                                )
-                                  ? ["FT conditioning"]
-                                  : []),
-                                "Collection",
-                                "Results",
-                              ]
-                            : ["Court", "Results"]
-                        }
-                        value={tab}
-                        onChange={setTab}
-                        label="Practice and shot-chart section"
-                        labels={
-                          canRecord ? { Court: "Record shots" } : undefined
-                        }
-                      />
-                      {tab === "Shooting" && scheduledRecording}
-                      {withClock.kind === "practice" ? (
-                        <fieldset
-                          className="entry-fields"
-                          disabled={
-                            busy ||
-                            !!pending ||
-                            (!canRecord && !can("sessions.manage"))
-                          }
-                        >
-                          {tab === "Plan" && can("sessions.manage") && (missingPlayers.length > 0 || playerPending) &&
+                      <fieldset className="entry-fields" disabled={busy || !!pending}>
+                        <Practice key={scope} shared ended={ended}
+                          session={withClock} onChange={change} templates={templates}
+                          canEditPlan={canManagePractice && !ended} canRecord={!!canUseHoop && !ended}
+                          tab={ended ? "Results" : "Plan"} provenance={entriesLabel}
+                          onOpenHoop={canUseHoop && !ended ? openHoop : undefined}
+                          onAddPlannedActivity={canManagePractice && !ended ? row => save({ ...withClock, plan: [...withClock.plan, row] }) : undefined}
+                          onSavePractice={canManagePractice && !ended ? save : undefined}
+                          onAddActivity={canManagePractice && !ended ? appendActivity : undefined} />
+                          {!ended && canManagePractice && (missingPlayers.length > 0 || playerPending) &&
                             <details>
                               <summary>Add a roster player to this practice</summary>
                               <p>Save any changes before adding a player.</p>
@@ -1389,30 +1265,19 @@ export function WebSessions({
                                 {playerPending ? "Check player addition" : "Add player to practice"}
                               </button>
                             </details>}
-                          <Practice
-                            shared
-                            onOpenHoop={
-                              canUseHoop && !dirty
-                                ? openHoop
-                                : undefined
-                            }
-                            hoopNeedsSave={!!canUseHoop && dirty}
-                            onAddActivity={
-                              can("sessions.manage")
-                                ? appendActivity
-                                : undefined
-                            }
-                            canRecord={canRecord}
-                            canEditPlan={can("sessions.manage")}
-                            session={withClock}
-                            onChange={change}
-                            templates={templates}
-                            tab={tab}
-                            provenance={dirty ? "Unsaved changes" : entriesLabel}
-                          />
-                        </fieldset>
-                      ) : (
-                        <>
+
+                      </fieldset>
+                      {canUseHoop && !ended && hasLegacyHoop && <button disabled={busy || !!pending} onClick={() => openHoop()}>Resume earlier hoop run</button>}
+                      {dirty && !ended && canManagePractice && <button onClick={() => void save(withClock)} disabled={busy || !!pending}>Save to team</button>}
+                      <PracticeEnd key={scope} server={server} team={team} practice={current!.id} status={finishStatus}
+                        plan={withClock.plan} canEnd={canManagePractice && shareOnSave} disabled={busy || dirty || !!pending}
+                        openStation={canUseHoop ? resumeStation : undefined} refresh={() => state(current!.id, false, true)} denied={onDenied} />
+                    </>
+                  ) : editableSession && (canRecord || can("sessions.manage")) ? (
+                    <>
+                      <Tabs items={["Court", "Results"]} value={tab} onChange={setTab}
+                        label="Game shot-chart section" labels={canRecord ? { Court: "Record shots" } : undefined} />
+                      <>
                           {tab === "Court" ? (
                             <CaptureEntry
                               key={scope}
@@ -1443,8 +1308,7 @@ export function WebSessions({
                           {withClock.courtBox && (
                             <RecordedBox session={withClock} reconciled={!!chartGame?.game_roster} />
                           )}
-                        </>
-                      )}
+                      </>
                       <div className="shared-save">
                         {!courtStatus && reply.document?.session.savedAt && Number.isFinite(Date.parse(reply.document.session.savedAt)) &&
                           <small>Last saved version · <time dateTime={reply.document.session.savedAt}>
@@ -1474,15 +1338,6 @@ export function WebSessions({
                         </button>
                       </div>
                     </>
-                  ) : withClock.kind === "practice" ? (
-                    <Practice
-                      shared
-                      session={withClock}
-                      onChange={() => {}}
-                      templates={templates}
-                      tab="Results"
-                      provenance={entriesLabel}
-                    />
                   ) : (
                     <ShotResults
                       session={withClock}
@@ -1496,14 +1351,12 @@ export function WebSessions({
                   but not these entries.
                 </Empty>
               )}
-              {planEditor && sharedPlan}
+              {current!.kind === "practice" && <PracticePlans key={current!.id} archiveOnly showCurrentBuilder={!withClock}
+                server={server} team={team} actor={actor} practice={current!.id} revision={current!.revision}
+                editable={can("plans.manage")} staffDraftPlan={false} sessionBlocked={busy || !!pending || dirty} onDenied={onDenied} />}
               {chartGame?.game_roster && current?.box_shooting && <GameEnd server={server} team={team} game={chartGame}
                 role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>}
-              {current!.kind === "practice" && <div className="actions">
-                <CopyTeamLink href={teamLink(team,"practice",current!.id)} subject="practice" />
-                <button type="button" onClick={()=>calendar(current!)}>Add date to calendar</button>
-              </div>}
-              {isWorking && can("sessions.manage") && !chartGame?.game_roster && current!.status === "draft" && (
+              {current!.kind === "game" && isWorking && can("sessions.manage") && !chartGame?.game_roster && current!.status === "draft" && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {
                   setRecorder(current!.recorder_user_id);
                   void loadAssignmentStaff();
@@ -1533,82 +1386,6 @@ export function WebSessions({
                   </button>
                 </details>
               )}
-              {can("sessions.manage") &&
-                draft?.kind === "practice" && editableSession && tab === "Collection" && (
-                  <details>
-                    <summary>Create a stat to track</summary>
-                    <fieldset
-                      disabled={busy || !!pending}
-                      className="entry-fields"
-                    >
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          if (!templateName.trim() || !definition.trim())
-                            return;
-                          const t: Template = {
-                            id: id(),
-                            name: templateName.trim(),
-                            kind: templateKind,
-                            definition: definition.trim(),
-                            version: 1,
-                          };
-                          change({
-                            ...draft,
-                            plan: [
-                              ...draft.plan,
-                              {
-                                id: id(),
-                                name: t.name,
-                                minutes: "",
-                                instructions: t.definition,
-                                template: t,
-                              },
-                            ],
-                          });
-                          setTemplateName("");
-                          setDefinition("");
-                        }}
-                      >
-                        <label className="field">
-                          Name
-                          <input
-                            required
-                            value={templateName}
-                            onChange={(e) => setTemplateName(e.target.value)}
-                            maxLength={100}
-                          />
-                        </label>
-                        <label className="field">
-                          Type
-                          <select
-                            value={templateKind}
-                            onChange={(e) =>
-                              setTemplateKind(
-                                e.target.value as Template["kind"],
-                              )
-                            }
-                          >
-                            <option value="count">Count</option>
-                            <option value="makes">Makes / attempts</option>
-                            <option value="timed">Timed event (seconds)</option>
-                            <option value="note">Note</option>
-                          </select>
-                        </label>
-                        <label className="field">
-                          What counts?
-                          <textarea
-                            required
-                            value={definition}
-                            onChange={(e) => setDefinition(e.target.value)}
-                            maxLength={4000}
-                          />
-                        </label>
-                        <button type="submit">Add tracking rule</button>
-                      </form>
-                    </fieldset>
-                  </details>
-                )}
             </>
           )}
         </>
