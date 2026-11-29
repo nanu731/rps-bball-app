@@ -50,6 +50,7 @@ jobs:
           python3 -m unittest discover -s supabase/tests -p test_http_deadline.py
           python3 -m unittest discover -s supabase/tests -p test_operation_diagnostics.py
           python3 -m unittest discover -s supabase/tests -p test_recovery_drill.py
+          python3 -m unittest discover -s supabase/tests -p test_team_backup.py
           node --test supabase/tests/test_file_relay.mjs
           node --test supabase/tests/test_pdf_validator_service.mjs
           node --test supabase/tests/test_join_notice.mjs

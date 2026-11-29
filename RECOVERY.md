@@ -1,9 +1,129 @@
 # Recovery preparation
 
-This is a preparation/runbook boundary, not verified hosted disaster recovery or
-release approval. Strict budget: $0. No external backup destination, retention,
-automatic backup, paid restore, production action or provider activation is chosen.
-UI acceptance remains separately PARTIAL in [TESTING.md](TESTING.md).
+The coach is the backup custodian. School IT will provide restricted school-owned
+Google shared storage. The selected schedule is nightly plus after each game.
+The runner, failure alerts and restore verifier are prepared locally and disabled.
+The school destination, inbox delivery and school restore have not been tested.
+
+## School backup and restore handoff
+
+**The coach** keeps the recovery contact current and tells IT if an alert arrives.
+**School IT** controls the Drive, encryption key, runner and alert delivery.
+**The TeamStats administrator** identifies the correct project/team, arranges
+source access privately, and checks restored basketball records with the coach.
+Players and managers use the app as usual. A saved End game confirmation is
+enough to trigger the backup without anyone leaving an iPad open.
+
+### What IT needs to supply
+
+1. The restricted Shared Drive and its dedicated, flat backup folder link. IT can
+   give the shared drive ID if it is not apparent from the folder link. Confirm
+   the school owns it, external/public sharing is disabled and unused capacity
+   is within the existing school subscription. Confirm who may read backups,
+   that the runner is the only writer, and that a restore operator can download.
+2. A school-managed automation identity that can list, create and read back
+   **all** files in that folder. Configure its short-lived Google access token
+   helper privately on the host. A folder link alone grants no access.
+3. An existing, always-on school machine with encrypted temporary storage, and a
+   separate existing monitoring host/service that can notice if the first stops.
+   The monitoring host needs only Drive read access and an alert route. Confirm
+   both fit existing capacity without paid compute, storage, API overages or
+   paid email. The TeamStats administrator also checks source database and Storage
+   transfer quotas before activating. If costs cannot be bounded at $0, keep it off.
+4. IT's public RSA encryption certificate, the name of the person holding the
+   matching private key, and a time when they can decrypt one rehearsal archive.
+   Keep the private key in the school's secret manager, separate from Drive.
+   Retain older keys while backups encrypted for them remain in retention.
+5. An approved school email sender or relay, the coach's and IT's alert addresses,
+   and an isolated place and time for a restore test using made-up records.
+   Exchange credentials using the school's private process. No passwords or
+   private keys belong in chat or Git. The first restore can use synthetic data
+   before the school decides how long to keep real backups.
+
+### Install only after school handoff
+
+- Use one trusted Linux/macOS host with Python 3.11+, PostgreSQL 17 client tools
+  compatible with the server, OpenSSL 3 and New York timezone data. Keep the
+  executable, token helper, config and environment protected from other users.
+  Store the state directory and staging space on an encrypted disk with room for
+  dumps, attachment bytes, the tar and encrypted copy. A hard stop may leave a
+  private staging directory for IT to clear after examining the job.
+- Copy `supabase/backup.example.json` outside the repository. Pin both Drive IDs,
+  the dedicated Supabase project ref/team UUID, public certificate and recipients.
+  `drive_token_command` is an absolute executable plus optional arguments that
+  prints one short-lived access token. In the restricted folder the identity
+  needs listing and download access even for files created by a previous identity.
+  The example's 100 MB per-archive ceiling is a starting limit; choose a measured
+  value that fits free transfer headroom. The folder stops accepting new archives
+  at the configured cap (at most 10 decimal GB). Failed uploads never trigger deletion.
+- On the writer only, set `PGSERVICE`, `PGSSLMODE=verify-full`, trusted CA and
+  private libpq credentials for the exact source. Use a direct or session-mode
+  connection that supports exported snapshots. The database identity needs full
+  **read** coverage of the archived tables and sequences, including private and
+  RLS-protected rows. Install the Storage read credential in
+  `TEAMSTATS_STORAGE_KEY` through IT's secret store if attachments exist. If the
+  SMTP relay needs login, set `alert.user` and inject `TEAMSTATS_ALERT_PASSWORD`
+  privately. Avoid passing secrets on the command line.
+- First point the writer at a **dedicated synthetic source** and a restricted
+  rehearsal folder. The archive covers a whole project's accounts. The runner
+  refuses a source with another team or additional/public Storage buckets.
+  Verify the source has only the intended identities and the corresponding
+  private object store. Keep any real or mixed-team pilot out of this rehearsal.
+- After verifying free allowances, set `free_only_confirmed` and `enabled` in
+  the **external rehearsal config**. Example user-crontab entries below assume
+  the repository is installed at `/opt/teamstats`, the host already provides
+  the service environment, and `PATH` includes the required tools. Install
+  the first on the writer, the second on an independent monitor after baseline.
+  Existing school monitoring can perform the equivalent checks.
+
+```cron
+*/5 * * * * /usr/bin/python3 /opt/teamstats/supabase/team_backup.py /etc/teamstats/backup.json
+17 * * * * /usr/bin/python3 /opt/teamstats/supabase/team_backup.py /etc/teamstats/watch.json --check-nightly
+```
+
+The first verified copy is the baseline. A nightly backup is due at 1:15 a.m.
+America/New_York. Each tick processes one due generation. After an outage it
+captures the latest available state. Each game with a new box-score or shot-chart
+confirmation gets a copy; simultaneous confirmations for the same game are
+covered together. A later confirmation triggers another copy. Retries reuse the
+same encrypted file and Drive ID. A successful upload requires matching Drive
+folder, byte count and SHA-256. The runner sends a data-free failure email and
+retries. Persistent failures repeat at most hourly after SMTP accepts the email.
+The independent hourly check alerts if no nightly/baseline archive captured in
+the past 26 hours appears in Drive. Configure IT's existing monitoring to flag
+missed scheduler runs or failures to deliver alert emails.
+
+### First restore acceptance test
+
+1. TeamStats prepares a known synthetic player, game, practice and attachment.
+   Run baseline and nightly, finish the test game, then confirm a separate game
+   file is present. Capture its Drive file ID and SHA-256 independently of the
+   download (Drive API file metadata). Force a rehearsal-only failure, verify
+   coach and IT receive an actual alert, then verify a successful retry.
+2. IT downloads that file from the school folder to a private encrypted test host.
+   With school credentials and private keys kept local, run
+   `python3 supabase/verify_team_backup.py ARCHIVE PRIVATE_KEY TEAM_UUID DRIVE_SHA256 NEW_DIRECTORY`
+   under an operator-owned 0700 parent. Only a successful decryption, manifest,
+   member checksums and readable dump indexes produce the verified directory.
+3. The technical operator prepares a fresh isolated PostgreSQL/Supabase target
+   with matching platform schemas/versions, extensions and role definitions.
+   Keep outbound app jobs, emails and external integrations off. In the disposable
+   target reserve the app schema names for the archive (PostgreSQL's default
+   empty public schema may already exist). Restore `managed-rows.dump` first,
+   then `application.dump`, each with `pg_restore --exit-on-error --single-transaction`.
+   The first contains user, identity, MFA factor and bucket rows. App schemas,
+   permissions, migration history and app records are in the second. Do not
+   blindly replay these commands against an existing hosted project.
+4. Recreate the app's restrictive Storage policy from the matching migrations.
+   Restore each verified object using its manifest key/content type through the
+   isolated Storage service. Download it again and compare its bytes and digest.
+   Separately provision trusted Auth/SMTP/provider config, secrets and role
+   definitions from school-managed references. Device drafts, active sessions,
+   external films and third-party credentials have separate recovery boundaries.
+5. The administrator compares the game and practice numbers, roster link,
+   permissions and attachment with the originals. Record the backup ID, elapsed
+   recovery time, verification outcomes and **actual** alert receipt. The coach
+   confirms the report reads correctly. Only then decide on real-data activation.
 
 ## Recoverable inventory
 
@@ -26,8 +146,8 @@ UI acceptance remains separately PARTIAL in [TESTING.md](TESTING.md).
 Provider-managed Auth/Storage schema versions, signing and delivery configuration
 need a separate verified provider procedure. The isolated drill uses clearly marked
 platform stand-ins, not a complete copy of those services. A full database archive
-may contain highly sensitive Auth material; the current tool cannot export an
-existing database and has no hosted mode.
+may contain highly sensitive Auth material; the isolated recovery drill cannot export an
+existing database. The separate school runner requires explicit configuration.
 
 ## Minimal $0 approach
 
@@ -47,8 +167,8 @@ Never dump real records merely to test this procedure. Git/revision history and
 Google Sheets cannot replace these backups.
 
 The existing app export is plaintext. Synthetic drill artifacts are private local
-files/directories, **not encrypted backups**. An owner-selected encrypted private
-destination and verified free encryption/retention arrangement remain required
+files/directories, **not encrypted backups**. The selected school Drive still needs
+provisioning and a verified free storage/retention arrangement
 before real operational backup. SHA256 checks detect corruption; they do not
 authenticate an untrusted backup author. No external destination or encryption
 service has been configured.
@@ -134,15 +254,15 @@ development-tool dependency was installed on the owner's Mac.
 
 ## Owner decisions still open
 
-- `TODO_BACKUP_DESTINATION`: private encrypted location, access holder and verified $0 arrangement.
+- School-owned restricted Shared Drive selected; coach is custodian. Folder, IT access and verified $0 capacity are pending.
 - Owner storage amendment2026-10-17: existing Google storage may allocate at most
   10GB to private encrypted backup generations, leaving room for personal files.
   This is a budget cap, not configured uploads, media hosting or tested hosted
   recovery. Measure encrypted versions/capacity and preserve headroom; no automatic
   old-copy deletion is authorized while retention remains unresolved.
-- `TODO_BACKUP_RETENTION`: frequency, retained versions and expiration/deletion policy.
+- `TODO_BACKUP_RETENTION`: retained versions and expiration/deletion policy. Nightly and after-game frequency is confirmed.
 - `TODO_RECOVERY_RPO_RTO`: acceptable data loss and downtime, including authorization changes.
-- Contact route selected: happybuddha1008@gmail.com. Backup access holder,
+- Contact route selected: happybuddha1008@gmail.com. The coach is the custodian. IT contacts,
   additional handlers, response commitments and recovery authority remain as
   separately documented; choosing an email does not grant database restore access.
 
