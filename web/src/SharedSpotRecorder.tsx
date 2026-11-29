@@ -183,7 +183,8 @@ export function SharedSpotRecorder({
     });
     return () => { active = false; };
   }, [needsDevice, needsAdoption, deviceID, server, team, session.id, key, epoch, binding, retryDevice]);
-  const closedForNewHoops = !!finishStatus?.ended_at && confirmed.length === 0;
+  const practiceEnded = !!finishStatus?.ended_at;
+  const closedForNewHoops = practiceEnded && confirmed.length === 0;
   const cannotEdit = !deviceID || needsDevice || busy || batch?.sent || batch?.finish || anotherRecorder || waitingForClaim ||
     (shareOnSave && (!finishStatus || closedForNewHoops));
   function backToPractice() {
@@ -201,7 +202,7 @@ export function SharedSpotRecorder({
     setBatch(value);
   }
   function record(next: Session): string | void {
-    if (gate.current || cannotEdit || signedOff)
+    if (gate.current || cannotEdit || signedOff || practiceEnded)
       return "Check the hoop’s save or assignment before recording more changes.";
     const added = next.observations.slice(displayed.observations.length);
     if (!added.length) return;
@@ -550,7 +551,7 @@ export function SharedSpotRecorder({
           hoopKey={key}
           session={displayed}
           onChange={record}
-          hoopConfirmed={signedOff}
+          hoopConfirmed={signedOff || (practiceEnded && stationStarted)}
         />
       </fieldset>
       {shareOnSave && !finishStatus && <p role="status">Hoop status unavailable. <button type="button" disabled={busy} onClick={() => void refresh().catch(e => setNotice(entryError(e)))}>Check hoop status</button></p>}
@@ -561,7 +562,9 @@ export function SharedSpotRecorder({
           ? <>{deviceError} <button type="button" onClick={() => setRetryDevice(n => n + 1)}>Check again</button></>
           : "Checking this iPad’s hoop…"}
       </p>}
-      {closedForNewHoops && <p>Practice has ended. Only hoops that started during practice can finish saving.</p>}
+      {practiceEnded && !signedOff && <p role="status">{closedForNewHoops
+        ? "Practice has ended. Only hoops that started during practice can finish saving."
+        : "Practice has ended. Confirm this hoop’s saved shots for the report."}</p>}
       <div className="capture-save capture-recovery">
       <p role="status">
         {busy ? "Checking the hoop with the team…" : notice || (signedOff && !batch ? "This hoop’s shots are confirmed for the practice report." :
@@ -578,7 +581,7 @@ export function SharedSpotRecorder({
       >
         {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
       </button>}
-      {finishStatus && claims?.[key] && (!batch || batch.shareOnSave) && (
+      {finishStatus && claims?.[key] && (!batch || batch.shareOnSave) && (!practiceEnded || !signedOff) && (
         <details key={signedOff ? "correct" : "finish"} open={(!!finishStatus.ended_at && !signedOff) || undefined}>
           <summary>{signedOff ? "Correct this hoop" : finishStatus.ended_at ? "Finish this hoop for the report" : "Finished before the last rotation?"}</summary>
           <button type="button" disabled={!deviceID || needsDevice || busy || !!batch?.sent} onClick={() => void confirmOrReopen(signedOff)}>
