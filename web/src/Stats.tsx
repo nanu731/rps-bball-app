@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { boxFigures } from "./box-score.ts";
+import { averageMetrics, defaultRanking, playerAverages, rankedRows } from "./stat-ranking.ts";
+import { StatHeader } from "./StatHeader.tsx";
 import { CourtDiagram } from "./Capture.tsx";
 import { entryError, type Player } from "./domain.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
@@ -55,7 +56,7 @@ export function ProfileStatsShortcut({ server, team, actor, onOpen, onDenied }: 
   return state === "linked" ? <button type="button" onClick={onOpen}>View my stats</button> : null;
 }
 
-const averages = ["PTS", "REB", "AST", "STL", "BLK", "TOV"] as const;
+
 
 export function Stats({
   server,
@@ -76,6 +77,7 @@ export function Stats({
   isOwner: boolean;
   onDenied: () => void;
 }) {
+  const [sort, setSort] = useState(defaultRanking);
   const [view, setView] = useState("");
   const [category, setCategory] = useState("Game stats");
   const [scope, setScope] = useState("");
@@ -202,6 +204,8 @@ export function Stats({
       .filter((p) => !recorded.has(p.id.toLowerCase()))
       .map((p) => ({ ...p, lines: [], gamesPlayed: 0, didNotPlay: false })),
   ];
+  const rankedAverages = rankedRows(averageRows.map(row => ({ ...row, averages: playerAverages(row.lines) })), sort,
+    row => sort.key === "Games played" ? row.gamesPlayed : row.averages[sort.key as typeof averageMetrics[number]]?.value ?? null);
   const profile = personal
     ? roster.find((p) => p.id.toLowerCase() === ownPlayer)
     : undefined;
@@ -352,39 +356,24 @@ export function Stats({
                       <table>
                         <thead>
                           <tr>
-                            <th scope="col">Player</th>
-                            <th scope="col">Games played</th>
-                            {averages.map((k) => (
-                              <th key={k} scope="col">
-                                {k}
-                              </th>
-                            ))}
+                            {["Player", "Games played", ...averageMetrics].map(key =>
+                              <StatHeader key={key} label={key} sort={sort} change={setSort} />
+                            )}
                           </tr>
                         </thead>
                         <tbody>
-                          {averageRows.map((row) => {
-                            const lines = row.lines.map((line) =>
-                              boxFigures([line]),
-                            );
+                          {rankedAverages.map((row) => {
                             return (
                               <tr key={row.id}>
                                 <th scope="row">{row.name}</th>
                                 <td>{row.didNotPlay ? "DNP" : row.gamesPlayed}</td>
-                                {averages.map((k) => {
-                                  const known = lines.flatMap((line) =>
-                                    line[k] === null ? [] : [line[k]],
-                                  );
+                                {averageMetrics.map((k) => {
+                                  const { value, count } = row.averages[k];
                                   return (
                                     <td key={k}>
-                                      {known.length
-                                        ? (
-                                            known.reduce((a, b) => a + b, 0) /
-                                            known.length
-                                          ).toFixed(1)
-                                        : "–"}
-                                      {known.length > 0 &&
-                                        known.length < row.gamesPlayed && (
-                                          <small> ({known.length}g)</small>
+                                      {value?.toFixed(1) ?? "–"}
+                                      {count > 0 && count < row.gamesPlayed && (
+                                          <small> ({count}g)</small>
                                         )}
                                     </td>
                                   );
@@ -396,7 +385,7 @@ export function Stats({
                       </table>
                     </Scroller>
                     <p className="muted">
-                      Each average uses games with that stat recorded. A smaller
+                      PRA = points + rebounds + assists. Each average uses games with that stat recorded. A smaller
                       game count appears beside the average. A dash means no
                       entry.
                     </p>

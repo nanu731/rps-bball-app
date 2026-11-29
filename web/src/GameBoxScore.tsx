@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { boxFigures, type StatLine } from "./box-score.ts";
+import { defaultRanking, rankedRows, withPra } from "./stat-ranking.ts";
+import { StatHeader } from "./StatHeader.tsx";
 import { Scroller } from "./ui.tsx";
 
 export function BoxScoreHeading({ points, matchup, player }: {
@@ -34,9 +36,13 @@ export function GameBoxScore({
   totals?: ReturnType<typeof boxFigures>;
 }) {
   const [shooting, setShooting] = useState(false);
-  const keys: (keyof typeof totals)[] = shooting
+  const [sort, setSort] = useState(defaultRanking);
+  const summary = withPra(totals);
+  const keys: (keyof typeof summary)[] = shooting
     ? ["FG", "FG%", "2PT", "2P%", "3PT", "3P%", "FT", "FT%", "eFG%", "TS%"]
-    : ["PTS", "REB", "AST", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"];
+    : ["PRA", "PTS", "REB", "AST", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"];
+  const players = rows.map(row => ({ ...row, figures: withPra(boxFigures(row.lines)) }));
+  const ordered = rankedRows(players, sort, row => row.figures[sort.key as keyof typeof summary]);
   const percentages = { FG: totals["FG%"], "3PT": totals["3P%"], FT: totals["FT%"] };
   return (
     <section className="game-box" aria-label="Basketball box score">
@@ -74,17 +80,12 @@ export function GameBoxScore({
         <table>
           <thead>
             <tr>
-              <th scope="col">Player</th>
-              {keys.map((k) => (
-                <th key={k} scope="col">
-                  {k}
-                </th>
-              ))}
+              {["Player", ...keys].map(key => <StatHeader key={key} label={key} sort={sort} change={setSort} />)}
             </tr>
           </thead>
           <tbody>
-            {rows.map((p) => {
-              const s = boxFigures(p.lines);
+            {ordered.map((p) => {
+              const s = p.figures;
               return (
                 <tr key={p.id}>
                   <th scope="row">
@@ -106,7 +107,7 @@ export function GameBoxScore({
             <tr>
               <th scope="row">{teamLabel}</th>
               {keys.map((k) => (
-                <td key={k}>{totals[k] ?? "–"}</td>
+                <td key={k}>{summary[k] ?? "–"}</td>
               ))}
             </tr>
           </tfoot>
@@ -114,8 +115,8 @@ export function GameBoxScore({
       </Scroller>
       <small>
         {shooting
-          ? "Shots are makes/attempts. eFG% weights threes. TS% includes free throws."
-          : "PF = fouls. CHG = charges drawn."}{" "}
+          ? "Shot pairs sort by makes. eFG% weights threes. TS% includes free throws."
+          : "PRA = points + rebounds + assists. PF = fouls. CHG = charges drawn."}{" "}
         A dash means unavailable.
       </small>
       {rows.some((p) =>
