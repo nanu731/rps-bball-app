@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { averageMetrics, defaultRanking, playerAverages, rankedRows } from "./stat-ranking.ts";
 import { StatHeader } from "./StatHeader.tsx";
+import { StatsCsvExport } from "./StatsCsvExport.tsx";
 import { StatTrends } from "./StatTrends.tsx";
 import { CourtDiagram } from "./Capture.tsx";
 import { entryError, type Player } from "./domain.ts";
@@ -408,6 +409,7 @@ export function Stats({
                 be partial.
               </p>
             )}
+            {!playerView && <StatsCsvExport server={server} team={team} scope={selection} roster={roster} onDenied={onDenied} />}
             <StatTrends key={view + selection} data={data} roster={roster} player={personal ? ownPlayer : undefined} />
             <StatsCourt
               key={selection + view}

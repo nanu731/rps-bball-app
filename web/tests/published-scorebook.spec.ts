@@ -55,6 +55,7 @@ test("the printed scorebook contains only the selected published game or season"
       teams: [{ id: team, name: "TEST ONLY team" }],
       team_access: { team_id: team, user_id: account.id, can_propose_stats: false, capabilities: [],
         is_owner: false, access_revision: 1 },
+      web_stats_export_access: { allowed: false },
       web_announcements: { can_post: false, posts: [] },
       games: [game, earlier],
       roster_entries: [
@@ -148,6 +149,18 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.getByLabel("Shooter",{exact:true})).toHaveCount(0);
   await expect(stats.locator("figcaption")).toContainText("0 of 1");
   await expect(stats.getByText(/Shot locations in words/)).toHaveCount(0);
+  const trends = stats.getByRole("region", { name: "Game trends" });
+  const trendStat = trends.getByRole("combobox", { name: "Stat", exact: true });
+  await expect(trendStat.locator("option:checked")).toHaveText("Points");
+  await trends.getByText("Game values", { exact: true }).click();
+  await expect(trends.getByRole("listitem")).toHaveText([
+    earlier.date+" · "+earlier.opponent+" · 8", game.date+" · "+game.opponent+" · 0",
+  ]);
+  await trends.getByRole("button", {name:"Next trend stat"}).click();
+  await expect(trendStat.locator("option:checked")).toHaveText("Rebounds");
+  await trendStat.selectOption({ label: "Charges drawn" });
+  await expect(trends.getByRole("button", {name:"Next trend stat"})).toBeDisabled();
+  await expect(trends.getByLabel("Trends for")).toHaveCount(0);
   const locations = stats.getByRole("list", {name: "Shot locations"});
   await expect(locations.getByRole("listitem")).toHaveText("Center, middle of the half court · 2-point miss");
   await stats.getByLabel("Shot type").selectOption("3");
