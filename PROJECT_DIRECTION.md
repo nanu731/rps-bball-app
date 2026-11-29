@@ -24,6 +24,10 @@ observations, review results and use them in coaching decisions. Approximately
 15 staff; simultaneous recorders and pilot participants remain unconfirmed.
 The operating budget remains strictly $0.
 
+## Pilot check-in, November 29, 2026
+
+The owner confirms that three testers could onboard independently, school email worked, and their roles were correct. Password recovery still needs a tester to open the newest reset email, save a new password, and sign in with it.
+
 ## Confirmed new direction
 
 - Open the signed-in hub on Announcements. Keep Games, Practices, Stats and Roster immediately below it in the side menu, then Settings, with My profile at the bottom. Keep existing game, chart and practice links usable.

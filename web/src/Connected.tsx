@@ -92,6 +92,9 @@ const capabilityLabel = (cap: string) =>
     "sessions.publish": "Publish own session entries",
     "sessions.reopen": "Allow session corrections",
   })[cap] ?? "Unknown access";
+const resetWaitKey = "teamstats-reset-retry-after";
+const resetWaitMs = 60_000;
+
 const authProgress = {
   send: "Requesting sign-in email…",
   verify: "Checking code…",
@@ -135,7 +138,10 @@ export function Connected({
     ),
     [sent, setSent] = useState(false),
     [authMode, setAuthMode] = useState("signin"),
-    [resetCooldown, setResetCooldown] = useState(false),
+    [resetUntil, setResetUntil] = useState(() => {
+      const saved = Number(readPreference(resetWaitKey));
+      return saved > Date.now() && saved <= Date.now() + resetWaitMs ? saved : 0;
+    }),
     [verificationSent, setVerificationSent] = useState(false),
     [resendUntil, setResendUntil] = useState(0),
     [expiredLink, setExpiredLink] = useState(() =>
@@ -160,11 +166,12 @@ export function Connected({
     [team, setTeam] = useState(""),
     [message, setMessage] = useState(""),
     [approvalNotice, setApprovalNotice] = useState("");
+  const resetCooldown = resetUntil > Date.now();
   useEffect(() => {
-    if (!resetCooldown) return;
-    const timer = window.setTimeout(() => setResetCooldown(false), 60000);
+    if (!resetUntil) return;
+    const timer = window.setTimeout(() => setResetUntil(0), Math.max(0, resetUntil - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [resetCooldown]);
+  }, [resetUntil]);
   useEffect(() => {
     if (!resendUntil) return;
     const timer = window.setTimeout(() => setResendUntil(0), Math.max(0, resendUntil - Date.now()));
@@ -216,7 +223,8 @@ export function Connected({
             recoveryRef.current = incoming;
             try { sessionStorage.setItem(key, JSON.stringify(incoming)); } catch { /* Continue in memory. */ }
             setEmail(session?.user.email ?? "");
-            setResetCooldown(false);
+            setResetUntil(0);
+            rememberPreference(resetWaitKey, "");
             setFailedEmailLink(false);
             setRecovering(true);
             setAuthMode("update");
@@ -464,12 +472,17 @@ export function Connected({
           email.trim(),
           { redirectTo: location.origin },
         );
+        const limited = error?.status === 429 || error?.code === "over_email_send_rate_limit";
+        if (!error || limited) {
+          const retryAt = Date.now() + resetWaitMs;
+          setResetUntil(retryAt);
+          rememberPreference(resetWaitKey, String(retryAt));
+        }
+        if (limited)
+          throw Error("Too many reset requests. Wait at least a minute before trying again. If you already requested a link, check your inbox and spam folder.");
         if (error)
-          throw Error(
-            "The reset email could not be requested. Try again later or ask the team owner for help.",
-          );
+          throw Error("We couldn’t request a reset email. Check your connection and try again. If it keeps happening, contact the team owner.");
         setAuthMode("resetSent");
-        setResetCooldown(true);
         setMessage(
           "If this email has an account, open the newest reset link in the same browser you used here. Then choose and save a new password.",
         );

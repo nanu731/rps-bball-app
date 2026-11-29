@@ -147,3 +147,43 @@ test("fresh password sign-in replaces the expired-link notice with the current e
   await expect(page.getByText(/Sign-in failed/)).toBeVisible();
   await expect(page.getByText("This email link has expired or was already used.")).toHaveCount(0);
 });
+
+test("a throttled password reset gives a next step and survives refresh", async ({ page }) => {
+  let requests = 0;
+  await page.addInitScript(() => localStorage.setItem("teamstats-web-public-config",
+    JSON.stringify({ url: "http://127.0.0.1:59997", key: "sb_publishable_test_only_reset" })));
+  await page.route("**/auth/v1/recover**", route => {
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    requests++;
+    return route.fulfill(requests === 1
+      ? { status: 429, headers, json: { code: "over_email_send_rate_limit", message: "email rate limit exceeded" } }
+      : { status: 200, headers, json: {} });
+  });
+  await page.clock.install();
+  const openReset = async () => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Team", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Sign in to TeamStats" })).toBeVisible();
+    const forgot = page.getByRole("button", { name: "Forgot password?", exact: true });
+    test.skip(!(await forgot.count()), "Requires the email-enabled build.");
+    await forgot.click();
+  };
+  await openReset();
+  const email = page.getByLabel("Email", { exact: true });
+  const send = page.getByRole("button", { name: "Send reset link", exact: true });
+  await email.fill("reset-test@example.invalid");
+  await send.click();
+  await expect(page.getByRole("alert")).toContainText("Wait at least a minute");
+  const wait = page.getByRole("button", { name: "Try again in a minute", exact: true });
+  await expect(wait).toBeDisabled();
+  await openReset();
+  await expect(wait).toBeDisabled();
+  await email.fill("reset-test@example.invalid");
+  await email.press("Enter");
+  expect(requests).toBe(1);
+  await page.clock.fastForward(61_000);
+  await send.click();
+  await expect(page.getByRole("status")).toContainText("If this email has an account");
+  expect(requests).toBe(2);
+});
