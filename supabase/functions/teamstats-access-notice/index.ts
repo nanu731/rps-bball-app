@@ -99,14 +99,15 @@ export async function handle(
           Vary: "Origin",
         },
       });
+    const production = env.TEAMSTATS_JOIN_MAIL_ENABLED === "reviewed_production";
     if (
-      env.TEAMSTATS_JOIN_MAIL_ENABLED !== "reviewed_nonproduction" ||
+      (!production && env.TEAMSTATS_JOIN_MAIL_ENABLED !== "reviewed_nonproduction") ||
       env.TEAMSTATS_JOIN_MAIL_BUDGET !== "reviewed_zero_cost"
     )
       return reply("disabled", 503);
     if (request.method !== "POST" || new URL(request.url).search)
       return reply("invalid", 400);
-    const local = env.TEAMSTATS_LOCAL_MAIL_TEST === "synthetic_loopback",
+    const local = !production && env.TEAMSTATS_LOCAL_MAIL_TEST === "synthetic_loopback",
       base = new URL(env.SUPABASE_URL ?? ""),
       web = new URL(env.TEAMSTATS_WEB_ORIGIN ?? "");
     if (
@@ -118,7 +119,7 @@ export async function handle(
         (local && base.hostname === "127.0.0.1" && base.protocol === "http:")
       ) ||
       !(
-        web.origin === "https://teamstats-nonproduction.pages.dev" ||
+        web.origin === (production ? "https://rps-teamstats.pages.dev" : "https://teamstats-nonproduction.pages.dev") ||
         (local && web.protocol === "http:" && web.hostname === "127.0.0.1")
       ) ||
       !env.SUPABASE_ANON_KEY ||

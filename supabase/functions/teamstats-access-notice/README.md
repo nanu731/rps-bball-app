@@ -42,7 +42,7 @@ categories; the function emits no application logs. SMTP wire logging is disable
 - Private `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
   `TEAMSTATS_SMTP_USER`, `TEAMSTATS_SMTP_PASSWORD`, `TEAMSTATS_OWNER_EMAIL`.
   Auth's existing SMTP password is not automatically this worker's configuration.
-- Exact `TEAMSTATS_WEB_ORIGIN=https://teamstats-nonproduction.pages.dev`.
+- Pair the pilot switch with the exact `TEAMSTATS_WEB_ORIGIN=https://teamstats-nonproduction.pages.dev`. For the separate production project use `TEAMSTATS_JOIN_MAIL_ENABLED=reviewed_production` and `TEAMSTATS_WEB_ORIGIN=https://rps-teamstats.pages.dev`, with the same zero-cost check.
   Gmail uses implicit TLS465, verified certificates, short socket/connect deadlines,
   no attachments, external URL/file access or transport pooling. One recipient.
 - Preserve the provider JWT gateway; test the real hosted function's authorization,

@@ -217,3 +217,17 @@ test("a failing diagnostic sink cannot replace the saved delivery receipt", asyn
     console.info = original;
   }
 });
+
+test("production approval mail uses the permanent origin only in production mode", async () => {
+  const production = "https://rps-teamstats.pages.dev";
+  const settings = {
+    ...env, SUPABASE_URL: "https://example.supabase.co",
+    TEAMSTATS_LOCAL_MAIL_TEST: undefined,
+    TEAMSTATS_WEB_ORIGIN: production,
+  };
+  for (const [mode, expected] of [["reviewed_nonproduction", 503], ["reviewed_production", 401]]) {
+    const response = await handle(new Request(production, {method: "POST", headers: {Origin: production}}),
+      {...settings, TEAMSTATS_JOIN_MAIL_ENABLED: mode}, () => assert.fail("missing token cannot access network"));
+    assert.equal(response.status, expected);
+  }
+});
