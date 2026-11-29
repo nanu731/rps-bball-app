@@ -744,6 +744,7 @@ ul {
 .count.compact {
   width: 170px;
 }
+.visually-hidden,
 .count.compact > label {
   position: absolute;
   width: 1px;
