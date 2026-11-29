@@ -117,6 +117,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
           access_revision: 1,
         },
         web_roster: { can_edit: canEditRoster, players },
+        web_stats_export_access: { allowed: role === "owner" || role === "coach" },
         web_announcements: { can_post: staff, posts },
         games: [],
         roster_entries: [],

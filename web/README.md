@@ -565,3 +565,26 @@ In the dated practice plan, select **12 minute shooting** or **25 minute shootin
 After staff save a hoop, approved team members can open the drill in **Practice timeline** for team totals and individual shot charts. Each planned occurrence keeps its own results. The [practice guide](../docs/team-practice-guide.md) lists every rotation and explains how to correct a shot.
 
 Shared recording uses the existing hoop and activity migrations and the per-drill rules in `202611250001_web_practice_shooting_templates.sql`. Earlier Spot shooting records use the original four-rotation rules. The local PostgreSQL integration exercises two concurrent staff saves, stale writes, duplicate-player prevention, recorder handoff and practice submission. The LAN tablet preview uses sample data in one tab. Hosted acceptance requires the migrations, the matching web build and a two-account test in the approved nonproduction team.
+
+## Statistics CSV exports
+
+Only the owner and active coaches can download team, game, season or player CSVs.
+Manager recording rights do not grant export access. The `web_stats_export` RPC
+checks current team membership and the owner-confirmed coach role, then reads
+fresh accepted results; `web_stats_export_access` controls button visibility.
+Changing a role or revoking a session blocks a subsequent export request.
+
+CSV rows identify individual game/player observations, player totals and team
+totals separately. They retain source IDs, partial/coverage labels, DNP status,
+explicit zeroes and blank unavailable values. Shooting uses the scorebook's
+existing source precedence and makes/attempts totals. CSV text is quoted and
+spreadsheet formula prefixes are neutralized. Keep downloaded team records private.
+
+Source/local evidence: fresh isolated PostgreSQL replay of 53 migrations and
+`web_stats_csv_export.sql` passed owner/coach success, manager/player denial,
+cross-team scope denial, role downgrade, membership removal and session revocation.
+All 57 web unit checks and the web build passed. Five routed browser checks passed
+owner/coach game, season and player downloads, manager/player hidden controls,
+a permission change after the button appeared, and the existing print scorebook.
+SQL uses Auth/JWT stand-ins;
+this does not establish hosted deployment, real-account or real-device acceptance.

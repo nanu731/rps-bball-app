@@ -1,6 +1,7 @@
+import { StatsCsvExport } from "./StatsCsvExport.tsx";
 import { GameFinishReport } from "./GameFinishReport.tsx";
 import { gameFinishInput } from "./game-finish.ts";
-import { csvReport, readPreference, rememberPreference, teamLink } from "./team-tools.ts";
+import { readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { boxFigures } from "./box-score.ts";
 import { BoxScoreHeading, GameBoxScore } from "./GameBoxScore.tsx";
 import { useEffect, useRef, useState } from "react";
@@ -16,7 +17,7 @@ import {
 } from "./results.ts";
 import type { Results as ResultData, Subtotal } from "./results.ts";
 import { CourtDiagram } from "./Capture.tsx";
-import { CopyTeamLink, download, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
+import { CopyTeamLink, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
 type Season = { id: string; name: string };
 type Assignment = { game_id: string; season_id: string };
 type SetupAttempt = { name: string; args: Record<string, unknown> };
@@ -265,26 +266,6 @@ export function Results({
   const compareRows = comparison && myStats ? publishedBoxRows(comparison,roster,player).rows : [];
   const nowFigures = box?.rows.length ? boxFigures(box.rows.flatMap(r => r.lines)) : undefined;
   const earlierFigures = compareRows.length ? boxFigures(compareRows.flatMap(r => r.lines)) : null;
-  const report = async () => {
-    const epoch=server.epoch;
-    const captured=data;
-    if(!captured || !box?.rows.length || busy || error) return;
-    try {
-      await server.access(team);
-      if(epoch!==server.epoch || !active.current) return;
-      const metrics=Object.keys(boxFigures([])) as (keyof ReturnType<typeof boxFigures>)[];
-      download("teamstats-published-box-score.csv",csvReport([
-        ["Game results",scope==="Game"?selectedGame?.opponent:seasons.find(s=>s.id===seasonID)?.name],
-        ["Games",captured.games.map(g=>g.date+" "+g.opponent).join(" | ")],
-        ["Sources",`${box.officialGames.length} official sheets; ${box.chartGames.length} linked charts contributing shooting; blanks unavailable`],
-        ["Player","Jersey",...(scope === "Game" ? ["Participation"] : []),...metrics],
-        ...box.rows.map(player => {
-          const figures = boxFigures(player.lines);
-          return [player.name, player.number, ...(scope === "Game" ? [player.didNotPlay ? "DNP" : player.gamesPlayed ? "Played" : ""] : []), ...metrics.map(key => figures[key])];
-        })
-      ]),"text/csv;charset=utf-8");
-    } catch(e){ if(active.current && epoch===server.epoch) fail(e); }
-  };
   const printScorebook = async () => {
     const epoch = server.epoch;
     const table = document.querySelector("#published-box-score table")?.cloneNode(true);
@@ -466,7 +447,8 @@ export function Results({
                   teamLabel={player ? "Player total" : "Team"}
                 /></div>
                 {!busy && !error && <div className="actions">
-                  <button type="button" onClick={() => void report()}>Download box score (CSV)</button>
+                  <StatsCsvExport server={server} team={team} roster={roster} player={player || undefined}
+                    scope={scope === "Game" ? "game:" + gameID : "season:" + seasonID} onDenied={onDenied} />
                   <button type="button" onClick={() => void printScorebook()}>Print scorebook</button>
                 </div>}
                 <p className="muted">

@@ -993,6 +993,7 @@ test("team results, recording, roster and saved plan sharing", async ({
       roster_entries: [rosterRow],
       roster_entry_revisions: [rosterRow],
       stats_open_draft: draftBox,
+      web_stats_export_access: { allowed: false },
       web_announcements: { can_post: false, posts: [] },
       web_roster: { can_edit: canEditRoster, players: rosterRows },
       user,

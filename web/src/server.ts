@@ -634,7 +634,7 @@ export class CoreServer {
     args: Record<string, unknown>,
   ): Promise<T> {
     const readOnly = [
-      "web_results",
+      "web_results", "web_stats_export_access", "web_stats_export",
       "web_game_seats", "web_game_seat_candidates", "web_game_end_review", "web_game_report",
       "web_announcements",
       "web_roster",

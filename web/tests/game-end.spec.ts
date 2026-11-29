@@ -129,6 +129,7 @@ test("game managers review zero-stat players, see the partial receipt and reconc
         is_owner: false,
         access_revision: 1,
       },
+      web_stats_export_access: { allowed: false },
       web_announcements: { can_post: false, posts: [] },
       games: [game],
       web_results: { games: [game], versions: [], charts: [] },

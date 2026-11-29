@@ -88,6 +88,7 @@ test("a returning signed applicant sees server-confirmed approval without return
       teams: approved ? [{ id: team, name: "TEST ONLY team" }] : [],
       team_access: { team_id: team, user_id: user.id, capabilities: [], can_propose_stats: false,
         is_owner: false, access_revision: 2 },
+      web_stats_export_access: { allowed: false },
       web_announcements: { can_post: false, posts: [] },
       games: [], roster_entries: [], roster_entry_revisions: [], web_seasons: [],
       web_season_games: [], team_player_accounts: [], web_team_work: [],
