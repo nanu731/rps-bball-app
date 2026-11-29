@@ -40,7 +40,7 @@ export function GameBoxScore({
   const summary = withPra(totals);
   const keys: (keyof typeof summary)[] = shooting
     ? ["FG", "FG%", "2PT", "2P%", "3PT", "3P%", "FT", "FT%", "eFG%", "TS%"]
-    : ["PRA", "PTS", "REB", "AST", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"];
+    : ["PTS", "REB", "AST", "PRA", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"];
   const players = rows.map(row => ({ ...row, figures: withPra(boxFigures(row.lines)) }));
   const ordered = rankedRows(players, sort, row => row.figures[sort.key as keyof typeof summary]);
   const percentages = { FG: totals["FG%"], "3PT": totals["3P%"], FT: totals["FT%"] };

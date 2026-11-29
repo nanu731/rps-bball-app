@@ -1,6 +1,6 @@
 import { boxFigures, type StatLine } from "./box-score.ts";
 
-export const averageMetrics = ["PRA", "PTS", "REB", "AST", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"] as const;
+export const averageMetrics = ["PTS", "REB", "AST", "PRA", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"] as const;
 
 export function withPra(figures: ReturnType<typeof boxFigures>) {
   const { PTS, REB, AST } = figures;
