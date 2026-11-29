@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { averageMetrics, defaultRanking, playerAverages, rankedRows } from "./stat-ranking.ts";
+import { averageMetrics, shootingAverages, defaultRanking, playerAverages, rankedRows } from "./stat-ranking.ts";
 import { StatHeader } from "./StatHeader.tsx";
 import { StatsCsvExport } from "./StatsCsvExport.tsx";
 import { StatTrends } from "./StatTrends.tsx";
@@ -79,6 +79,8 @@ export function Stats({
   isOwner: boolean;
   onDenied: () => void;
 }) {
+  const [averageView, setAverageView] = useState("Player stats");
+  const columns = averageView === "Shooting" ? shootingAverages : averageMetrics;
   const [sort, setSort] = useState(defaultRanking);
   const [view, setView] = useState("");
   const [category, setCategory] = useState("Game stats");
@@ -207,7 +209,7 @@ export function Stats({
       .map((p) => ({ ...p, lines: [], gamesPlayed: 0, didNotPlay: false })),
   ];
   const rankedAverages = rankedRows(averageRows.map(row => ({ ...row, averages: playerAverages(row.lines) })), sort,
-    row => sort.key === "Games played" ? row.gamesPlayed : row.averages[sort.key as typeof averageMetrics[number]]?.value ?? null);
+    row => sort.key === "Games played" ? row.gamesPlayed : row.averages[sort.key as keyof typeof row.averages]?.value ?? null);
   const profile = personal
     ? roster.find((p) => p.id.toLowerCase() === ownPlayer)
     : undefined;
@@ -354,11 +356,15 @@ export function Stats({
                   )
                 ) : (
                   <>
+                    <div className="box-switch" role="group" aria-label="Per-game columns">
+                      {["Player stats", "Shooting"].map(label => <button key={label} type="button" aria-pressed={label === averageView}
+                        onClick={() => setAverageView(label)}>{label}</button>)}
+                    </div>
                     <Scroller label="Player per-game averages">
                       <table>
                         <thead>
                           <tr>
-                            {["Player", "Games played", ...averageMetrics].map(key =>
+                            {["Player", "Games played", ...columns].map(key =>
                               <StatHeader key={key} label={key} sort={sort} change={setSort} />
                             )}
                           </tr>
@@ -369,11 +375,11 @@ export function Stats({
                               <tr key={row.id}>
                                 <th scope="row">{row.name}</th>
                                 <td>{row.didNotPlay ? "DNP" : row.gamesPlayed}</td>
-                                {averageMetrics.map((k) => {
+                                {columns.map((k) => {
                                   const { value, count } = row.averages[k];
                                   return (
                                     <td key={k}>
-                                      {value?.toFixed(1) ?? "–"}
+                                      {value == null ? "–" : value.toFixed(1) + (k.endsWith("%") ? "%" : "")}
                                       {count > 0 && count < row.gamesPlayed && (
                                           <small> ({count}g)</small>
                                         )}
@@ -387,7 +393,7 @@ export function Stats({
                       </table>
                     </Scroller>
                     <p className="muted">
-                      PRA = points + rebounds + assists. Each average uses games with that stat recorded. A smaller
+                      {averageView === "Shooting" ? "Percentages use combined attempts." : "PRA = points + rebounds + assists."} Each average uses games with that stat recorded. A smaller
                       game count appears beside the average. A dash means no
                       entry.
                     </p>

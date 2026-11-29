@@ -22,3 +22,12 @@ test("tapping a stat sorts numerically, then reverses, with unknowns and DNPs la
   assert.equal(ids(false), "bacde0");
   assert.equal(ids(nextRanking(desc, "FG%").ascending), "dacbe0");
 });
+
+test("makes and attempts have independent averages and shooting percentages weight attempts", () => {
+  const lines = [{ twosMade: 1, twosAttempts: 2 }, { twosMade: 1, twosAttempts: 8 }];
+  const averages = playerAverages(lines);
+  assert.equal(averages["2PM"].value, 1);
+  assert.equal(averages["2PA"].value, 5);
+  assert.equal(averages["2P%"].value, 20);
+  assert.equal(playerAverages([{twosAttempts: 3}])["2PM"].value, null);
+});

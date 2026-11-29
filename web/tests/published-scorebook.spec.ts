@@ -143,6 +143,15 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(row.getByRole("cell").nth(0)).toHaveText("2");
   await expect(row.getByRole("cell").nth(1)).toHaveText("4.0");
   await expect(row.getByRole("cell").nth(3)).toHaveText("2.0 (1g)");
+  const averagesTable = stats.getByRole("table");
+  await expect(averagesTable.getByRole("columnheader", { name: "PRA" })).toHaveAttribute("aria-sort", "descending");
+  await stats.getByRole("group", { name: "Per-game columns" }).getByRole("button", { name: "Shooting" }).click();
+  const attemptsHeader = averagesTable.getByRole("columnheader", { name: "2PA", exact: true });
+  await attemptsHeader.getByRole("button").click();
+  await expect(attemptsHeader).toHaveAttribute("aria-sort", "descending");
+  await attemptsHeader.getByRole("button").click();
+  await expect(attemptsHeader).toHaveAttribute("aria-sort", "ascending");
+  await stats.getByRole("group", { name: "Per-game columns" }).getByRole("button", { name: "Player stats" }).click();
   await expect(stats.getByRole("button",{name:"My stats",exact:true})).toHaveAttribute("aria-current","page");
   await expect(stats.getByRole("heading",{name:"#02 TEST ONLY player"})).toBeVisible();
   await expect(stats.getByRole("row",{name:/athlete with no published row/})).toHaveCount(0);

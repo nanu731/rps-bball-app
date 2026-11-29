@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { boxFigures, type StatLine } from "./box-score.ts";
-import { defaultRanking, rankedRows, withPra } from "./stat-ranking.ts";
+import { defaultRanking, rankedRows, withPra, shootingColumns, shotCounts, nextRanking } from "./stat-ranking.ts";
 import { StatHeader } from "./StatHeader.tsx";
 import { Scroller } from "./ui.tsx";
 
@@ -39,7 +39,7 @@ export function GameBoxScore({
   const [sort, setSort] = useState(defaultRanking);
   const summary = withPra(totals);
   const keys: (keyof typeof summary)[] = shooting
-    ? ["FG", "FG%", "2PT", "2P%", "3PT", "3P%", "FT", "FT%", "eFG%", "TS%"]
+    ? [...shootingColumns]
     : ["PTS", "REB", "AST", "PRA", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"];
   const players = rows.map(row => ({ ...row, figures: withPra(boxFigures(row.lines)) }));
   const ordered = rankedRows(players, sort, row => row.figures[sort.key as keyof typeof summary]);
@@ -80,7 +80,17 @@ export function GameBoxScore({
         <table>
           <thead>
             <tr>
-              {["Player", ...keys].map(key => <StatHeader key={key} label={key} sort={sort} change={setSort} />)}
+              {["Player", ...keys].map(key => {
+                const counts = shotCounts[key as keyof typeof shotCounts];
+                if (!counts) return <StatHeader key={key} label={key} sort={sort} change={setSort} />;
+                const active = counts.some(metric => metric === sort.key);
+                return <th key={key} scope="col" aria-sort={active ? (sort.ascending ? "ascending" : "descending") : undefined}>
+                  {counts.map((metric) => <button key={metric} type="button" className="stat-sort"
+                    onClick={() => setSort(nextRanking(sort, metric))}>
+                    {metric}{sort.key === metric && <span aria-hidden="true">{sort.ascending ? " ↑" : " ↓"}</span>}
+                  </button>)}
+                </th>;
+              })}
             </tr>
           </thead>
           <tbody>
@@ -115,7 +125,7 @@ export function GameBoxScore({
       </Scroller>
       <small>
         {shooting
-          ? "Shot pairs sort by makes. eFG% weights threes. TS% includes free throws."
+          ? "Shot pairs show makes/attempts. Tap M to sort makes or A to sort attempts. eFG% weights threes. TS% includes free throws."
           : "PRA = points + rebounds + assists. PF = fouls. CHG = charges drawn."}{" "}
         A dash means unavailable.
       </small>
