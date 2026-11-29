@@ -70,7 +70,6 @@ The owner can change individual permissions. Use the controls shown for your acc
 3. Optionally tap the chooser under **Profile photo (optional)**. Pick a JPEG, PNG or WebP image under 8 MB. Check the square preview. Use **Remove photo** to clear it or choose a different file to replace it.
 4. Press **Save player** and wait for confirmation. Find the new name and number in the list. Use **Cancel** to leave without saving.
 5. Use **Edit** to correct a saved roster entry. If a name or jersey is already present, check the possible duplicate before choosing **Save player anyway**. Use **Retire** when a player should leave the current roster. Their earlier results keep the original reference.
-6. For several new players, open **Add players from a CSV file**. Use the header `first_name,last_name,jersey_number`, inspect the preview for possible duplicates, use **Remove from preview** on unwanted rows, then choose **Import** with the remaining player count. TeamStats saves the selected batch together.
 
 ## Owner actions that role signup does not grant
 

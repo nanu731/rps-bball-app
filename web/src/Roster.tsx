@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { entryError, id } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
-import { parseRosterCsv, rosterDuplicate, type RosterImportRow } from "./roster-import.ts";
+import { rosterDuplicate } from "./roster-import.ts";
 import { Empty, Notice, useUnsavedGuard } from "./ui.tsx";
 import type { NavigationGuard } from "./ui.tsx";
 
@@ -85,16 +85,14 @@ export function Roster({
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [batch, setBatch] = useState<(RosterImportRow & { id: string })[] | null>(null);
   const [retiring, setRetiring] = useState<RosterPlayer | null>(null);
-  const [importUnconfirmed, setImportUnconfirmed] = useState(false);
   const writing = useRef(false);
   const duplicate = !!draft && !!data && rosterDuplicate(draft, data.players.filter((p) => p.id !== draft.id));
   const original = data?.players.find(player => player.id === draft?.id);
   const changed = !!draft && (draft.first !== (original?.first_name ?? "") ||
     draft.last !== (original?.last_name ?? "") || draft.number !== (original?.number ?? "") ||
     draft.photo !== (original?.photo ?? null));
-  useUnsavedGuard(navigationGuard, changed || !!batch, true);
+  useUnsavedGuard(navigationGuard, changed, true);
 
   const fail = (problem: unknown) => {
     if (
@@ -103,7 +101,6 @@ export function Roster({
     ) {
       setData(null);
       setDraft(null);
-      setBatch(null);
       setRetiring(null);
       onDenied();
       return;
@@ -117,7 +114,6 @@ export function Roster({
     setData(result);
     if (!result.can_edit) {
       setDraft(null);
-      setBatch(null);
       setRetiring(null);
     }
     return result;
@@ -213,50 +209,6 @@ export function Roster({
     }
   };
 
-  async function importPlayers() {
-    if (!batch || !data?.can_edit || writing.current || busy) return;
-    writing.current = true;
-    setBusy(importUnconfirmed ? "Checking import…" : "Importing roster…");
-    setError("");
-    setMessage("");
-    const verify = async () => {
-      const result = await read();
-      return batch.every((row) => result.players.some((p) => p.id === row.id &&
-        p.first_name === row.first && p.last_name === row.last && p.number === row.number));
-    };
-    try {
-      if (importUnconfirmed) {
-        if (!await verify()) {
-          setError("Import is still unconfirmed. Check the roster before starting another import.");
-          return;
-        }
-      } else {
-        const access = await server.access(team);
-        try {
-          await server.command(team, "web_import_roster", {
-            p_expected_access_revision: access.access_revision, p_players: batch,
-          });
-        } catch (problem) {
-          if (!(problem instanceof ServerError && problem.uncertain)) throw problem;
-          setImportUnconfirmed(true);
-          if (!await verify()) {
-            setError("Import is unconfirmed. Check the saved roster before importing again.");
-            return;
-          }
-        }
-      }
-      setBatch(null);
-      setImportUnconfirmed(false);
-      setMessage(`${batch.length} players imported.`);
-      await Promise.all([read(), onSaved()]);
-    } catch (problem) {
-      fail(problem);
-    } finally {
-      writing.current = false;
-      setBusy("");
-    }
-  }
-
   async function retirePlayer() {
     if (!retiring || !data?.can_edit || writing.current || busy) return;
     writing.current = true;
@@ -296,7 +248,7 @@ export function Roster({
           <button
             type="button"
             className="primary"
-            disabled={!!busy || !!draft || !!batch || !!retiring}
+            disabled={!!busy || !!draft || !!retiring}
             onClick={() => edit()}
           >
             Add player
@@ -315,52 +267,6 @@ export function Roster({
         <p role="status" className={busy ? "muted" : "receipt"}>
           {busy || message}
         </p>
-      )}
-      {data?.can_edit && !draft && !retiring && (
-        <details>
-          <summary>Add players from a CSV file</summary>
-          <p>Include first_name, last_name, and jersey_number in that order. Review up to 40 new players before saving.</p>
-          <label className="field">
-            Choose roster CSV
-            <input type="file" accept=".csv,text/csv" disabled={!!busy || !!batch} onChange={async (event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (!file) return;
-              setBusy("Preparing roster preview…");
-              setError("");
-              try {
-                if (file.size > 65536) throw Error("Choose a CSV file under 64 KB.");
-                setBatch(parseRosterCsv(await file.text()).map((row) => ({ ...row, id: id() })));
-              } catch (problem) {
-                fail(problem);
-              } finally {
-                setBusy("");
-              }
-            }} />
-          </label>
-          {batch && <>
-            <h3>Review new players</h3>
-            <ul>{batch.map((row) => <li key={row.id}>
-              #{row.number} {row.first} {row.last}
-              {rosterDuplicate(row, [...data.players, ...batch.filter((p) => p.id !== row.id)
-                .map((p) => ({ display_name: p.first + " " + p.last, number: p.number }))]) &&
-                <strong> · Possible duplicate name or jersey</strong>}
-              <button type="button" disabled={!!busy || importUnconfirmed}
-                aria-label={`Remove ${row.first} ${row.last} from import preview`}
-                onClick={() => setBatch(batch.length > 1 ? batch.filter((player) => player.id !== row.id) : null)}>
-                Remove from preview
-              </button>
-            </li>)}</ul>
-            <div className="actions">
-              <button type="button" className="primary" disabled={!!busy} onClick={() => void importPlayers()}>
-                {importUnconfirmed ? "Check saved roster" : `Import ${batch.length} reviewed players`}
-              </button>
-              <button type="button" disabled={!!busy} onClick={() => { setBatch(null); setImportUnconfirmed(false); }}>
-                Close preview
-              </button>
-            </div>
-          </>}
-        </details>
       )}
       {retiring && data?.can_edit && <div className="create-form">
         <h3>Remove {retiring.display_name} from the current roster?</h3>
@@ -514,7 +420,7 @@ export function Roster({
                   <div className="actions"><button
                     type="button"
                     aria-label={`Edit ${player.display_name}`}
-                    disabled={!!busy || !!draft || !!batch || !!retiring}
+                    disabled={!!busy || !!draft || !!retiring}
                     onClick={() => edit(player)}
                   >
                     Edit

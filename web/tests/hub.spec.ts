@@ -15,6 +15,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
       aud: "authenticated",
       role: "authenticated",
     };
+    const canEditRoster = role === "coach" || role === "owner";
     const staff = role === "coach" || role === "manager";
     await page.addInitScript(
       ({ api, user }) => {
@@ -98,14 +99,6 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
         if (p_action === "withdraw") posts.splice(posts.indexOf(row), 1);
         return route.fulfill({ json: row.revision, headers });
       }
-      if (name === "web_import_roster") {
-        expect(role).toBe("coach");
-        const rows: {id:string; first:string; last:string; number:string}[] = request.postDataJSON().p_players;
-        expect(rows.map((row) => row.number)).toEqual(["00", "00"]);
-        for (const row of rows) players.push({ id: row.id, first_name: row.first, last_name: row.last,
-          display_name: row.first + " " + row.last, number: row.number, version: 1 });
-        return route.fulfill({ json: null, headers });
-      }
       if (name === "team_player_accounts") expect(new URL(request.url()).searchParams.get("order")).toMatch(/^user_id/);
       const replies: Record<string, unknown> = {
         user,
@@ -123,7 +116,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
           is_owner: role === "owner",
           access_revision: 1,
         },
-        web_roster: { can_edit: role === "coach", players },
+        web_roster: { can_edit: canEditRoster, players },
         web_announcements: { can_post: staff, posts },
         games: [],
         roster_entries: [],
@@ -246,20 +239,15 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
       await expect(page.getByRole("heading", { name: "No players yet" })).toBeVisible();
     }
     await expect(page.getByRole("button", { name: "Add player" })).toHaveCount(
-      role === "coach" ? 1 : 0,
+      canEditRoster ? 1 : 0,
     );
-    if (role === "coach") {
-      await page.getByText("Add players from a CSV file", { exact: true }).click();
-      await page.getByLabel("Choose roster CSV").setInputFiles({ name: "test-only.csv", mimeType: "text/csv",
-        buffer: Buffer.from("first_name,last_name,jersey_number\nTest,One,00\nTest,Two,00\nTest,Discard,00") });
-      await expect(page.getByText(/Possible duplicate name or jersey/)).toHaveCount(3);
-      await page.getByRole("button", { name: "Remove Test Discard from import preview" }).click();
-      expect(players).toHaveLength(0);
-      await page.getByRole("button", { name: "Import 2 reviewed players" }).click();
-      await expect(page.getByText("2 players imported.")).toBeVisible();
-      expect(players).toHaveLength(2);
-    } else {
-      await expect(page.getByText("Add players from a CSV file", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Add players from a CSV file", { exact: true })).toHaveCount(0);
+    if (canEditRoster) {
+      await page.getByRole("button", { name: "Add player", exact: true }).click();
+      await expect(page.getByLabel("First name")).toBeVisible();
+      await expect(page.getByLabel("Last name")).toBeVisible();
+      await expect(page.getByLabel("Jersey number")).toBeVisible();
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
     }
     await goToTeamPage(page, "Announcements");
     const feed = page.getByRole("region", {
