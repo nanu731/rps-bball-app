@@ -1011,6 +1011,7 @@ tbody tr:hover td {
   gap: 30px;
   align-items: start;
 }
+.capture-layout:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .player-header {
   background: var(--surface);
   padding: 18px;

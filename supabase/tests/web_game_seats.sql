@@ -125,5 +125,22 @@ begin
   begin perform public.web_assign_game_seat(t,coach_box,'box',coach,1); raise exception 'Removed coach eligible'; exception when insufficient_privilege then null; end;
   perform pg_temp.sign_in(4);
   begin perform public.web_team_work(t); raise exception 'Removed coach read assignments'; exception when insufficient_privilege then null; end;
+
+  -- Recorder handoff on older sessions must work after the former clock holder loses access.
+  perform pg_temp.sign_in(2);
+  sid:=gen_random_uuid();
+  doc:=jsonb_set(doc,'{session}',((doc->'session')-'courtBox')||jsonb_build_object('id',sid,'kind','practice'));
+  result:=public.web_session_command(t,gen_random_uuid(),'create',sid,0,(public.team_access(t)->>'access_revision')::bigint,doc,'{}');
+  perform pg_temp.sign_in(1);
+  perform public.team_set_capability(t,manager,'sessions.clock',false,(public.team_access(t)->>'access_revision')::bigint);
+  acl:=(public.team_access(t)->>'access_revision')::bigint;
+  session_epoch:=(result#>>'{session,assignment_revision}')::bigint;
+  begin perform public.web_session_command(t,gen_random_uuid(),'assign',sid,1,acl,null,
+    jsonb_build_object('recorder_user_id',second_manager,'clock_user_id',player,'assignment_revision',session_epoch));
+    raise exception 'Assigned an ineligible new clock holder'; exception when insufficient_privilege then null; end;
+  result:=public.web_session_command(t,gen_random_uuid(),'assign',sid,1,acl,null,
+    jsonb_build_object('recorder_user_id',second_manager,'clock_user_id',manager,'assignment_revision',session_epoch));
+  if result#>>'{session,clock_user_id}' is distinct from manager::text or result#>>'{session,recorder_user_id}' is distinct from second_manager::text then
+    raise exception 'Recorder-only handoff failed'; end if;
 end $$;
 rollback;

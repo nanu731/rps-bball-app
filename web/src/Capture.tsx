@@ -431,105 +431,109 @@ export function CaptureEntry({
               </details>
             </fieldset>
           </div>
-          <fieldset className="entry-fields capture-controls" disabled={blocked}>
-            <h3>
-              {team === "ours"
-                ? (selected?.name ?? "Choose a player")
-                : "Opponent"}
-            </h3>
-            <h3>Other game stats</h3>
-            {saveAttention && <a href="#chart-save-status">Check change status at the court</a>}
-            <label className="field">
-              What to track
-              <select
-                value={label}
-                disabled={blocked || correctedKind === "event"}
-                onChange={(e) => {
-                  setLabel(e.target.value);
-                  setEventValues({});
-                  setNote("");
-                }}
-              >
-                <option value="">Choose an event</option>
-                {(correctedKind === "event" && eventTemplate
-                  ? [eventTemplate]
-                  : templates
-                ).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} · rule {t.version}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {eventTemplate && (
-              <>
-                <p className="muted">{eventTemplate.definition}</p>
-                {eventTemplate.kind === "count" ||
-                eventTemplate.kind === "timed" ? (
-                  <Count
-                    label={
-                      eventTemplate.kind === "timed"
-                        ? "Event time (seconds)"
-                        : "Observed count"
-                    }
-                    value={eventValues.count ?? ""}
-                    onChange={(v) =>
-                      setEventValues({ ...eventValues, count: v })
-                    }
-                  />
-                ) : eventTemplate.kind === "makes" ? (
+          {(templates.length > 0 || correct || saveAttention) && (
+            <fieldset className="entry-fields capture-controls" disabled={blocked}>
+              <h3>
+                {team === "ours"
+                  ? (selected?.name ?? "Choose a player")
+                  : "Opponent"}
+              </h3>
+              {saveAttention && <a href="#chart-save-status">Check change status at the court</a>}
+              {(templates.length > 0 || correctedKind === "event") && <>
+                <h3>Other game stats</h3>
+                <label className="field">
+                  What to track
+                  <select
+                    value={label}
+                    disabled={blocked || correctedKind === "event"}
+                    onChange={(e) => {
+                      setLabel(e.target.value);
+                      setEventValues({});
+                      setNote("");
+                    }}
+                  >
+                    <option value="">Choose an event</option>
+                    {(correctedKind === "event" && eventTemplate
+                      ? [eventTemplate]
+                      : templates
+                    ).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} · rule {t.version}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {eventTemplate && (
                   <>
-                    <Count
-                      label="Event makes"
-                      value={eventValues.made ?? ""}
-                      onChange={(v) =>
-                        setEventValues({ ...eventValues, made: v })
-                      }
-                    />
-                    <Count
-                      label="Event attempts"
-                      value={eventValues.attempts ?? ""}
-                      onChange={(v) =>
-                        setEventValues({ ...eventValues, attempts: v })
-                      }
-                    />
+                    <p className="muted">{eventTemplate.definition}</p>
+                    {eventTemplate.kind === "count" ||
+                    eventTemplate.kind === "timed" ? (
+                      <Count
+                        label={
+                          eventTemplate.kind === "timed"
+                            ? "Event time (seconds)"
+                            : "Observed count"
+                        }
+                        value={eventValues.count ?? ""}
+                        onChange={(v) =>
+                          setEventValues({ ...eventValues, count: v })
+                        }
+                      />
+                    ) : eventTemplate.kind === "makes" ? (
+                      <>
+                        <Count
+                          label="Event makes"
+                          value={eventValues.made ?? ""}
+                          onChange={(v) =>
+                            setEventValues({ ...eventValues, made: v })
+                          }
+                        />
+                        <Count
+                          label="Event attempts"
+                          value={eventValues.attempts ?? ""}
+                          onChange={(v) =>
+                            setEventValues({ ...eventValues, attempts: v })
+                          }
+                        />
+                      </>
+                    ) : null}
                   </>
-                ) : null}
-              </>
-            )}
-            <label className="field">
-              What counts? / note
-              <input
-                maxLength={500}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Use your coach’s definition"
-              />
-            </label>
-            <button
-              type="button"
-              disabled={
-                blocked ||
-                !eventTemplate ||
-                (correctedKind !== undefined && correctedKind !== "event") ||
-                (eventTemplate.kind === "note" && !note.trim())
-              }
-              onClick={() => void push("event", null)}
-            >
-              Record event
-            </button>
-            {correct && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCorrect(null);
-                  setPoint(null);
-                }}
-              >
-                Cancel correction
-              </button>
-            )}
-          </fieldset>
+                )}
+                <label className="field">
+                  What counts? / note
+                  <input
+                    maxLength={500}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Use your coach’s definition"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={
+                    blocked ||
+                    !eventTemplate ||
+                    (correctedKind !== undefined && correctedKind !== "event") ||
+                    (eventTemplate.kind === "note" && !note.trim())
+                  }
+                  onClick={() => void push("event", null)}
+                >
+                  Record event
+                </button>
+              </>}
+              {correct && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCorrect(null);
+                    setPoint(null);
+                  }}
+                >
+                  Cancel correction
+                </button>
+              )}
+            </fieldset>
+          )}
       </div>
       <div className="section-heading">
         <h2>Recorded shots & stats</h2>

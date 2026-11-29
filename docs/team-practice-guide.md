@@ -79,7 +79,7 @@ An **elbow three** is a perimeter shot on the same side as the elbow. The elbow 
 
 1. Tap **Save to team** for practice entries or **Save hoop to practice** at your shooting station. Look for the confirmation. A player who opens the practice can now see the saved entries.
 2. To fix a count, open the same practice or assigned hoop, change the entry and save again. Open **Results** to check the updated total or player chart.
-3. If changing assigned staff is necessary and the control is available, open **Assign recording staff**. Choose the eligible recorder and clock operator, then tap **Assign recorder & clock operator**. Check first that ongoing work is saved. Reassignment stops the clock and ends the previous recorder's editing access.
+3. If changing assigned staff is necessary and the control is available, open **Assign recording staff**. Save ongoing work, choose the new recorder, then tap **Assign recorder**. The previous recorder loses editing access.
 4. If a save is interrupted, open **Saved and unsaved entries** and read the recovery choices before reloading or leaving. Preserve a backup of work you need. Check the saved team version when the connection returns.
 
 Controls depend on your team access and recording assignment. PDF delivery depends on the team’s file setup.

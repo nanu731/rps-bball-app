@@ -310,9 +310,9 @@ async function assign(page: Page, recorder = "recorder") {
     .getByRole("combobox", { name: "Recorder", exact: true })
     .selectOption(fixture.actors[recorder].id);
   const clockOperator = page.getByRole("combobox", { name: "Clock operator", exact: true });
-  if (await clockOperator.isVisible()) await clockOperator.selectOption(fixture.actors.clock.id);
+  await expect(clockOperator).toHaveCount(0);
   await page
-    .getByRole("button", { name: /^Assign recorder(?: & clock operator)?$/ })
+    .getByRole("button", { name: "Assign recorder", exact: true })
     .click();
   await expect(
     page.getByText(/Recorder assigned/),
@@ -952,40 +952,49 @@ for (const kind of ["practice", "game"] as const)
       await signed(page);
       const title =
         "TEST ONLY " + kind + " templates " + randomUUID().slice(0, 8);
-      const session = await createShared(page, kind, title);
-      if (kind === "practice") await page.getByRole("button", { name: "Other drills", exact: true }).click();
-      const settings = page.getByText(
-        kind === "practice"
-          ? "Create a stat to track"
-          : "Add a game tracking rule",
-        {
-          exact: true,
-        },
-      );
-      await settings.click();
-      for (const type of ["count", "makes", "timed", "note"]) {
-        await page
-          .getByRole("textbox", { name: "Name", exact: true })
-          .fill("TEST ONLY " + type);
-        await page
-          .getByRole("combobox", { name: "Type", exact: true })
-          .selectOption(type);
-        await page
-          .getByRole("textbox", { name: "What counts?", exact: true })
-          .fill(
-            "TEST ONLY " + type + " observation rule, not a coaching protocol",
-          );
-        await page
-          .getByRole("button", {
-            name: "Add tracking rule",
-            exact: true,
-          })
-          .click();
+      if (kind === "game") {
+        // Seed an older chart with rules before opening it in the current recorder.
+        await page.route("**/rpc/web_session_command", async route => {
+          const args = route.request().postDataJSON();
+          if (args.p_action !== "create_shared") return route.continue();
+          args.p_document.session.plan = ["count", "makes", "timed", "note"].map(kind => {
+            const name = "TEST ONLY " + kind;
+            return { id: randomUUID(), name, minutes: "", instructions: name,
+              template: { id: randomUUID(), name, kind, definition: name, version: 1 } };
+          });
+          return route.continue({ postData: JSON.stringify(args) });
+        });
       }
-      await page
-        .getByRole("button", { name: "Save to team", exact: true })
-        .click();
-      await expect(page.getByText(/Saved to team/)).toBeVisible();
+      const session = await createShared(page, kind, title);
+      if (kind === "practice") {
+        await page.getByRole("button", { name: "Other drills", exact: true }).click();
+        await page.getByText("Create a stat to track", { exact: true }).click();
+        for (const type of ["count", "makes", "timed", "note"]) {
+          await page
+            .getByRole("textbox", { name: "Name", exact: true })
+            .fill("TEST ONLY " + type);
+          await page
+            .getByRole("combobox", { name: "Type", exact: true })
+            .selectOption(type);
+          await page
+            .getByRole("textbox", { name: "What counts?", exact: true })
+            .fill(
+              "TEST ONLY " + type + " observation rule, not a coaching protocol",
+            );
+          await page
+            .getByRole("button", {
+              name: "Add tracking rule",
+              exact: true,
+            })
+            .click();
+        }
+        await page
+          .getByRole("button", { name: "Save to team", exact: true })
+          .click();
+        await expect(page.getByText(/Saved to team/)).toBeVisible();
+      } else {
+        await expect(page.getByText("Add a game tracking rule", { exact: true })).toHaveCount(0);
+      }
       await assign(page);
       const recorder = await browser.newPage();
       await signed(recorder, "recorder");
@@ -1000,7 +1009,7 @@ for (const kind of ["practice", "game"] as const)
       });
       const select = async (type: string) =>
         chooser.selectOption({
-          label: "TEST ONLY " + type + (kind === "game" ? " · v1" : ""),
+          label: "TEST ONLY " + type + (kind === "game" ? " · rule 1" : ""),
         });
       const add = async () => {
         await recorder

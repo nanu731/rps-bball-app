@@ -244,6 +244,8 @@ New games begin with all roster players selected as available. Staff can deselec
 Shot charts start in Quarter 1. The assigned recorder can advance through Quarter 4 and into overtime.
 Each attempt keeps its quarter through correction and Undo. New attempts have no game-clock reading.
 Historical readings remain available. A quarter change persists even before the next shot.
+Game recording has two assignments: box score stats and shot chart. Practice collection supports custom rules.
+Game charts can use previously saved event rules, with no rule setup or clock assignment in the recorder.
 
 ## Data and analysis rules to retain
 

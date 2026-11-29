@@ -1202,6 +1202,15 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: /TEST ONLY A chart.*Record shots/ })
     .click();
+  await expect(page.getByText("Add a game tracking rule", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "What to track" })).toHaveCount(0);
+  await expect(page.getByText("Assign clock operator", { exact: true })).toHaveCount(0);
+  await page.getByText("Assign recording staff", { exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Recorder", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Clock operator" })).toHaveCount(0);
+  await page.getByText("Assign recording staff", { exact: true }).click();
+  await page.getByRole("button", { name: "Next quarter" }).click();
+  await expect(page.getByText("Quarter 2", { exact: true })).toBeVisible();
   await page.getByText("Box score from this chart", { exact: true }).click();
   await expect(
     page.getByText("No shots recorded for our players yet."),

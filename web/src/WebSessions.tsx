@@ -249,10 +249,9 @@ export function WebSessions({
     [templateKind, setTemplateKind] = useState<Template["kind"]>("count"),
     [definition, setDefinition] = useState(""),
     [practicePlayer, setPracticePlayer] = useState(""),
-    [assignmentStaff, setAssignmentStaff] = useState<{id: string; label: string; record: boolean; clock: boolean}[] | null>(null),
+    [assignmentStaff, setAssignmentStaff] = useState<{id: string; label: string; record: boolean}[] | null>(null),
     [assignmentIssue, setAssignmentIssue] = useState(""),
     [recorder, setRecorder] = useState(""),
-    [clockUser, setClockUser] = useState(""),
     [available, setAvailable] = useState(false),
     [receiptMissing, setReceiptMissing] = useState(false);
   useUnsavedGuard(navigationGuard, dirty);
@@ -1504,7 +1503,6 @@ export function WebSessions({
               {isWorking && can("sessions.manage") && !chartGame?.game_roster && current!.status === "draft" && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {
                   setRecorder(current!.recorder_user_id);
-                  setClockUser(current!.clock_user_id);
                   void loadAssignmentStaff();
                 } }}>
                   <summary>Assign recording staff</summary>
@@ -1515,41 +1513,27 @@ export function WebSessions({
                       {assignmentStaff?.filter((staff) => staff.record).map((staff) => <option key={staff.id} value={staff.id}>{staff.label}</option>)}
                     </select>
                   </label>
-                  {(current!.kind === "practice" || (assignmentStaff && !assignmentStaff.some(staff => staff.id === current!.clock_user_id && staff.clock))) && (
-                    <label className="field">
-                    Clock operator
-                    <select value={clockUser} disabled={!assignmentStaff || busy} onChange={(e) => setClockUser(e.target.value)}>
-                      <option value="">Choose a clock operator</option>
-                      {assignmentStaff?.filter((staff) => staff.clock).map((staff) => <option key={staff.id} value={staff.id}>{staff.label}</option>)}
-                    </select>
-                  </label>
-                  )}
                   {assignmentIssue ? <p role="status">{assignmentIssue} <button type="button" onClick={() => void loadAssignmentStaff()}>Try again</button></p> :
                     !assignmentStaff && <p role="status">Loading eligible staff…</p>}
                   <button
                     type="button"
-                    disabled={busy || !!pending || dirty || !assignmentStaff?.some((staff) => staff.id === recorder && staff.record) ||
-                      !assignmentStaff?.some((staff) => staff.id === clockUser && staff.clock)}
+                    disabled={busy || !!pending || dirty || !assignmentStaff?.some((staff) => staff.id === recorder && staff.record)}
                     onClick={() =>
                       void command("assign", null, {
                         recorder_user_id: recorder,
-                        clock_user_id: clockUser,
+                        clock_user_id: current!.clock_user_id,
                         assignment_revision: current!.assignment_revision,
                       })
                     }
                   >
-                    {current!.kind === "practice" ? "Assign recorder & clock operator" : "Assign recorder"}
+                    Assign recorder
                   </button>
                 </details>
               )}
               {can("sessions.manage") &&
-                draft && editableSession && (draft.kind !== "practice" || tab === "Collection") && (
+                draft?.kind === "practice" && editableSession && tab === "Collection" && (
                   <details>
-                    <summary>
-                      {draft.kind === "practice"
-                        ? "Create a stat to track"
-                        : "Add a game tracking rule"}
-                    </summary>
+                    <summary>Create a stat to track</summary>
                     <fieldset
                       disabled={busy || !!pending}
                       className="entry-fields"
