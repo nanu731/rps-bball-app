@@ -1,6 +1,8 @@
 # Practices audit
 
-**60.6/100 for the signed-in Practices experience at `33d2219`.** The manager’s fastest interaction is already the right one. Once the hoop and shooters are set, one tap records a make or a miss and advances the expected spot. The biggest gap comes after the last activity. Nobody can end the practice and open a single finished report.
+**After implementation, the same five reviewers scored Practices 98.2/100.** [Final scores and test evidence](#implementation-retest)
+
+**Original audit, 60.6/100 at `33d2219`.** The manager’s fastest interaction is already the right one. Once the hoop and shooters are set, one tap records a make or a miss and advances the expected spot. The biggest gap comes after the last activity. Nobody can end the practice and open a single finished report.
 
 The brief used for scoring was to create a practice, enter its activities, record 12 minute and 25 minute shooting, see shooting percentages and shot charts, and end practice with a report of what actually happened. A practice consisting entirely of ordinary activities must work. Historical product requests such as printable plans explain some current controls. The recommendations below use the narrower brief.
 
@@ -124,3 +126,26 @@ On the existing nonproduction TEST ONLY practice, an authenticated owner opened 
 Seven local browser checks passed on the audited source or its bundled preview. They covered plan entry/save/reopen and print UI, simulated team sharing, planned versus performed activities, player-specific charts, alternating locations and corrections, quick recording with Undo, and separate hoop groups in the earlier preview. The last check is specific to the prototype. The dedicated signed multi-account test for both formats was inspected in source. A live two-iPad finish, a physical iPad, actual PDF delivery and a new hosted practice write were outside this audit.
 
 **Implementation evidence** · [Practice list, staff actions and save controls](../web/src/WebSessions.tsx) · [Activities, timeline and Results](../web/src/Practice.tsx) · [Shared plans and PDF paths](../web/src/PracticePlans.tsx) · [Four- and seven-rotation formats](../web/src/practice-shooting.ts) · [Hoop recording and corrections](../web/src/SpotShooting.tsx) · [Cross-device saving](../web/src/SharedSpotRecorder.tsx) · [Chart and location table](../web/src/SpotChart.tsx) · [Signed multi-account integration scenario](../web/tests/shared-local.spec.ts)
+
+## Implementation retest
+
+The original five reviewers used the original six categories and weights. Grades measure how closely the practice section serves the requested jobs.
+
+| Perspective | Create /10 | Activities /15 | Recording /20 | Stats /15 | End and report /20 | Simplicity /20 | Before | After |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Coach | 10 | 14 | 20 | 15 | 20 | 20 | 58 | **99** |
+| Manager | 10 | 15 | 19 | 15 | 20 | 19 | 64 | **98** |
+| Player | 10 | 15 | 19 | 15 | 20 | 20 | 62 | **99** |
+| Simplicity | 10 | 15 | 20 | 15 | 20 | 18 | 58 | **98** |
+| Data integrity | 10 | 15 | 20 | 15 | 18 | 19 | 61 | **97** |
+
+The main remaining usability deductions concern the open practice. Planned activities and impromptu completions are grouped separately until the chronological end report appears. The activity input offers two actions and two shooting shortcuts. Early hoop finish sits behind a disclosure. A hoop must start online and can hold up to 100 changes before the recorder needs to save.
+
+### What was exercised
+
+- A signed-in coach created a practice with only a date. Two staff marked the same planned activity done concurrently and could continue logging. The second staff member corrected a completed activity. The practice ended with an activities-only report.
+- The signed shooting flow ran four rotations for 12 minute shooting and seven for 25 minute shooting. Separate occurrences retained their own totals and charts.
+- With one made shot saved, a coach ended practice while another tablet held a miss offline. The player’s report identified the pending hoop and showed 1/1 (100%). A different tablet using the same account could not sign off. The original tablet reconnected and saved. The same open player report updated to 1/2 (50%) and offered team and individual charts. An unperformed planned drill stayed out of the report.
+- The production build, 52 unit tests and 38 default browser checks passed. That browser configuration skipped 48 conditional checks. Four signed practice journeys were run separately against a disposable local database. The database integration suite also exercised permissions, concurrent registration, late saves and correction history.
+
+These were local browser and database checks. A physical iPad and the hosted release still require testing. A permanently lost recording tab can leave a hoop marked pending; its unsent shots cannot be recovered from the server.

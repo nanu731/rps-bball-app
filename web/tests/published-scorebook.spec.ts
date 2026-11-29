@@ -165,7 +165,10 @@ test("the printed scorebook contains only the selected published game or season"
   const practices = categories.getByRole("button", { name: "Practice shot charts" });
   await practices.click();
   await expect(stats.getByText("2 made · 1 missed · 3 attempts")).toBeVisible();
-  await expect(stats.getByRole("row", { name: /Top of key three/ })).toHaveText(/1 estimated112$/);
+  const topOfKey = stats.getByRole("row", { name: /Top of key three/ });
+  await expect(topOfKey).toContainText("1 estimated");
+  await expect(topOfKey.getByRole("cell", { name: "1/2", exact: true })).toBeVisible();
+  await expect(topOfKey.getByRole("cell", { name: "50%", exact: true })).toBeVisible();
   await expect(stats.getByLabel("Games included")).toHaveCount(0);
   await stats.getByRole("combobox", { name: "Drill", exact: true }).selectOption("12");
   await expect(stats.getByText("1 made · 1 missed · 2 attempts")).toBeVisible();

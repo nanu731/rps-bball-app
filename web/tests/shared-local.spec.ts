@@ -2088,6 +2088,15 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   await expect(report).toContainText("1/1 made · 100%");
   await expect(player.getByRole("region", {name:"Hoop saves"})).toContainText("Hoop 2");
   await expect(player.getByRole("button", {name:"Open hoop"})).toHaveCount(0);
+  // A separate iPad signed into the same account cannot sign off the offline recorder’s queue.
+  const otherDevice = await browser.newPage(tablet);
+  await signed(otherDevice, "owner");
+  await openShared(otherDevice, title);
+  await otherDevice.getByRole("button", {name:"Open hoop"}).click();
+  await expect(otherDevice.getByText(/Another iPad is recording this hoop/)).toBeVisible();
+  await expect(otherDevice.getByRole("button", {name:"Save and finish this hoop"})).toBeDisabled();
+  await otherDevice.close();
+  await expect(player.getByRole("region", {name:"Hoop saves"})).toContainText("Hoop 2");
   await second.context().setOffline(false);
   const finish = second.getByRole("button", {name:"Save and finish this hoop"});
   await expect(finish).toBeVisible({timeout:15000});
