@@ -1034,7 +1034,7 @@ function SharedTeam({
     [newID, setNewID] = useState(id),
     [boxUser, setBoxUser] = useState(""),
     [chartUser, setChartUser] = useState(""),
-    [playing, setPlaying] = useState<string[]>([]),
+    [unavailable, setUnavailable] = useState<string[]>([]),
     [uncertain, setUncertain] = useState(false),
     [section, setSection] = useState("Announcements"),
     [chartGame, setChartGame] = useState<Game | null>(null),
@@ -1053,6 +1053,7 @@ function SharedTeam({
     [linkedPlayer, setLinkedPlayer] = useState(""),
     [adminLocked, setAdminLocked] = useState(!!adminAttempt),
     [adminReceipt, setAdminReceipt] = useState("");
+  const playing = roster.map(player => player.id).filter(id => !unavailable.includes(id));
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const mainContent = useRef<HTMLDivElement>(null);
@@ -1259,7 +1260,7 @@ function SharedTeam({
           setBoxUser("");
           setChartUser("");
           setNewID(id());
-          setPlaying([]);
+          setUnavailable([]);
           setOpponent("");
         }
         setUncertain(false);
@@ -1354,7 +1355,7 @@ function SharedTeam({
       setGame(row);
       setCreatingGame(false);
       setNewID(id());
-      setPlaying([]);
+      setUnavailable([]);
       setBoxUser("");
       setChartUser("");
       setOpponent("");
@@ -1972,7 +1973,7 @@ function SharedTeam({
         <nav className="actions session-launch" aria-label="Game workspace">
           {access.can_propose_stats && <button type="button" className="primary" onClick={() => {
             if (!navigationGuard.current()) return;
-            setGame(null); setGameShortcut(null); setSection("Game stats"); setCreatingGame(true);
+            setGame(null); setGameShortcut(null); setSection("Game stats"); setUnavailable([]); setCreatingGame(true);
           }}><Icon name="plus" />Add game</button>}
           <button type="button" onClick={() => {
             if (!navigationGuard.current()) return;
@@ -2125,10 +2126,10 @@ function SharedTeam({
                   <fieldset disabled={busy || uncertain}>
                     <legend>Players available for this game</legend>
                     {roster.length > 0 ? <>
-                      <button type="button" onClick={() => setPlaying(roster.map(player => player.id))}>Select all</button>
+                      <button type="button" onClick={() => setUnavailable([])}>Select all</button>
                       {roster.map(player => <label className="checkbox" key={player.id}>
                         <input type="checkbox" checked={playing.includes(player.id)} onChange={event =>
-                          setPlaying(event.target.checked ? [...playing, player.id] : playing.filter(id => id !== player.id))} />
+                          setUnavailable(event.target.checked ? unavailable.filter(id => id !== player.id) : [...unavailable, player.id])} />
                         #{player.number} {player.name}
                       </label>)}
                     </> : <p>A coach or the team owner needs to add players to the roster first.</p>}

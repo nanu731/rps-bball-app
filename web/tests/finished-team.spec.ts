@@ -546,6 +546,12 @@ test("an owner can create an away playoff game and safely group it by season on 
     const date = await page.getByLabel("Date", {exact: true}).inputValue();
     await page.getByRole("radio", {name: "Away", exact: true}).check();
     await page.getByRole("radio", {name: "Playoff", exact: true}).check();
+    const players = page.getByRole("group", { name: "Players available for this game" }).getByRole("checkbox");
+    expect(await players.count()).toBeGreaterThan(0);
+    for (const player of await players.all()) {
+      await expect(player).toBeChecked();
+      await player.uncheck();
+    }
     await expect(page.getByRole("button", {name: "Create team game"})).toBeDisabled();
     await page.getByRole("button", {name:"Select all",exact:true}).tap();
     const create = page.waitForRequest(r => r.url().endsWith("/rpc/web_create_assigned_game"));
