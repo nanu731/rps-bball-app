@@ -723,8 +723,39 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     base['p_session_id'] = practice
     rpc(coach,'web_append_shared_practice_activity',**base,p_command_id=uid(),p_name='Warm-up')
     ready = state(coach)
+    # The practice belongs to the coach. Another manager can correct only the named completion.
+    def activity_fix(state, label, withdraw=False, target=None):
+        patched=deepcopy(state['document'])
+        rows=patched['session']['observations']
+        original=target or rows[-1]
+        rows.append(original | dict(id=uid(),supersedes=original['id'],correctedAt=at,note=label,withdrawn=withdraw))
+        return patched
+    def save_fix(actor, baseline, patched):
+        return command(actor,'save_shared',baseline['session']['revision'],patched,
+                       {'assignment_revision':baseline['session']['assignment_revision']})
+    original=records(ready)[-1]
+    corrected=activity_fix(ready,'Warm-up and stretch')
+    denied('player cannot edit a completed activity','42501',lambda:save_fix(viewer,ready,corrected))
+    changed=deepcopy(corrected);changed['session']['title']='Unexpected change'
+    denied('activity correction cannot smuggle a plan change','42501',lambda:save_fix(manager,ready,changed))
+    changed=deepcopy(corrected);changed['session']['observations'][-1]['at']='2038-01-01T01:00:00Z'
+    denied('activity correction preserves original activity time','42501',lambda:save_fix(manager,ready,changed))
+    save_fix(manager,ready,corrected)
+    ready=state(manager)
+    assert records(state(viewer))[-1]['note']=='Warm-up and stretch'
+    denied('a superseded log cannot be corrected twice','42501',
+           lambda:save_fix(manager,ready,activity_fix(ready,'Again',target=original)))
+    save_fix(manager,ready,activity_fix(ready,'Warm-up and stretch',True))
+    ready=state(manager)
+    assert records(state(viewer))[-1]['withdrawn']
+    save_fix(manager,ready,activity_fix(ready,'Warm-up and stretch',False))
+    ready=state(coach)
+    assert not records(state(viewer))[-1]['withdrawn']
     assert finish(coach,ready['session']['revision'])['pending_hoops']==[]
-    assert records(state(viewer))[-1]['note']=='Warm-up' and state(viewer)['practice_finish']['ended_at']
+    assert records(state(viewer))[-1]['note']=='Warm-up and stretch' and state(viewer)['practice_finish']['ended_at']
+    denied('completed activity corrections stop after practice ends','PT409',
+           lambda:save_fix(manager,ready,activity_fix(ready,'After end')))
+    print('PASS cross-manager activity rename, undo, re-mark and safe rejection of other changes',flush=True)
     print('PASS activities-only practice can finish and reopen for a player',flush=True)
     # The same team lock orders finishing and first registration on an independent connection.
     practice=uid()
