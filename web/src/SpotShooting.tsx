@@ -159,6 +159,17 @@ export function SpotShooting({
   const [editingGroup, setEditingGroup] = useState(false);
   const [override, setSpot] = useState("");
   const [chart, setChart] = useState("");
+  const backToChartButton = useRef("");
+  function returnToTotals() {
+    backToChartButton.current = chart;
+    setChart("");
+  }
+  function restoreChartFocus(key: string, button: HTMLButtonElement | null) {
+    if (button && backToChartButton.current === key) {
+      backToChartButton.current = "";
+      button.focus();
+    }
+  }
   const [message, setMessage] = useState("");
   const scoped = records.filter((o) => o.note === hoop);
   const otherStations = new Map(
@@ -357,7 +368,7 @@ export function SpotShooting({
       {results ? (
         chartPlayer || teamChart ? (
           <>
-            <button type="button" onClick={() => setChart("")}>
+            <button type="button" autoFocus onClick={returnToTotals}>
               Back to totals
             </button>
             <SpotChart
@@ -375,7 +386,7 @@ export function SpotShooting({
             {!onChange && playerFilter === "all" && (
               <div className="section-heading">
                 <p><strong>Team</strong><small>{scopeMade}/{scopeShots.length} made · {shootingPercent(scopeMade, scopeShots.length)}</small></p>
-                {scopeShots.length > 0 && <button type="button" onClick={() => setChart("team")}>View team shot chart</button>}
+                {scopeShots.length > 0 && <button type="button" ref={button => restoreChartFocus("team", button)} onClick={() => setChart("team")}>View team shot chart</button>}
               </div>
             )}
             {!resultPlayers.length ? (
@@ -397,6 +408,7 @@ export function SpotShooting({
                       </div>
                       <button
                         type="button"
+                        ref={button => restoreChartFocus(p.id, button)}
                         aria-label={"View shot chart for " + p.name}
                         onClick={() => setChart(p.id)}
                       >

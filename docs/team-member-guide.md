@@ -9,7 +9,7 @@ Open the [Rutgers Prep team hub](https://teamstats-nonproduction.pages.dev/) in 
 | Join the team for the first time | [Create your account](#create-your-account), verify your email, then check for owner approval. |
 | Get back into my account | [Sign in](#return-change-devices-and-sign-out) or [reset my password](#recover-a-forgotten-teamstats-password). |
 | See my game or season stats | Tap **Games**, choose the game or season, then tap **My stats**. If that button is missing, select your name under **Player**. [Game stats and shot charts](team-games-guide.md#read-a-game-or-season-as-a-player-coach-or-manager) |
-| Find the plan for practice | Tap **Practices**, choose the date and title, then open **Shared practice plan**. Staff can share a plan before results are ready. [Practice plans and results](team-practice-guide.md#find-the-plan-and-results) |
+| Find the plan for practice | Tap **Practices** and choose the date. Read **Activities** during practice or **Practice report** afterward. [Practice plans and results](team-practice-guide.md#find-the-plan-and-results) |
 | Read the latest team message | Tap **Announcements**. [Read announcements](#read-and-post-announcements) |
 | Find a teammate’s jersey number | Tap **Roster**. [View the roster](#view-or-update-the-roster) |
 

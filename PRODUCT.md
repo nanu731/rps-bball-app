@@ -32,8 +32,7 @@ with password recovery, sign-out and continuing sessions. Players view their own
 other players' and team statistics/shot charts, practice plans and practice stats.
 Both individual-game views and season totals are required. Coaches and managers
 save practice plans, practice results and game stats directly to their team. A correction takes effect on the next Save. Keep the author and history of each saved version. Coaches and managers have identical plan and
-statistics permissions: both can upload PDFs and use the plan builder. This
-supersedes the earlier manager upload restriction. The owner retains every
+statistics permissions, including access to saved practice plans and attachments. The owner retains every
 capability while also serving as a manager.
 
 Signup collects first and last name and a requested Player, Manager or Coach
@@ -48,9 +47,12 @@ approved accounts, prevent duplicate requests, and keep pending requests
 reviewable if email delivery fails. Approval activates only the permissions
 confirmed by the owner and enforced by the server.
 
-Support both PDF plan uploads and the editable plan builder. Share upcoming plans
-independently of practice-result publication. Players can view shared plans but
-cannot upload or edit them.
+In daily Practices, staff enter activities and select the 12 or 25 minute shooting
+format when they need a recorder. Staff can mark a plan item done or log an
+impromptu activity. Players can read the plan and each ended practice report.
+Older plans, PDF attachments and recorded custom stats stay accessible.
+The report contains performed activities, team and player percentages and charts,
+and identifies hoops still waiting to confirm their final save.
 Keep published results separate from staff drafts and independent statistical
 sources separate in season totals. PROJECT_DIRECTION.md records the delivery
 sequence and acceptance requirements. These are confirmed requirements, not

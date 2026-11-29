@@ -55,14 +55,18 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
       setBusy(false);
     }
   }
-  function addPlan(text: string) {
-    if (!onAddPlannedActivity || !text.trim()) return;
+  function planRow(text: string) {
     const template = [spotShootingDrill, longShootingDrill].find(t => t.name.toLowerCase() === text.trim().toLowerCase());
     const row: PlanItem = { id: id(), name: template?.name ?? text.trim(), minutes: "", instructions: "" };
     if (template) {
       row.template = { ...template };
       row.minutes = template.id === spotShootingDrill.id ? "12" : "25";
     }
+    return row;
+  }
+  function addPlan(text: string) {
+    if (!onAddPlannedActivity || !text.trim()) return;
+    const row = planRow(text);
     void action(() => onAddPlannedActivity(row), row.name + " added.", text === name);
   }
   function revise(log: Observation, newName: string, withdrawn: boolean) {
@@ -77,6 +81,24 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
     const label = shootingPlanName(row);
     void action(() => previous?.withdrawn ? revise(previous, label, false) : onAddActivity(label, row.id),
       label + " marked done.");
+  }
+  function logNow() {
+    if (!onAddActivity || !name.trim()) return;
+    const text = name.trim();
+    const matches = session.plan.filter(row =>
+      shootingPlanName(row).toLowerCase() === text.toLowerCase() && !activities.has(row.id));
+    if (matches.length > 1) {
+      setError("This activity is on the plan more than once. Mark the matching row done.");
+      return;
+    }
+    const existing = matches[0];
+    const row = existing ?? planRow(text);
+    void action(async () => {
+      if (!existing && row.template && !(await onAddPlannedActivity?.(row))) return false;
+      const previous = lastLog.get(row.id);
+      if (previous?.withdrawn) return revise(previous, text, false);
+      return onAddActivity(text, existing || row.template ? row.id : undefined);
+    }, text + " logged.", true);
   }
   function edit(key: string, text: string) { setEditing(key); setEditedName(text); }
   function editForm(key: string, save: () => Promise<boolean>) {
@@ -120,12 +142,11 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
   return <section className="practice-day" aria-label={ended ? "Practice report" : "Practice activities"}>
     <h2>{ended ? "Practice report" : "Activities"}</h2>
     {!ended && onAddPlannedActivity && <section aria-label="Add an activity">
-      <form className="actions" onSubmit={e => { e.preventDefault(); addPlan(name); }}>
+      <form className="actions" onSubmit={e => { e.preventDefault(); if (actual.length && onAddActivity) logNow(); else addPlan(name); }}>
         <label className="field">Activity name<input ref={input} value={name} maxLength={100}
           placeholder="e.g. Stretches" onChange={e => setName(e.target.value)} /></label>
-        <button type="submit" className="primary" disabled={busy || !name.trim()}>Add to plan</button>
-        {onAddActivity && <button type="button" disabled={busy || !name.trim()} onClick={() =>
-          void action(() => onAddActivity(name.trim()), name.trim() + " logged.", true)}>Log as done</button>}
+        <button type={actual.length && onAddActivity ? "button" : "submit"} className={!actual.length ? "primary" : undefined} disabled={busy || !name.trim()} onClick={actual.length && onAddActivity ? () => addPlan(name) : undefined}>Add to plan</button>
+        {onAddActivity && <button type={actual.length ? "submit" : "button"} className={actual.length ? "primary" : undefined} disabled={busy || !name.trim()} onClick={actual.length ? undefined : logNow}>Log as done</button>}
       </form>
       <div className="actions" role="group" aria-label="Add a shooting activity">
         {[spotShootingDrill, longShootingDrill].map(t =>

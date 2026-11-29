@@ -10,7 +10,9 @@ import { PracticePlans } from "./PracticePlans.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Session, Ledger } from "./domain.ts";
 import {
+  completedActivity,
   currentEvents,
+  currentObservations,
   entryError,
   id,
   newSession,
@@ -356,6 +358,7 @@ export function WebSessions({
       }
       if (requireReadback && (!r.document || r.document_scope === "unavailable"))
         throw Error("The team’s saved entries could not be confirmed. Try reloading.");
+      return r;
     } catch (e) {
       if (gen === generation.current) fail(e);
       if (requireReadback) throw e;
@@ -836,6 +839,18 @@ export function WebSessions({
       setError("");
       return true;
     } catch (e) {
+      if (e instanceof ServerError && !e.uncertain) {
+        sessionStorage.removeItem(key);
+        if (["PT409", "409"].includes(e.code) && planItemID) {
+          const latest = await state(selected, false, true).catch(() => undefined);
+          if (latest?.document && currentObservations(latest.document.session.observations).some(row =>
+            row.id === planItemID && row.template.id === completedActivity.id && row.note === name)) {
+            setReceipt("Activity was already logged.");
+            setError("");
+            return true;
+          }
+        }
+      }
       fail(e);
       return false;
     } finally {
@@ -911,6 +926,7 @@ export function WebSessions({
   const ended = Boolean(current?.practice_ended_at);
   const finishStatus = reply?.practice_finish;
   const canManagePractice = editableSession && can("sessions.manage");
+  const unsharedPractice = current?.kind === "practice" && shareOnSave && current.current_snapshot_id !== current.accepted_snapshot_id;
   const hasLegacyHoop = Object.keys(reply?.spot_hoops ?? {}).some(key => !parseShootingHoop(key)?.drill);
   const resumeStation = (key: string) => {
     if (selected) setStation({ practice: selected, assignedHoop: key, occurrence: parseShootingHoop(key)?.drill });
@@ -931,7 +947,7 @@ export function WebSessions({
         storageKey={scope + ":hoop"}
         initialHoop={station.assignedHoop}
         occurrence={station.occurrence}
-        refresh={() => state(selected, false, true)}
+        refresh={async () => { await state(selected, false, true); }}
         back={() => setStation(null)}
       />
     );
@@ -944,6 +960,11 @@ export function WebSessions({
     requestAnimationFrame(() => addButton.current?.focus());
   }
   const refreshList = () => { void loadList(); if (!chartGame) onPracticeList(false); };
+  const endPractice = current && withClock?.kind === "practice" && (
+    <PracticeEnd key={scope} server={server} team={team} practice={current.id} status={finishStatus}
+                        plan={withClock.plan} canEnd={canManagePractice && shareOnSave} disabled={busy || dirty || unsharedPractice || !!pending}
+                        openStation={canUseHoop ? resumeStation : undefined} refresh={async () => { await state(current.id, false, true); }} denied={onDenied} />
+  );
   return (
     <section className="web-sessions">
       {chartGame && !selected && (
@@ -1124,6 +1145,7 @@ export function WebSessions({
               setDraft(null);
               setBase(null);
               if (!chartGame) {
+                void loadList();
                 followedSession.current = "";
                 openedHoop.current = "";
                 onPracticeList(true);
@@ -1240,6 +1262,7 @@ export function WebSessions({
                 <>
                   {withClock.kind === "practice" ? (
                     <>
+                      {ended && endPractice}
                       <fieldset className="entry-fields" disabled={busy || !!pending}>
                         <Practice key={scope} shared ended={ended}
                           session={withClock} onChange={change} templates={templates}
@@ -1268,10 +1291,11 @@ export function WebSessions({
 
                       </fieldset>
                       {canUseHoop && !ended && hasLegacyHoop && <button disabled={busy || !!pending} onClick={() => openHoop()}>Resume earlier hoop run</button>}
-                      {dirty && !ended && canManagePractice && <button onClick={() => void save(withClock)} disabled={busy || !!pending}>Save to team</button>}
-                      <PracticeEnd key={scope} server={server} team={team} practice={current!.id} status={finishStatus}
-                        plan={withClock.plan} canEnd={canManagePractice && shareOnSave} disabled={busy || dirty || !!pending}
-                        openStation={canUseHoop ? resumeStation : undefined} refresh={() => state(current!.id, false, true)} denied={onDenied} />
+                      {!ended && canManagePractice && (dirty || unsharedPractice) && <>
+                        {unsharedPractice && <p>Save this practice to the team before ending it.</p>}
+                        <button onClick={() => void save(withClock)} disabled={busy || !!pending}>Save to team</button>
+                      </>}
+                      {!ended && endPractice}
                     </>
                   ) : editableSession && (canRecord || can("sessions.manage")) ? (
                     <>

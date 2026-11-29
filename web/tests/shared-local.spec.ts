@@ -1749,14 +1749,11 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await signed(page, "coach");
   const title = "TEST ONLY timed shooting " + randomUUID().slice(0, 8);
   const practiceID = await createShared(page, "practice", title);
-  await page.getByLabel("Activity name", {exact: true}).fill("12 minute shooting");
-  await page.getByRole("button", {name: "Add activity", exact: true}).click();
-  await page.getByLabel("Activity name", {exact: true}).fill("25 minute shooting");
-  await page.getByRole("button", {name: "Add activity", exact: true}).click();
-  await page.getByLabel("Activity name", {exact: true}).fill("25 minute shooting");
-  await page.getByRole("button", {name: "Add activity", exact: true}).click();
-  await page.getByRole("button", { name: "Save to team", exact: true }).click();
-  await expect(page.getByText(/Saved to team/)).toBeVisible();
+  for (const format of [12, 25, 25]) {
+    await page.getByRole("button", {name: "Add " + format + " minute shooting", exact: true}).click();
+    await expect(page.getByText(format + " minute shooting added.", {exact: true})).toBeVisible();
+  }
+  await expect(page.getByRole("button", {name:"Record at a hoop"})).toHaveCount(3);
 
   const args = { p_team_id: fixture.team, p_session_id: practiceID };
   const planned = await rpc("owner", "web_session_state", args);
@@ -1767,12 +1764,9 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
     { name: "25 minute shooting", minutes: "25" },
   ]);
   const player = planned.document.session.players[0];
-  const agenda = page.locator("#shared-practice-plan .practice-agenda");
+  const agenda = page.getByRole("region", {name:"Practice activities",exact:true});
   const recordAtHoop = (name: string, position: number) =>
-    agenda.getByRole("button", {
-      name: `Record at this hoop: ${name}, agenda item ${position}`,
-      exact: true,
-    });
+    agenda.locator("ol").first().locator(":scope > li").nth(position - 1).filter({hasText:name}).getByRole("button", { name: /(?:Record|Resume) at a hoop/ });
   const start = async (name: string, position: number) => {
     await recordAtHoop(name, position).click();
     await page.getByRole("checkbox", { name: new RegExp(player.name) }).check();
@@ -1794,7 +1788,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
     ["Top of key three", "Left elbow three"],
     ["Left elbow three", "Left corner three"],
   ];
-  await expect(recordAtHoop("25 minute shooting", 2)).toHaveText("Record at this hoop");
+  await expect(recordAtHoop("25 minute shooting", 2)).toHaveText("Record at a hoop");
   const repeatControl = recordAtHoop("25 minute shooting", 3);
   await repeatControl.focus();
   await page.keyboard.press("Enter");
@@ -1807,7 +1801,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await miss.click();
   page.once("dialog", dialog => dialog.accept());
   await back.click();
-  await page.getByRole("button", { name: "Record 12 minute shooting", exact: true }).click();
+  await recordAtHoop("12 minute shooting", 1).click();
   await expect(page.getByText("25 minute shooting · Activity 2", { exact: true })).toBeVisible();
   await expect(page.getByText(/2 changes held on this tab/)).toBeVisible();
   await expect(page.getByText("Check Hoop 1 · 25 minute shooting before opening Hoop 1 · 12 minute shooting.", { exact: false })).toBeVisible();
@@ -1823,6 +1817,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await back.click();
   await recordAtHoop("25 minute shooting", 2).click();
   const nextRotation = page.getByRole("button", { name: "Next rotation", exact: true });
+  await expect(page.getByRole("button", { name: "Next shooter", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Next shooter", exact: true }).press("Enter");
   await expect(nextRotation).toBeFocused();
   await page.keyboard.press("Enter");
@@ -1871,28 +1866,19 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 2 / Drill " + long.id + " / 25 · "))).toHaveLength(1);
   expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 1 / Drill " + short.id + " / 12 · "))).toHaveLength(4);
 
-  await page.getByRole("button", { name: "Copy plan to a new practice", exact: true }).click();
-  const copiedResponse = page.waitForResponse((response) => response.url().endsWith("/rpc/web_session_command") && response.request().postDataJSON()?.p_action === "create_shared");
-  await page.getByRole("button", { name: "Create practice", exact: true }).click();
-  const copy = (await (await copiedResponse).json()).document.session;
-  expect(copy.plan.map((row: { name: string }) => row.name)).toEqual([short.name, long.name, repeat.name]);
-  expect(copy.plan.map((row: { id: string }) => row.id)).not.toEqual([short.id, long.id, repeat.id]);
-  expect(copy.observations).toEqual([]);
-  await page.getByRole("button", { name: "Back to practices", exact: true }).click();
-  await openShared(page, title);
-
+  await expect(page.getByRole("button", {name:"Copy plan to a new practice"})).toHaveCount(0);
   expect((await rpc("viewer", "web_session_state", args)).document_scope).toBe("accepted");
 
   const viewer = await browser.newPage();
   await signed(viewer, "viewer");
   await openShared(viewer, title);
   for (const [name, teamTotal, playerTotal, chartLocation] of [
-    ["25 minute shooting · Activity 2", "8/15 made · 53.3%", "7/14 made · 50%", "Left corner three"],
-    ["12 minute shooting · Activity 1", "4/4 made · 100%", "4/4 made · 100%", "Top of the key"],
+    ["25 minute shooting", "8/15 made · 53.3%", "7/14 made · 50%", "Left corner three"],
+    ["12 minute shooting", "4/4 made · 100%", "4/4 made · 100%", "Top of the key"],
   ]) {
-    await viewer.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "View shooting results" }).click();
+    await viewer.locator(".practice-day li").filter({ has: viewer.getByText(name, {exact:true}) }).getByRole("button", { name: "View shooting results" }).first().click();
     await expect(viewer.locator(".section-heading p").getByText(teamTotal, { exact: true })).toBeVisible();
-    await expect(viewer.locator(".ledger-rows").getByText(playerTotal, { exact: true })).toBeVisible();
+    await expect(viewer.locator(".spot-drill .ledger-rows .section-heading").filter({hasText: player.name}).getByText(playerTotal, { exact: true })).toBeVisible();
     await viewer.getByRole("button", { name: "View shot chart for " + player.name, exact: true }).click();
     const chart = viewer.getByRole("table", { name: "All attempts by shooting spot" });
     await expect(chart.getByRole("rowheader", { name: chartLocation, exact: true })).toBeVisible();
@@ -2115,4 +2101,47 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   await expect(report.getByRole("table", {name:"All attempts by shooting spot"})).toBeVisible();
   await expect(player.getByRole("button", {name:"End practice",exact:true})).toHaveCount(0);
   await Promise.all([manager.close(), second.close(), player.close()]);
+});
+
+test("two staff marking the same activity can keep logging and correct the activities-only report", async ({page, browser}) => {
+  await signed(page, "coach");
+  const title = "TEST ONLY activities " + randomUUID().slice(0, 8);
+  await createShared(page, "practice", title);
+  await page.getByLabel("Activity name", {exact:true}).fill("Warm-up");
+  await page.getByRole("button", {name:"Add to plan",exact:true}).click();
+  const first = page.getByRole("button", {name:"Mark done",exact:true});
+  await expect(first).toBeVisible();
+  const manager = await browser.newPage();
+  await signed(manager, "manager");
+  await openShared(manager, title);
+  // Hold the manager's click until the coach's completion is visible. Both saw the original row.
+  let dispatch!: () => void;
+  const afterCoach = new Promise<void>(resolve => { dispatch = resolve; });
+  await manager.route("**/rpc/web_append_shared_practice_activity", async route => {
+    await afterCoach;
+    await route.continue();
+  }, {times:1});
+  const duplicate = manager.waitForRequest("**/rpc/web_append_shared_practice_activity");
+  await manager.getByRole("button", {name:"Mark done",exact:true}).click();
+  await duplicate;
+  await first.click();
+  await expect(page.getByText("Warm-up marked done.")).toBeVisible();
+  dispatch();
+  await expect(manager.getByText("Activity was already logged.", {exact:true})).toBeVisible();
+  await manager.getByLabel("Activity name", {exact:true}).fill("Stretching");
+  await manager.getByLabel("Activity name", {exact:true}).press("Enter");
+  const actualRow = manager.locator(".practice-day li").filter({has:manager.getByText("Stretching",{exact:true})});
+  await expect(actualRow).toBeVisible();
+  await actualRow.getByText("Edit completed activity").click();
+  await actualRow.getByRole("button", {name:"Rename",exact:true}).click();
+  await actualRow.getByLabel("Activity name").fill("Cooldown");
+  await actualRow.getByRole("button", {name:"Save change"}).click();
+  await expect(manager.locator(".practice-day").getByText("Cooldown", {exact:true})).toBeVisible();
+  await manager.getByRole("button", {name:"End practice",exact:true}).click();
+  const report = page.getByRole("region", {name:"Practice report",exact:true});
+  await expect(report).toBeVisible({timeout:15000});
+  await expect(report.getByRole("listitem")).toHaveCount(2);
+  await expect(report).toContainText("Cooldown");
+  await expect(report.getByRole("button", {name:/shot chart/})).toHaveCount(0);
+  await manager.close();
 });

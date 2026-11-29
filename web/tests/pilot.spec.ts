@@ -812,6 +812,8 @@ test("team results, recording, roster and saved plan sharing", async ({
   let hoopRequests = 0;
   let hoopReceiptChecks = 0;
   let handoffRequests = 0;
+  let hoopKey = "";
+  const hoopLabel = "Hoop 1 · 12 minute shooting";
   let recordedByThisUser: boolean | undefined;
   let releaseClaim!: () => void;
   const claimHeld = new Promise<void>((resolve) => {
@@ -853,7 +855,7 @@ test("team results, recording, roster and saved plan sharing", async ({
       expect(args).toMatchObject({
         p_team_id: team,
         p_session_id: practice.id,
-        p_hoop: "Hoop 1",
+        p_hoop: hoopKey,
         p_expected_revision: practice.revision,
       });
       if (handoffRequests === 1) {
@@ -864,7 +866,7 @@ test("team results, recording, roster and saved plan sharing", async ({
       return route.fulfill({
         json: {
           session_id: practice.id,
-          hoop: "Hoop 1",
+          hoop: hoopKey,
           recorder_user_id: actor,
         },
         headers,
@@ -873,7 +875,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     if (name === "web_session_receipt" && hoopOperation && args.p_operation_id === hoopOperation) {
       hoopReceiptChecks++;
       return route.fulfill({ headers, json: {
-        operation_id: hoopOperation, session: { id: practice.id }, count: entry.observations.length,
+        operation_id: hoopOperation, session: { id: practice.id }, count: entry.observations.filter(row => row.note?.startsWith(hoopKey)).length,
       } });
     }
     if (name === "web_save_practice_station") {
@@ -883,13 +885,13 @@ test("team results, recording, roster and saved plan sharing", async ({
       expect(args).toMatchObject({
         p_team_id: team,
         p_session_id: practice.id,
-        p_hoop: "Hoop 1",
+        p_hoop: hoopKey,
       });
       const rows: typeof entry.observations = args.p_observations;
       const receipt = () => ({
         operation_id: args.p_command_id,
         session: { id: practice.id },
-        count: entry.observations.length,
+        count: entry.observations.filter(row => row.note?.startsWith(hoopKey)).length,
       });
       if (!args.p_expected_count) {
         expect(rows.map((row) => row.template.name)).toEqual([
@@ -953,6 +955,8 @@ test("team results, recording, roster and saved plan sharing", async ({
       expect(args.p_expected_revision).toBe(practice.revision);
       shareRequests++;
       entry.plan = args.p_document.session.plan;
+      const drill = entry.plan.find(p => p.name === "12 minute shooting");
+      if (drill) hoopKey = "Hoop 1 / Drill " + drill.id + " / 12";
       practice.revision++;
       practice.current_snapshot_id = practice.accepted_snapshot_id = args.p_operation_id;
       sharedPlan = [
@@ -1055,17 +1059,17 @@ test("team results, recording, roster and saved plan sharing", async ({
           title: "TEST ONLY B chart",
         },
       ],
-      web_claim_practice_device: { pending_hoops: ["Hoop 1"], hoop_versions: { "Hoop 1": "test-version" } },
+      web_claim_practice_device: { pending_hoops: [hoopKey], hoop_versions: { [hoopKey]: "test-version" } },
       web_session_state: {
         practice_finish: {
           ended_at: null, revision: practice.revision,
-          pending_hoops: recordedByThisUser === undefined ? [] : ["Hoop 1"], confirmed_hoops: [],
-          hoop_versions: recordedByThisUser === undefined ? {} : { "Hoop 1": "test-version" },
+          pending_hoops: recordedByThisUser === undefined ? [] : [hoopKey], confirmed_hoops: [],
+          hoop_versions: recordedByThisUser === undefined ? {} : { [hoopKey]: "test-version" },
         },
         spot_hoops:
           recordedByThisUser === undefined
             ? {}
-            : { "Hoop 1": recordedByThisUser },
+            : { [hoopKey]: recordedByThisUser },
         session: practice,
         document: { schema: 1, session: entry },
         document_scope: "working",
@@ -1326,44 +1330,12 @@ test("team results, recording, roster and saved plan sharing", async ({
   await goToTeamPage(page, "Practices");
   await page.getByRole("button", { name: /^TEST ONLY plan / }).click();
   await expect(page.getByRole("button", { name: /Share saved builder plan|Request a correction|Send for review/ })).toHaveCount(0);
-  const savePlan = page.getByRole("button", { name: "Save to team", exact: true });
-  await page.getByRole("button", { name: "Shooting", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Shooting", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
-  await page.getByRole("textbox", { name: "Activity 1", exact: true }).fill("Saved test drill");
-  await savePlan.click();
-  await expect(
-    page.getByText("Current shared plan", { exact: false }),
-  ).toBeVisible();
+  const timeline = page.getByRole("region", {name:"Practice activities",exact:true});
+  await timeline.getByRole("button",{name:"Add 12 minute shooting"}).click();
+  await expect(timeline.getByText("12 minute shooting added.")).toBeVisible();
   expect(shareRequests).toBe(1);
-  await page
-    .getByRole("textbox", { name: "Activity 1", exact: true })
-    .fill("Unsaved test drill");
-  await expect(savePlan).toBeEnabled();
-  await expect(page.locator(".shared-practice-plan")).toContainText("Saved test drill");
-  await expect(page.locator(".shared-practice-plan")).not.toContainText("Unsaved test drill");
-
-  await page.evaluate(() => { window.print = () => {}; });
-  await page.getByRole("button", {name: "Print shared plan / Save PDF"}).click();
-  await page.emulateMedia({media: "print"});
-  await expect(page.getByText("Saved test drill", {exact: true})).toBeVisible();
-  await expect(page.getByRole("textbox", {name: "Activity 1", exact: true})).toBeHidden();
-  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
-  await page.emulateMedia({media: "screen"});
-
-  await page.getByText("Saved and unsaved entries", { exact: true }).click();
-  await expect(page.locator(".recovery-controls")).toContainText("Reload the last saved version");
-  await expect(page.locator(".shared-save small")).toContainText("Last saved version");
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .getByRole("button", { name: "Reload saved entries", exact: true })
-    .click();
-  const recordHoop = page.getByRole("button", {
-    name: "Record at a hoop",
-    exact: true,
-  });
+  await expect(page.getByRole("button", {name:"Activity stats",exact:true})).toHaveCount(0);
+  const recordHoop = timeline.getByRole("button", {name: /(?:Record|Resume) at a hoop/});
   await recordHoop.click();
   const saveHoop = page.getByRole("button", {
     name: "Save hoop to practice",
@@ -1380,12 +1352,12 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(make).toBeDisabled();
   releaseClaim();
   await expect(
-    page.getByText("Hoop 1 is ready. Record shots on the coach’s call.", {
+    page.getByText(hoopLabel + " is ready. Record shots on the coach’s call.", {
       exact: true,
     }),
   ).toBeVisible();
   await make.click();
-  await expect(page.getByText("Hoop 1 · 1 change held on this tab.")).toBeVisible();
+  await expect(page.getByText(hoopLabel + " · 1 change held on this tab.")).toBeVisible();
   expect(hoopRequests).toBe(1);
   page.once("dialog", dialog => dialog.accept());
   await page
@@ -1401,7 +1373,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Check hoop save", exact: true }).click();
   await expect(
-    page.getByText("Hoop 1 saved to practice.", { exact: true }),
+    page.getByText(hoopLabel + " saved to practice.", { exact: true }),
   ).toBeVisible();
   await expect(saveHoop).toBeDisabled();
   expect(hoopRequests).toBe(2);
@@ -1409,22 +1381,10 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
     .click();
-  const timeline = page.getByRole("region", {
-    name: "Practice timeline",
-    exact: true,
-  });
-  await timeline.getByText("Log a completed activity", {exact: true}).click();
-  await timeline.getByLabel("Completed activity").fill("Scrimmage");
-  await timeline
-    .getByRole("button", { name: "Log completed activity", exact: true })
-    .click();
-  await expect(timeline.getByText("Scrimmage", { exact: true })).toBeVisible();
+  await timeline.getByLabel("Activity name", {exact:true}).fill("Scrimmage");
+  await timeline.getByRole("button", {name:"Log as done",exact:true}).click();
+  await expect(timeline.getByText("Scrimmage", {exact:true})).toBeVisible();
   expect(activityRequests).toBe(1);
-  const instructions = page.getByRole("textbox", { name: "Coach’s instructions", exact: true });
-  await page.locator(".plan-item-options > summary").first().click();
-  await instructions.fill("Move to the other basket");
-  await savePlan.click();
-  await expect(page.locator(".shared-practice-plan")).toContainText("Move to the other basket");
   recordedByThisUser = false; // A different manager claimed the station before it reopened.
   await page
     .getByRole("button", { name: "Back to practices", exact: true })
@@ -1456,7 +1416,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   page.once("dialog", (dialog) => dialog.accept());
   await takeover.click();
   await expect(
-    page.getByText("You’re recording at Hoop 1.", { exact: true }),
+    page.getByText("You’re recording at " + hoopLabel + ".", { exact: true }),
   ).toBeVisible();
   expect(handoffRequests).toBe(2);
   await page
@@ -1484,7 +1444,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   });
   await recordHoop.click();
   await saveHoop.click();
-  await expect(page.getByText("Hoop 1 saved to staff draft.", { exact: true })).toBeVisible();
+  await expect(page.getByText(hoopLabel + " saved to staff draft.", { exact: true })).toBeVisible();
   expect(draftSaves).toBe(1);
   await page.getByRole("button", { name: "Miss for Test Player", exact: true }).click();
   page.once("dialog", dialog => dialog.accept());
