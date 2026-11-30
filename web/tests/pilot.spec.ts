@@ -180,11 +180,16 @@ test("game court provisional selection, explicit value, FT, correction Undo and 
     page.getByText("Last change undone.", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Quarter 1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next quarter" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByText("Quarter 1", { exact: true })).toBeVisible();
   for (const next of ["Quarter 2", "Quarter 3", "Quarter 4"]) {
     await page.getByRole("button", { name: "Next quarter" }).click();
+    await page.getByRole("button", { name: "Confirm quarter change" }).click();
     await expect(page.getByText(next, { exact: true })).toBeVisible();
   }
   await page.getByRole("button", { name: "Start overtime" }).click();
+  await page.getByRole("button", { name: "Confirm quarter change" }).click();
   await expect(page.getByText("Overtime", { exact: true })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
@@ -307,6 +312,7 @@ test("quarter persists despite unrelated invalid manual input; capture selection
     .click();
   await page.getByRole("button", { name: "3 points", exact: true }).click();
   await page.getByRole("button", { name: "Next quarter" }).click();
+  await page.getByRole("button", { name: "Confirm quarter change" }).click();
   await page
     .getByRole("button", { name: "Record box score", exact: true })
     .click();
@@ -324,6 +330,7 @@ test("quarter persists despite unrelated invalid manual input; capture selection
       .getByRole("button", { name: /#1/ }),
   ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Next quarter" }).click();
+  await page.getByRole("button", { name: "Confirm quarter change" }).click();
   await expect(
     page.getByText("Quarter 3", { exact: true }),
   ).toBeVisible();
@@ -811,6 +818,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   let hoopOperation: string | undefined;
   let hoopRequests = 0;
   let hoopReceiptChecks = 0;
+  let delayHoopReadback = false;
   let handoffRequests = 0;
   let hoopKey = "";
   const hoopLabel = "Hoop 1 · 12 minute shooting";
@@ -874,9 +882,15 @@ test("team results, recording, roster and saved plan sharing", async ({
     }
     if (name === "web_session_receipt" && hoopOperation && args.p_operation_id === hoopOperation) {
       hoopReceiptChecks++;
+      delayHoopReadback = true;
       return route.fulfill({ headers, json: {
         operation_id: hoopOperation, session: { id: practice.id }, count: entry.observations.filter(row => row.note?.startsWith(hoopKey)).length,
       } });
+    }
+    if (name === "web_session_state" && delayHoopReadback) {
+      delayHoopReadback = false;
+      // Let the five-second background poll fire during the manager's save confirmation.
+      await new Promise(resolve => setTimeout(resolve, 5500));
     }
     if (name === "web_save_practice_station") {
       expect(args.p_device_id).toMatch(/^[0-9a-f-]{36}$/);
@@ -1224,6 +1238,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(page.getByRole("combobox", { name: "Clock operator" })).toHaveCount(0);
   await page.getByText("Assign recording staff", { exact: true }).click();
   await page.getByRole("button", { name: "Next quarter" }).click();
+  await page.getByRole("button", { name: "Confirm quarter change" }).click();
   await expect(page.getByText("Quarter 2", { exact: true })).toBeVisible();
   await page.getByText("Box score from this chart", { exact: true }).click();
   await expect(
@@ -1388,7 +1403,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page.getByRole("button", { name: "Check hoop save", exact: true }).click();
   await expect(
     page.getByText(hoopLabel + " saved to practice.", { exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({timeout: 12000});
   await expect(saveHoop).toBeDisabled();
   expect(hoopRequests).toBe(2);
   expect(hoopReceiptChecks).toBe(1);
@@ -1586,4 +1601,32 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
       })
       .getByRole("cell"),
   ).toHaveText(["0/1", "0%"]);
+});
+
+test("an offscreen action error scrolls into view while a save receipt leaves the recorder in place", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const message = document.createElement("p");
+    message.id = "test-save-feedback";
+    message.setAttribute("role", "status");
+    const panel = document.createElement("div");
+    panel.style.cssText = "position:fixed;inset:0;background:white;overflow:auto;z-index:1000";
+    document.body.append(panel);
+    message.style.height = "40px";
+    panel.append(message);
+    const button = document.createElement("button");
+    button.textContent = "Test save";
+    button.style.marginTop = "200vh";
+    button.onclick = () => { message.textContent = "Saved"; };
+    panel.append(button);
+  });
+  const save = page.getByRole("button", { name: "Test save" });
+  await save.click();
+  await expect(save).toBeInViewport();
+  await page.evaluate(() => {
+    const message = document.getElementById("test-save-feedback")!;
+    message.setAttribute("role", "alert");
+    message.textContent = "Save failed";
+  });
+  await expect(page.getByRole("alert").filter({hasText: "Save failed"})).toBeInViewport();
 });

@@ -270,6 +270,7 @@ export function WebSessions({
   useUnsavedGuard(navigationGuard, dirty);
   const gate = useRef(false),
     generation = useRef(0),
+    confirmingRead = useRef(0),
     dirtyRef = useRef(false),
     rowRef = useRef<WebRow | null>(null);
   const can = (cap: string) =>
@@ -316,6 +317,7 @@ export function WebSessions({
     requireReadback = false,
   ) => {
     const gen = ++generation.current;
+    if (requireReadback) confirmingRead.current = gen;
     if (replace) {
       gate.current = true;
       setBusy(true);
@@ -378,6 +380,7 @@ export function WebSessions({
       if (gen === generation.current) fail(e);
       if (requireReadback) throw e;
     } finally {
+      if (confirmingRead.current === gen) confirmingRead.current = 0;
       if (replace && gen === generation.current) {
         gate.current = false;
         setBusy(false);
@@ -422,7 +425,7 @@ export function WebSessions({
   useEffect(() => {
     if (!selected || isCreate(pending?.action)) return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine && !gate.current)
+      if (document.visibilityState === "visible" && navigator.onLine && !gate.current && !confirmingRead.current)
         void state(selected, false);
     }, 5000);
     return () => clearInterval(timer);
@@ -991,6 +994,9 @@ export function WebSessions({
     requestAnimationFrame(() => addButton.current?.focus());
   }
   const refreshList = () => { void loadList(); if (!chartGame) onPracticeList(false); };
+  const endGame = chartGame?.game_roster && current?.box_shooting && <GameEnd roster={displayRoster} server={server} team={team} game={chartGame}
+                role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>;
+  const finishAtCourt = courtStatus && (withClock?.quarter === "Quarter 4" || withClock?.quarter === "Overtime");
   const endPractice = current && withClock?.kind === "practice" && (
     <PracticeEnd key={scope} server={server} team={team} practice={current.id} date={practiceDate(current.session_date)} status={finishStatus}
                         plan={withClock.plan} canEnd={canManagePractice && shareOnSave} disabled={busy || dirty || unsharedPractice || !!pending}
@@ -1333,6 +1339,7 @@ export function WebSessions({
                             <CaptureEntry
                               key={scope}
                               shared
+                              quarterEnd={finishAtCourt && endGame}
                               scratchKey={scope + ":scratch"}
                               saveAttention={courtStatus && !!pending}
                               saveStatus={courtStatus && (
@@ -1405,8 +1412,7 @@ export function WebSessions({
               {current!.kind === "practice" && <PracticePlans key={current!.id} archiveOnly showCurrentBuilder={!withClock}
                 server={server} team={team} actor={actor} practice={current!.id} revision={current!.revision}
                 editable={can("plans.manage")} staffDraftPlan={false} sessionBlocked={busy || !!pending || dirty} onDenied={onDenied} />}
-              {chartGame?.game_roster && current?.box_shooting && <GameEnd roster={displayRoster} server={server} team={team} game={chartGame}
-                role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>}
+              {!finishAtCourt && endGame}
               {current!.kind === "game" && isWorking && can("sessions.manage") && !chartGame?.game_roster && current!.status === "draft" && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {
                   setRecorder(current!.recorder_user_id);

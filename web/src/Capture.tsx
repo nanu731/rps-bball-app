@@ -14,6 +14,7 @@ import {
   shotValueAt,
 } from "./domain.ts";
 import { Count, Icon, Notice, Scroller } from "./ui.tsx";
+import { confirmAction } from "./Dialog.tsx";
 export function CaptureEntry({
   session: s,
   save,
@@ -26,6 +27,7 @@ export function CaptureEntry({
   saveAttention,
   confirmedChanges,
   eligiblePlayers,
+  quarterEnd,
 }: {
   session: Session;
   save: (s: Session) => Promise<boolean | "held">;
@@ -37,6 +39,7 @@ export function CaptureEntry({
   saveStatus?: React.ReactNode;
   saveAttention?: boolean;
   confirmedChanges?: Session["changes"];
+  quarterEnd?: React.ReactNode;
   eligiblePlayers?: Session["players"];
 }) {
   const shooters = eligiblePlayers ?? s.players;
@@ -205,10 +208,14 @@ export function CaptureEntry({
       <div className="actions">
         <strong aria-live="polite">{period}</strong>
         {nextPeriod && <button type="button" disabled={blocked || !!correct}
-          onClick={() => void save({ ...s, quarter: nextPeriod })}>
+          onClick={async () => {
+            if (await confirmAction(`Start ${nextPeriod.toLowerCase()}?`, `New shots will be recorded in ${nextPeriod.toLowerCase()}. Earlier shots keep their quarter.`, "Confirm quarter change"))
+              await save({ ...s, quarter: nextPeriod });
+          }}>
           {nextPeriod === "Overtime" ? "Start overtime" : "Next quarter"}
         </button>}
       </div>
+      {quarterEnd}
       {issue && <Notice error>{issue}</Notice>}
       <div className="section-heading">
         <h2 id={shared ? "active-chart-correction" : undefined} tabIndex={shared ? -1 : undefined}>
