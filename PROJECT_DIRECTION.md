@@ -9,8 +9,8 @@ file, AGENTS.md and PRODUCT.md before planning or implementation. For UI tasks,
 read DESIGN_SYSTEM.md and the applicable portions of DESIGN.md.
 
 Current owner answers override this file. Confirmed requirements and proposed
-technical choices are distinguished below. PRD.md, PROJECT_CONTEXT.md, WORKFLOW.md
-and READINESS.md retain the previous native product's requirements/evidence;
+technical choices are distinguished below. [PRD.md](docs/archive/native/PRD.md), [PROJECT_CONTEXT.md](docs/archive/native/PROJECT_CONTEXT.md), [WORKFLOW.md](docs/archive/native/WORKFLOW.md)
+and [READINESS.md](docs/archive/native/READINESS.md) retain the previous native product's requirements/evidence;
 they are historical reference, not a queue to finish before web work. Existing
 code, backend contracts and tests describe actual implementation, not proof that
 a proposed web feature already works. Adopted ADRs still explain the existing

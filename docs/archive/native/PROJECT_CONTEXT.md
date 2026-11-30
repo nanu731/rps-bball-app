@@ -16,7 +16,7 @@ New authorized development: optional in-app iPad-first shot capture by one
 manager for both teams, including our player-attributed field goals, team-level
 opponent shots and side-button free throws with per-attempt results/Undo.
 [PRD.md](PRD.md#in-game-shot-recorder-amendment--2026-10-17) is canonical;
-[ADR0007](docs/adr/0007-integrated-shot-capture-and-independent-reconciliation.md)
+[ADR0007](../../adr/0007-integrated-shot-capture-and-independent-reconciliation.md)
 records the boundary. This supersedes older blanket live-tracking exclusions only
 for shot capture. Its five source slices are now implemented, with separate local
 model, signed synthetic service and rendered evidence in TESTING.md. Keep independent

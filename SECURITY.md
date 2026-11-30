@@ -2,7 +2,7 @@
 
 Reviewed 2026-10-12 against integrated source through `e7b119e` and reviewed file UI. This is a control/verification
 map, not a certification. Read [ARCHITECTURE.md](ARCHITECTURE.md)'s source map,
-[PRD.md](PRD.md), and [backend contracts](supabase/README.md) for detail.
+[PRD.md](docs/archive/native/PRD.md), and [backend contracts](supabase/README.md) for detail.
 
 ## Assets and trust
 

@@ -8,7 +8,7 @@ This describes implementation and boundaries, not release acceptance.
 
 ## Reading order and source map
 
-[PRD.md](PRD.md) owns requirements; [AGENTS.md](AGENTS.md) owns working rules;
+[PRD.md](docs/archive/native/PRD.md) owns requirements; [AGENTS.md](AGENTS.md) owns working rules;
 [GLOSSARY.md](GLOSSARY.md) owns terminology. Adopted [ADRs](docs/adr/) explain
 decisions. Source/migrations establish implementation; recorded checks establish
 verification only in their tested environment. Report contradictions rather than
@@ -178,7 +178,7 @@ Scheduling state stays on each existing accepted-version delivery, with service-
 claims, persisted eligibility/backoff, bounded cycles and explicit manual recovery.
 Immutable snapshots/reservations remain the external write fence. SQL claim tokens
 fence acknowledgments only. See [exports.md](supabase/exports.md) and the consolidated
-[READINESS.md](READINESS.md); neither prepared source nor local evidence activates
+[READINESS.md](docs/archive/native/READINESS.md); neither prepared source nor local evidence activates
 Google, a recurring worker, or a hosted migration.
 
 

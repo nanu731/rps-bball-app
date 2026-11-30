@@ -236,7 +236,7 @@ passed loopback checks. These are isolated-tooling results, not private-object,
 hosted or native-player acceptance. Recheck sockets after every service activation.
 
 Source snapshot `737ca4a` includes the local checkpoint and polish work recorded
-in [WORKFLOW.md](WORKFLOW.md) and subsystem documentation. No acceptance suite
+in [WORKFLOW.md](docs/archive/native/WORKFLOW.md) and subsystem documentation. No acceptance suite
 was rerun to author these documents.
 
 | Area | Recorded evidence | Still required |
@@ -995,7 +995,7 @@ Google or actual Supabase Auth integration results. Red/green evidence retained
 privately for deadline, clock skew, extra throttle claims, cross-job cooldown and
 legacy-failure backfill. Independent final Standards0/Spec0 findings.
 
-[READINESS.md](READINESS.md) is the consolidated remaining-work list. Scheduler
+[READINESS.md](docs/archive/native/READINESS.md) is the consolidated remaining-work list. Scheduler
 activation and real Google delivery remain disabled. Migration14/15 were not
 applied to existing application/hosted databases; bootstrap untouched. Auth's
 immediate reuse-lockout failure and extra-grace rejection pass remain distinct.

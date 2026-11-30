@@ -128,7 +128,7 @@ Preflight budget/credentials precede claims. Provider throttles stop the invocat
 and persist across processes; no diagnostic signal activates a worker. Owner-only
 export status is distinct from private processing diagnostics and statistical
 acceptance. No raw provider delay/header/body is logged; only bounded timing or
-fixed categories enter diagnostics. [READINESS.md](READINESS.md) consolidates the
+fixed categories enter diagnostics. [READINESS.md](docs/archive/native/READINESS.md) consolidates the
 remaining PRD/audit gates. Real Google delivery and scheduler activation stay off.
 
 

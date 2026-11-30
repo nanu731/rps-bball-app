@@ -749,7 +749,7 @@ current active membership/read authority (or owner authority). Replacement appro
 atomically advances an immutable version; archive hides ordinary access while
 retaining bytes/history, initially inspectable only by the owner.
 
-See [ADR0003](docs/adr/0003-private-game-linked-scouting-reports.md) for tradeoffs,
+See [ADR0003](../../adr/0003-private-game-linked-scouting-reports.md) for tradeoffs,
 revocation/retry/capacity safeguards. Native file validation/source tests may
 proceed; actual upload remains unimplemented and blocked by trusted private
 storage/validation/transfer-capacity/$0 acceptance. A5 MiB product ceiling does

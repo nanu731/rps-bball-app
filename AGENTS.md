@@ -4,8 +4,8 @@
 
 Read PROJECT_DIRECTION.md and PRODUCT.md. PROJECT_DIRECTION.md owns the current
 web planning direction, confirmed requirements, pending owner questions and sequence.
-Resolve its pending choices before dependent implementation. Earlier PRD.md,
-PROJECT_CONTEXT.md, WORKFLOW.md and READINESS.md are historical native references,
+Resolve its pending choices before dependent implementation. Earlier [PRD.md](docs/archive/native/PRD.md),
+[PROJECT_CONTEXT.md](docs/archive/native/PROJECT_CONTEXT.md), [WORKFLOW.md](docs/archive/native/WORKFLOW.md) and [READINESS.md](docs/archive/native/READINESS.md) are historical native references,
 not active instructions or an automatic backlog for the web app.
 
 ## Execution and preservation

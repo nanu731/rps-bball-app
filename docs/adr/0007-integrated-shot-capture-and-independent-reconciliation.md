@@ -23,4 +23,4 @@ shared-data synchronization. Server authority governs upload/review/publication.
 
 This records product direction, not implemented behavior, activation or release
 acceptance. Detailed requirements and unresolved decisions live in
-[PRD.md](../../PRD.md#in-game-shot-recorder-amendment--2026-10-17).
+[PRD.md](../archive/native/PRD.md#in-game-shot-recorder-amendment--2026-10-17).
