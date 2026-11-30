@@ -36,10 +36,11 @@ test("verification resend is cooled down and email correction starts a separate 
     await form.getByLabel("Confirm password", { exact: true }).fill("SyntheticTestOnly!2037");
   };
   await fillPasswords();
+  await expect(page.getByText(/After you tap Create account, check your inbox or spam folder/)).toBeVisible();
   const submit = form.getByRole("button", { name: "Create account", exact: true });
   await submit.click();
   await expect(page.getByText(firstAddress, { exact: true })).toBeVisible();
-  const receipt = "Verification email requested.";
+  const receipt = "Verification email requested. Check your inbox or spam folder for the link. Keep using this email address.";
   await expect(page.getByRole("status")).toContainText(receipt);
   const savedReceipt = () => page.evaluate(url => JSON.parse(sessionStorage.getItem("teamstats-signup-receipt:" + url) ?? "null"), api);
   expect(await savedReceipt()).toEqual({ email: firstAddress, retryAt: expect.any(Number) });

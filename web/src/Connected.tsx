@@ -96,7 +96,7 @@ const capabilityLabel = (cap: string) =>
   })[cap] ?? "Unknown access";
 const resetWaitKey = "teamstats-reset-retry-after";
 const resetWaitMs = 60_000;
-const signupReceipt = "Verification email requested. Check your inbox and spam folder. If you already verified this address, sign in to check your team access.";
+const signupReceipt = "Verification email requested. Check your inbox or spam folder for the link. Keep using this email address. If you already verified it, sign in to check your team access.";
 const signupReceiptKey = (origin: string) => "teamstats-signup-receipt:" + origin;
 function saveSignupReceipt(origin: string, receipt?: {email: string; retryAt: number}) {
   try {
@@ -630,7 +630,7 @@ export function Connected({
           </h1>
           {recovering && <p>Choose a new TeamStats password for <strong>{email}</strong>.</p>}
           {authMode === "signup" && !verificationSent && (
-            <p>After you verify your email, TeamStats sends your request to the team owner for approval.</p>
+            <p>After you tap Create account, check your inbox or spam folder for a verification link. Open it to send your team access request to the owner.</p>
           )}
           {!client || (!emailEnabled && !googleEnabled && !recovering) ? (
             <Empty title="Team sign-in is not ready">
