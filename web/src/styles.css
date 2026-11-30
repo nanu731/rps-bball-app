@@ -2665,3 +2665,12 @@ thead button.stat-sort {
 .team-stats .stats-heading .tabs { display:inline-flex; width:auto; flex:none; gap:0; margin:0; padding:3px; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
 .team-stats .stats-heading .tabs button { min-height:44px; padding:0 .9rem; border:0; border-radius:7px; }
 .team-stats .stats-heading .tabs button[aria-current="page"] { background:var(--masthead); color:#fff; }
+
+.settings-management { max-width: 52rem; margin-block: 2rem; }
+.settings-management .settings-section { display:flex; justify-content:space-between; width:100%; padding:16px 4px; background:transparent; border:0; border-top:1px solid var(--border); border-radius:0; text-align:left; }
+.settings-section::after { content:""; width:8px; height:8px; margin-right:8px; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg); }
+.settings-section[aria-expanded=true]::after { transform:rotate(225deg); }
+.settings-members { padding-block:12px; }
+.hub-utility:has(.game-options) .game-options { display:flex; flex-wrap:wrap; gap:4px; }
+.hub-utility .game-options label { min-height:44px; display:inline-flex; align-items:center; padding:6px 12px; border:1px solid var(--border); border-radius:6px; }
+.hub-utility .game-options label:has(:checked) { background:var(--fill); color:white; }

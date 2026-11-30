@@ -157,11 +157,11 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
     await goToTeamPage(page, "Announcements");
     if (role === "owner") {
       await goToTeamPage(page, "Games");
-      const grouping = page.getByRole("button", {name: "Group games by season"});
+      const grouping = page.getByRole("button", {name: "Game seasons"});
       await expect(grouping).toHaveCount(0);
       await goToTeamPage(page, "Settings");
       await expect(grouping).toHaveCount(0);
-      await page.getByRole("button", {name: "Manage team", exact: true}).click();
+      await page.getByRole("button", {name: "Signup requests", exact: true}).click();
       await grouping.click();
       await expect(page.getByLabel("Season name")).toBeVisible();
       return;
@@ -190,7 +190,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
     }
     await goToTeamPage(page, "Settings");
     await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Manage team", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Signup requests", exact: true })).toHaveCount(0);
     await goToTeamPage(page, "My profile");
     await expect(page.getByRole("heading", { name: "My profile", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "View my stats", exact: true })).toHaveCount(role === "player" ? 1 : 0);
@@ -271,7 +271,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
       await expect(feed.getByText("Manage announcement", { exact: true })).toHaveCount(0);
       await expect(feed.getByRole("button", { name: "Edit announcement" })).toHaveCount(0);
       await expect(
-        page.getByRole("button", { name: "Manage team" }),
+        page.getByRole("button", { name: "Signup requests" }),
       ).toHaveCount(0);
       return;
     }

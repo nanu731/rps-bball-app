@@ -167,7 +167,7 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
   expect((await status()).request.confirmed_role).toBe("player");
   expect((await status()).has_access).toBe(true);
   await expect(
-    page.getByRole("button", { name: "Manage team", exact: true }),
+    page.getByRole("button", { name: "Signup requests", exact: true }),
   ).toHaveCount(0);
   expect(messages().length).toBe(2);
   await ownerContext.close();

@@ -135,10 +135,8 @@ test("lost administration reply reconciles the actual target before enabling ano
 }) => {
   await signed(page);
   await goToTeamPage(page, "Settings");
-  await page.getByRole("button", { name: "Manage team", exact: true }).click();
-  await page
-    .getByText("Manage access by account code", { exact: true })
-    .click();
+  await page.getByRole("button", { name: "Team members", exact: true }).click();
+  await page.getByText("Advanced permissions", {exact:true}).click();
   await shot(page, "desktop-shared-owner-administration");
   await page
     .getByRole("combobox", { name: "Existing active member", exact: true })
@@ -918,7 +916,7 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
   await goToTeamPage(page, "Settings");
   await expect(
     page.getByRole("button", {
-      name: "Manage team",
+      name: "Team members",
       exact: true,
       includeHidden: true,
     }),
@@ -1469,7 +1467,7 @@ test("coach opens the preassigned box and shot stations from Home after visiting
   }
   await signed(page, "coach");
   await goToTeamPage(page, "Settings");
-  await page.getByLabel("Show my assignments on the home page").check();
+  await page.getByLabel("Show my assignments shortcut on Announcements").check();
   for (const station of ["box", "new chart", "existing chart"] as const) {
     const seat = station === "box" ? "box" : "chart";
     await goToTeamPage(page, "Announcements");

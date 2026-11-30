@@ -1034,6 +1034,7 @@ function SharedTeam({
     [creatingGame, setCreatingGame] = useState(false),
     [showSeasons, setShowSeasons] = useState(false),
     [manage, setManage] = useState(false),
+    [showRequests, setShowRequests] = useState(false),
     [members, setMembers] = useState<{ status: string; user_id: string }[]>([]),
     [requestedApplicants, setRequestedApplicants] = useState<string[] | null>(
       null,
@@ -1198,7 +1199,7 @@ function SharedTeam({
     setGame(null);
     setChartGame(null);
     setWork(null);
-    setManage(false);
+    setManage(false); setShowRequests(false);
     setMembers([]);
     setIdentities([]);
     setRequestedApplicants(null);
@@ -1313,7 +1314,7 @@ function SharedTeam({
   }, [team.id]);
   const openManage = async (open: boolean) => {
     setManage(open);
-    if (!open) { setShowSeasons(false); return; }
+    if (!open) return;
     setSection("Settings");
     const g = generation.current,
       epoch = server.epoch;
@@ -1343,8 +1344,10 @@ function SharedTeam({
     }
   };
   useEffect(() => {
-    if (location.hash === "#access-requests" && access?.is_owner)
-      void openManage(true);
+    if (location.hash === "#access-requests" && access?.is_owner) {
+      setSection("Settings");
+      setShowRequests(true);
+    }
   }, [team.id, access?.is_owner]);
   const create = async () => {
     if (busyRef.current || uncertain) return;
@@ -1579,7 +1582,7 @@ function SharedTeam({
       setChartGame(null);
       setShowSeasons(false);
       setCreatingGame(false);
-      setManage(false);
+      setManage(false); setShowRequests(false);
       scrollPositions.current.set(section, window.scrollY);
       if (next === "Game stats") { setGame(null); setGameShortcut(null); }
       setSection(next);
@@ -1629,19 +1632,7 @@ function SharedTeam({
         {gameTools && <label><input type="checkbox" checked={assignmentNotices} onChange={(event) => {
           setAssignmentNotices(event.target.checked);
           rememberPreference(assignmentKey, event.target.checked ? "on" : "off");
-        }} /> Show my assignments on the home page</label>}
-        {access &&
-          (access.is_owner ||
-            access.capabilities.includes("members.manage") ||
-            access.capabilities.includes("roster.manage")) && (
-            <button
-              type="button"
-              aria-expanded={manage}
-              onClick={() => void openManage(!manage)}
-            >
-              Manage team
-            </button>
-          )}
+        }} /> Show my assignments shortcut on Announcements</label>}
         {openDrafts && <button type="button" onClick={() => { if (navigationGuard.current()) openDrafts(); }}>Drafts on this device</button>}
       </section>}
       {access && section === "My profile" && <section className="hub-utility">
@@ -1662,19 +1653,20 @@ function SharedTeam({
         </button>
       )}
       {!access && !error && <PageSkeleton label="Loading your team" />}
-      {manage && access && (
-        <section className="create-form team-administration">
-          <h3>Manage team</h3>
-          <p>
-            {members.length} members · {roster.length} active players. Access
-            changes apply to this team.
-          </p>
+      {section === "Settings" && access &&
+          (access.is_owner ||
+            access.capabilities.includes("members.manage") ||
+            access.capabilities.includes("roster.manage")) && (
+        <section className="team-administration settings-management">
+          <h2>Team management</h2>
+
           {adminReceipt && (
             <p className="receipt" role="status">
               {adminReceipt}
             </p>
           )}
-          {access.is_owner && (
+          {access.is_owner && <button className="settings-section" aria-expanded={showRequests} onClick={() => setShowRequests(!showRequests)}>Signup requests</button>}
+          {access.is_owner && (showRequests || manage) && <div hidden={!showRequests}>
             <OwnerApplications
               server={server}
               team={team.id}
@@ -1688,17 +1680,9 @@ function SharedTeam({
               onDenied={conceal}
               onKnown={setRequestedApplicants}
             />
-          )}
-        {access.is_owner && <>
-          <button type="button" aria-expanded={showSeasons} onClick={() => setShowSeasons(!showSeasons)}>Group games by season</button>
-          {showSeasons && <GameSeasons server={server} team={team.id} access={access} games={games} onDenied={conceal} />}
-        </>}
-          <details>
-            <summary>Manage access by account code</summary>
-            <p>
-              Use a member’s verified account code. Check it privately with that
-              person before changing access.
-            </p>
+          </div>}
+          <button className="settings-section" aria-expanded={manage} onClick={() => void openManage(!manage)}>Team members</button>
+          {manage && <div className="settings-members">
             {members
               .filter((m) => m.user_id !== actor)
               .map((m) => (
@@ -1839,6 +1823,7 @@ function SharedTeam({
                     Link player account
                   </button>
                 </details>
+                <details><summary>Advanced permissions</summary>
                 <label className="field">
                   Access to give or remove
                   <select
@@ -1908,9 +1893,14 @@ function SharedTeam({
                   Recording access allows assignment to a practice or game. It
                   does not change who owns the team.
                 </p>
+                </details>
               </>
             )}
-          </details>
+          </div>}
+          {access.is_owner && <>
+            <button className="settings-section" aria-expanded={showSeasons} onClick={() => setShowSeasons(!showSeasons)}>Game seasons</button>
+            {showSeasons && <GameSeasons server={server} team={team.id} access={access} games={games} onDenied={conceal} />}
+          </>}
           {adminLocked && (
             <Notice error>
               This access change could not be confirmed. Check the current

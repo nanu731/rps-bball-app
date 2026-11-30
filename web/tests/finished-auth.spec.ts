@@ -246,7 +246,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   );
   await chooseSignedTeam(owner, f.team);
   await goToTeamPage(owner, "Settings");
-  await owner.getByRole("button", { name: "Manage team", exact: true }).click();
+  await owner.getByRole("button", { name: "Signup requests", exact: true }).click();
   const applicant = owner
     .locator("#access-requests article")
     .filter({ hasText: surname });
@@ -278,7 +278,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   expect(approved.has_access).toBe(true);
   expect(
     await page
-      .getByRole("button", { name: "Manage team", exact: true })
+      .getByRole("button", { name: "Signup requests", exact: true })
       .count(),
   ).toBe(0);
   await ownerContext.close();
