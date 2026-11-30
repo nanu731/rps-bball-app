@@ -6,16 +6,16 @@ export function shootingPercent(made: number, attempts: number) {
 }
 
 const zones = [
-  { spot: "Left short corner", x: 85, y: 78 },
+  { spot: "Left short corner", x: 172, y: 72 },
   { spot: "Left elbow", x: 227, y: 202 },
   { spot: "Top of the key", x: 320, y: 362 },
   { spot: "Right elbow", x: 413, y: 202 },
-  { spot: "Right short corner", x: 555, y: 78 },
-  { spot: "Left corner three", x: 46, y: 154 },
+  { spot: "Right short corner", x: 468, y: 72 },
+  { spot: "Left corner three", x: 53, y: 72 },
   { spot: "Left elbow three", x: 102, y: 293 },
   { spot: "Top of key three", x: 320, y: 372 },
   { spot: "Right elbow three", x: 538, y: 293 },
-  { spot: "Right corner three", x: 594, y: 154 },
+  { spot: "Right corner three", x: 587, y: 72 },
 ];
 export function orderedShootingLocations(spots: readonly string[]) {
   return zones.filter((zone) => spots.includes(zone.spot)).sort((a, b) => a.x - b.x).map((zone) => zone.spot);
@@ -35,7 +35,7 @@ function CourtLines() {
   return (
     <g fill="none" stroke="var(--court-line)" strokeWidth="2.5">
       <rect x="7" y="7" width="626" height="414" rx="2" />
-      <path d="M227 7v195h186V7 M227 202a93 93 0 0 0 186 0 M38 7v57a282 282 0 0 0 564 0V7 M297 30h46" />
+      <path d="M227 7v195h186V7 M227 202a93 93 0 0 0 186 0 M102 7v107a218 218 0 0 0 436 0V7 M297 30h46" />
       <circle cx="320" cy="43" r="12" />
     </g>
   );
@@ -148,12 +148,13 @@ export function SpotChart({
                 ))}
               <text
                 y={spot === "Top of the key" || spot === "Top of key three" ? (compact ? -42 : -56) : (compact ? 51 : 69)}
-                textAnchor={x < 75 ? "start" : x > 565 ? "end" : "middle"}
+                textAnchor="middle"
                 fill="var(--text)"
                 fontSize={compact ? 14 : 16}
                 fontWeight="650"
               >
-                {spot}
+                {spot.includes("corner") ? (spot.includes("short") ? "Short corner" : "Corner three") : spot}
+                {spot.includes("corner") && <tspan x="0" dy="1.15em" fontSize="12">{spot.includes("short") ? "2 PT" : "3 PT"}</tspan>}
               </text>
             </g>
           ))}

@@ -2636,3 +2636,10 @@ thead button.stat-sort {
 .game-assignment-list small { display:block; color:var(--muted); }
 .game-assignment-list button { min-height:44px; }
 @media(max-width:680px) { .game-assignment-list li { grid-template-columns:3rem minmax(0,1fr); } .game-assignment-list .actions { grid-column:2; } }
+
+.stats-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin-bottom:1rem; }
+.stats-heading h1 { margin:0; font:700 clamp(2rem,4vw,2.9rem)/1.15 var(--display); }
+.stats-heading p { margin:.35rem 0 0; color:var(--muted); }
+.team-stats .stats-heading .tabs { display:inline-flex; width:auto; flex:none; gap:0; margin:0; padding:3px; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+.team-stats .stats-heading .tabs button { min-height:44px; padding:0 .9rem; border:0; border-radius:7px; }
+.team-stats .stats-heading .tabs button[aria-current="page"] { background:var(--masthead); color:#fff; }

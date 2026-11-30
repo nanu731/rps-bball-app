@@ -251,33 +251,21 @@ export function Stats({
   const showingGame = !!(report && selectedGame);
   return (
     <section className="team-stats">
-      <div className="section-heading">
-        <h1>Stats</h1>
-      </div>
       <div hidden={showingGame}>
-        {playerView ? (
-          <Tabs
-            label="Stats view"
-            items={["My stats", "Team stats"]}
-            value={personal ? "My stats" : "Team stats"}
-            onChange={(next) => {
-              if (next !== (personal ? "My stats" : "Team stats")) {
-                setDetail("");
-                setScope("");
-                setMode("Per game");
-                setView(next);
-              }
-            }}
-          />
-        ) : (
-          setup && <h2>Team stats</h2>
-        )}
-        {profile && (
-          <h2>
-            {profile.number && "#" + profile.number + " "}
-            {profile.name}
-          </h2>
-        )}
+        <header className="stats-heading">
+          <div>
+            <h1>{!setup ? "Stats" : personal ? "My stats" : "Team stats"}</h1>
+            {personal && profile && <p>{profile.number && "#" + profile.number + " "}{profile.name}</p>}
+          </div>
+          {playerView && <Tabs label="Stats view" items={["Team stats", "My stats"]}
+            value={personal ? "My stats" : "Team stats"} onChange={next => {
+              if (next === (personal ? "My stats" : "Team stats")) return;
+              setDetail("");
+              setScope("");
+              setMode("Per game");
+              setView(next);
+            }} />}
+        </header>
         {setup && (!personal || !!ownPlayer) && (
           <Tabs items={["Game stats", "Practice shot charts"]} label="Stats category" value={category}
             onChange={setCategory} />
@@ -331,7 +319,6 @@ export function Stats({
           <p>No game stats recorded yet.</p>
         ) : (
           <>
-            {!personal && playerView && <h2>Team stats</h2>}
             {averageRows.length ? (
               <>
                 <Tabs
