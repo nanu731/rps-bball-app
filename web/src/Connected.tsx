@@ -30,6 +30,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Manual, Player } from "./domain.ts";
 import { id, entryError, validateBoxValues } from "./domain.ts";
 import {
+  approvalDeadline,
   clientFor,
   applicantDetails,
   CoreServer,
@@ -1050,7 +1051,7 @@ function SharedTeam({
   navigationGuard: NavigationGuard;
 }) {
   const adminKey = `teamstats-web-admin-pending:${encodeURIComponent(server.namespace)}:${team.id}:${actor}`;
-  type AdminAttempt = { name: string; args: Record<string, unknown> };
+  type AdminAttempt = { name: string; args: Record<string, unknown>; person?: string };
   const [adminAttempt, setAdminAttempt] = useState<AdminAttempt | null>(() => {
     try {
       return JSON.parse(sessionStorage.getItem(adminKey) ?? "null");
@@ -1058,6 +1059,8 @@ function SharedTeam({
       return { name: "unreadable", args: {} };
     }
   });
+  const pendingReview = adminAttempt?.name === "web_review_join_request" || adminAttempt?.name === "web_approve_linked_player";
+  const [reviewCheck, setReviewCheck] = useState(0);
   const [adminChecked, setAdminChecked] = useState(false);
   const [access, setAccess] = useState<Access | null>(null),
     [games, setGames] = useState<Game[]>([]),
@@ -1421,23 +1424,28 @@ function SharedTeam({
       setBusy(false);
     }
   };
-  const adminCommand = async (name: string, args: Record<string, unknown>, receipt = "Team access updated.") => {
+  const adminCommand = async (name: string, args: Record<string, unknown>, receipt = "Team access updated.", person?: string) => {
     if (busyRef.current || adminLocked || !access) return false;
     busyRef.current = true;
     setBusy(true);
     setAdminReceipt("");
-    const attempt = { name, args };
+    const attempt = { name, args, person };
     try {
       sessionStorage.setItem(adminKey, JSON.stringify(attempt));
       setAdminAttempt(attempt);
       setAdminChecked(false);
-      await server.command(team.id, name, {
-        ...args,
-        p_expected_access_revision: access.access_revision,
-      });
+      const payload = { ...args, p_expected_access_revision: access.access_revision };
+      if (person) {
+        const row = await approvalDeadline(signal => server.command<NonNullable<SignupStatus["request"]>>(
+          team.id, name, payload, {signal},
+        ), true);
+        if (row?.id !== args.p_request_id || row.status !== (args.p_approve ? "approved" : "declined") ||
+            (args.p_approve && row.confirmed_role !== args.p_role)) throw new ServerError("unconfirmed", true);
+      } else await server.command(team.id, name, payload);
       sessionStorage.removeItem(adminKey);
       setAdminAttempt(null);
       setAdminReceipt(receipt);
+      if (person) return true;
       await load();
       setMembers(
         await server.rows(
@@ -1470,7 +1478,35 @@ function SharedTeam({
     busyRef.current = true;
     setBusy(true);
     setAdminChecked(false);
+    setError("");
     try {
+      if (pendingReview) {
+        const args = adminAttempt.args;
+        const epoch = server.epoch;
+        const {row, linked, authority} = await approvalDeadline(async signal => {
+          const requests = await server.command<(NonNullable<SignupStatus["request"]> & {user_id: string})[]>(
+            team.id, "web_list_join_requests", {}, {signal});
+          const row = requests.find(item => item.id === args.p_request_id);
+          if (!row) throw Error("The request could not be found. Check the team and try again.");
+          const linked = args.p_player_id && row.status === "approved"
+            ? (await server.rows("team_player_accounts", "player_id", {
+                team_id: team.id, player_id: String(args.p_player_id), user_id: row.user_id,
+              }, "user_id")).length > 0 : undefined;
+          const authority = await server.access(team.id);
+          return {row, linked, authority};
+        });
+        if (server.epoch !== epoch || !authority.is_owner) throw new ServerError("403");
+        setAccess(authority);
+        const person = row.first_name + " " + row.last_name;
+        const outcome = row.status === "approved" ? person + " approved as " + row.confirmed_role + "." :
+          row.status === "declined" ? person + "’s request was declined." : person + "’s request is still pending.";
+        setAdminReceipt(outcome + (linked === undefined ? "" : linked ? " Roster link confirmed." : " The selected roster link was not found."));
+        sessionStorage.removeItem(adminKey);
+        setAdminAttempt(null);
+        setAdminLocked(false);
+        setReviewCheck(value => value + 1);
+        return;
+      }
       const before = await server.access(team.id);
       let description: string;
       if (adminAttempt.name === "team_set_capability") {
@@ -1487,9 +1523,7 @@ function SharedTeam({
           ? `This permission was granted${current.expires_at ? " with an end date and may have expired" : ""}. Check the member’s current access.`
           : "This permission is not currently assigned.";
       } else if (
-        ["web_review_join_request", "web_approve_linked_player", "web_retry_join_notice"].includes(
-          adminAttempt.name,
-        )
+        adminAttempt.name === "web_retry_join_notice"
       ) {
         const requests = await server.command<
           {
@@ -1503,17 +1537,7 @@ function SharedTeam({
         const row = requests.find(
           (r) => r.id === adminAttempt.args.p_request_id,
         );
-        description =
-          adminAttempt.name === "web_retry_join_notice"
-            ? `Current notification state: ${row?.notification ?? "unavailable"}. Inspect the saved request before another retry.`
-            : row
-              ? `Current applicant decision: ${row.status}${row.confirmed_role ? " · " + row.confirmed_role : ""}. Check this recorded decision before another change.`
-              : "The applicant request could not be found. Keep the pending details and ask for help.";
-        if (adminAttempt.name === "web_approve_linked_player" && row?.status === "approved") {
-          const links = await server.rows<{player_id:string}>("team_player_accounts","player_id",
-            {team_id:team.id,player_id:String(adminAttempt.args.p_player_id),user_id: row.user_id}, "user_id");
-          description += links.length ? " Selected roster link confirmed." : " Selected roster link was not found.";
-        }
+        description = `Current notification state: ${row?.notification ?? "unavailable"}. Inspect the saved request before another retry.`;
       } else if (adminAttempt.name === "team_apply_staff_preset") {
         const grants = await server.rows<{
           capability: string;
@@ -1625,8 +1649,12 @@ function SharedTeam({
       scrollPositions.current.set(section, window.scrollY);
       if (next === "Game stats") { setGame(null); setGameShortcut(null); }
       setSection(next);
-      if (readTeamLink(location.hash) || location.hash === "#access-requests")
-        history.replaceState(null, "", location.pathname + location.search);
+      if (readTeamLink(location.hash) || location.hash === "#access-requests") {
+        const url = new URL(location.href);
+        if (url.hash === "#access-requests") url.searchParams.delete("reviewTeam");
+        url.hash = "";
+        history.replaceState(null, "", url);
+      }
       followedLink.current = "";
     }
     setMenuOpen(false);
@@ -1706,18 +1734,32 @@ function SharedTeam({
               {adminReceipt}
             </p>
           )}
-          {access.is_owner && <button className="settings-section" aria-expanded={showRequests} onClick={() => setShowRequests(!showRequests)}>Signup requests</button>}
+          {access.is_owner && <button className="settings-section" aria-expanded={showRequests} onClick={() => {
+            const url = new URL(location.href);
+            if (showRequests) url.searchParams.delete("reviewTeam");
+            else url.searchParams.set("reviewTeam", team.id);
+            url.hash = showRequests ? "" : "access-requests";
+            history.replaceState(null, "", url);
+            setShowRequests(!showRequests);
+          }}>Signup requests</button>}
+          {access.is_owner && pendingReview && adminLocked && (
+            <Notice>
+              <p>Decision not yet confirmed{adminAttempt?.person ? " for " + adminAttempt.person : ""}. Check its saved status.</p>
+              <button type="button" disabled={busy} onClick={() => void reconcileAdmin()}>Check approval status</button>
+            </Notice>
+          )}
           {access.is_owner && (showRequests || manage) && <div hidden={!showRequests}>
             <OwnerApplications
-              key={access.access_revision}
               server={server}
               team={team.id}
               revision={access.access_revision}
+              checkCount={reviewCheck}
+              onAuthority={setAccess}
               locked={busy || adminLocked}
               roster={roster}
-              onReview={(args) =>
+              onReview={(args, person) =>
                 adminCommand(args.p_player_id ? "web_approve_linked_player" : "web_review_join_request", args,
-                  args.p_approve ? `Approved as ${({coach:"Coach", manager:"Manager", player:"Player"})[args.p_role as "coach" | "manager" | "player"]}` : "Request declined").then(() => {})
+                  args.p_approve ? `${person} approved as ${args.p_role}.` : `${person}’s request was declined.`, person)
               }
               onRetry={(args) => adminCommand("web_retry_join_notice", args)}
               onDenied={conceal}
@@ -1953,10 +1995,9 @@ function SharedTeam({
             <button className="settings-section" aria-expanded={showSeasons} onClick={() => setShowSeasons(!showSeasons)}>Game seasons</button>
             {showSeasons && <GameSeasons server={server} team={team.id} access={access} games={games} onDenied={conceal} />}
           </>}
-          {adminLocked && (
+          {adminLocked && !pendingReview && (
             <Notice error>
-              This access change could not be confirmed. Check the current
-              access before making another change.
+              This access change could not be confirmed. Check the current access before making another change.
               <div className="actions">
                 <button
                   type="button"

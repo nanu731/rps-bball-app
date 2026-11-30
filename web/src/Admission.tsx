@@ -1,7 +1,7 @@
-import { PageSkeleton, usePageValue } from "./PageMemory.tsx";
+import { PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { applicantDetails, CoreServer, type SignupStatus } from "./server.ts";
+import { approvalDeadline, type Access, applicantDetails, CoreServer, type SignupStatus } from "./server.ts";
 import { entryError } from "./domain.ts";
 import { Empty, Notice } from "./ui.tsx";
 import { rememberPreference } from "./team-tools.ts";
@@ -304,6 +304,8 @@ export function OwnerApplications({
   server,
   team,
   revision,
+  checkCount,
+  onAuthority,
   roster,
   locked,
   onReview,
@@ -314,14 +316,16 @@ export function OwnerApplications({
   server: CoreServer;
   team: string;
   revision: number;
+  checkCount: number;
+  onAuthority: (access: Access) => void;
   roster: {id: string; name: string; number: string}[];
   locked: boolean;
-  onReview: (args: Record<string, unknown>) => Promise<void>;
+  onReview: (args: Record<string, unknown>, person: string) => Promise<boolean>;
   onRetry: (args: Record<string, unknown>) => Promise<boolean>;
   onDenied: () => void;
   onKnown: (users: string[]) => void;
 }) {
-  const [rows, setRows] = usePageValue<ApplicantReview[] | null>("owner-requests", null),
+  const [rows, setRows] = useState<ApplicantReview[] | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [links, setLinks] = useState<Record<string, string>>({}),
@@ -345,13 +349,12 @@ export function OwnerApplications({
     setBusy(true);
     setError("");
     try {
-      const data = await server.command<ApplicantReview[]>(
-        team,
-        "web_list_join_requests",
-        {},
-      );
-      if (!active.current || n !== generation.current || epoch !== server.epoch)
-        return;
+      let authority: Access | undefined;
+      const data = await approvalDeadline(signal => server.command<ApplicantReview[]>(
+        team, "web_list_join_requests", {}, {signal, onAuthority: value => { authority = value; }},
+      ));
+      if (!active.current || n !== generation.current) return;
+      if (epoch !== server.epoch) throw Error("Your session changed. Refresh signup requests.");
       if (
         !Array.isArray(data) ||
         data.some(
@@ -361,6 +364,7 @@ export function OwnerApplications({
         throw Error(
           "Applicant requests could not be read. Retry before approving anyone.",
         );
+      if (authority) onAuthority(authority);
       setRows(data);
       onKnown(data.filter((r) => r.status === "pending").map((r) => r.user_id));
     } catch (e) {
@@ -381,26 +385,35 @@ export function OwnerApplications({
   };
   useEffect(() => {
     active.current = true;
+    setConfirmed({});
+    setDeclining(null);
     void load();
     return () => {
       active.current = false;
       generation.current++;
     };
-  }, [team, revision]);
+  }, [team, revision, checkCount]);
   const review = async (row: ApplicantReview, approve: boolean) => {
     if (busy || locked) return;
     setBusy(true);
     setError("");
     try {
-      await onReview({
+      const saved = await onReview({
         p_request_id: row.id,
         p_expected_revision: row.revision,
         p_confirm_identity: !!confirmed[row.id],
         p_role: roles[row.id] ?? row.requested_role,
         p_approve: approve,
         ...(approve && (roles[row.id] ?? row.requested_role) === "player" && links[row.id] ? { p_player_id: links[row.id] } : {}),
-      });
-      if (active.current) await load();
+      }, row.first_name + " " + row.last_name);
+      if (active.current && saved) {
+        setRows(current => current?.map(item => item.id === row.id ? {
+          ...item, status: approve ? "approved" : "declined",
+          confirmed_role: approve ? (roles[row.id] ?? row.requested_role) as ApplicantReview["confirmed_role"] : null,
+        } : item) ?? null);
+        await load();
+      }
+
     } catch (e) {
       if (active.current) setError(entryError(e));
     } finally {
@@ -455,7 +468,7 @@ export function OwnerApplications({
       <div className="section-heading">
         <h3>Verified signup requests</h3>
         <button type="button" disabled={busy} onClick={() => void load()}>
-          Refresh signup requests
+          {error ? "Retry loading signup requests" : "Refresh signup requests"}
         </button>
       </div>
       <p>
@@ -493,7 +506,7 @@ export function OwnerApplications({
                 : "Email notification pending or unconfirmed. Review does not depend on email."}
           </p>
           {row.status === "pending" ? (
-            <fieldset className="entry-fields" disabled={busy || locked}>
+            <fieldset className="entry-fields" disabled={busy || locked || !!error}>
               {row.notification !== "sent" && (
                 <div>
                   {row.notification_error === "uncertain" && (

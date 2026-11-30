@@ -2,8 +2,9 @@ import { expect, test } from "@playwright/test";
 
 import { goToTeamPage, openTeamMenu, teamSections } from "./team-navigation";
 
-for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const) {
-  test(`${role} opens the single team and sees role-appropriate actions`, async ({
+for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed list", "lost reply", "stalled first load"] as const) {
+  const role = view === "delayed list" || view === "lost reply" || view === "stalled first load" ? "owner" : view;
+  test(view === role ? `${role} opens the single team and sees role-appropriate actions` : `Owner approval recovers from a ${view}`, async ({
     page,
   }) => {
     const api = "http://127.0.0.1:59999";
@@ -41,7 +42,12 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
     const players: {id:string; first_name:string; last_name:string; display_name:string; number:string; version:number}[] = [];
     if (role === "player") players.push({ id: "sample-player", first_name: "Sample", last_name: "Player", display_name: "Sample Player", number: "12", version: 1 });
     let hasRosterLink = role === "player";
-    let approved = false;
+    let approved = false, decisions = 0, holdList = view === "delayed list" || view === "stalled first load";
+    let releaseList!: () => void;
+    const delayed = new Promise<void>(resolve => { releaseList = resolve; });
+    let listStarted!: () => void;
+    const waiting = new Promise<void>(resolve => { listStarted = resolve; });
+    if (holdList) await page.clock.install();
     const posts = [
       {
         id: "test-post",
@@ -68,7 +74,16 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
         : role === "reviewer"
           ? ["stats.review"]
           : [];
-      if (name === "web_review_join_request") { approved = true; return route.fulfill({json: {}, headers}); }
+      if (name === "web_review_join_request") {
+        decisions++;
+        approved = true;
+        if (view === "lost reply") return route.abort("failed");
+        return route.fulfill({json: {id:"request", status:"approved", confirmed_role:"manager"}, headers});
+      }
+      if ((approved || view === "stalled first load") && name === "web_list_join_requests" && holdList) {
+        listStarted();
+        await delayed;
+      }
       if (name === "web_post_announcement") {
         expect(staff).toBe(true);
         const args = request.postDataJSON();
@@ -140,7 +155,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
       expect(replies, name).toHaveProperty(name);
       return route.fulfill({ json: replies[name], headers });
     });
-    if (role === "coach") await page.setViewportSize({ width: 1024, height: 768 });
+    if (role === "coach" || role === "owner") await page.setViewportSize({ width: 1024, height: 768 });
     if (role === "manager") await page.setViewportSize({ width: 1194, height: 834 });
     if (role === "player") await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
@@ -167,9 +182,50 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
       await expect(grouping).toBeVisible();
       await page.getByRole("button", {name: "Signup requests", exact: true}).click();
       const row = page.locator("#access-requests article").filter({hasText:"Test Manager"});
+      if (view === "stalled first load") {
+        await waiting;
+        await expect(page.locator("#access-requests .page-skeleton")).toBeVisible();
+        await page.clock.fastForward(13000);
+        const retry = page.getByRole("button", {name:"Retry loading signup requests"});
+        await expect(retry).toBeEnabled();
+        await expect(page.locator("#access-requests .page-skeleton")).toHaveCount(0);
+        holdList = false;
+        releaseList();
+        await retry.click();
+        await expect(row.getByRole("checkbox")).toBeEnabled();
+        expect(decisions).toBe(0);
+        return;
+      }
       await row.getByRole("checkbox").check();
       await row.getByRole("button", {name:"Approve selected role"}).click();
-      await expect(page.getByText("Approved as Manager", {exact:true})).toBeVisible();
+      const receipt = page.getByText("Test Manager approved as manager.", {exact:true});
+      if (view === "lost reply") {
+        await expect(page.getByText(/Decision not yet confirmed for Test Manager/)).toBeVisible();
+        await page.reload();
+        await expect(page.getByRole("heading", {name:"Verified signup requests"})).toBeVisible();
+        await page.getByRole("button", {name:"Check approval status",exact:true}).click();
+        await expect(receipt).toBeVisible();
+        await expect(row).toContainText("Confirmed role: manager");
+        expect(decisions).toBe(1);
+        return;
+      }
+      await expect(receipt).toBeVisible();
+      if (view === "delayed list") {
+        await waiting;
+        await expect(row).toContainText("Confirmed role: manager");
+        await expect(page.locator("#access-requests .page-skeleton")).toHaveCount(0);
+        await page.clock.fastForward(13000);
+        await expect(page.getByRole("button",{name:"Retry loading signup requests"})).toBeEnabled();
+        await expect(receipt).toBeVisible();
+        holdList = false;
+        releaseList();
+        await page.getByRole("button",{name:"Retry loading signup requests"}).click();
+        await expect(page.getByRole("button",{name:"Refresh signup requests"})).toBeEnabled();
+        await page.reload();
+        await expect(row).toContainText("Confirmed role: manager");
+        expect(decisions).toBe(1);
+        return;
+      }
       await expect(row).toContainText("Confirmed role: manager");
       await expect(page.locator("#access-requests .page-skeleton")).toHaveCount(0);
       await page.getByRole("button", {name: "Team members", exact: true}).click();

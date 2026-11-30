@@ -142,6 +142,23 @@ export class ServerError extends Error {
       !["42501", "401", "403", "PT409", "409", "40001", "22023", "PT503", "PGRST202", "42883"].includes(code);
   }
 }
+// Bound the entire approval operation, including sign-in checks and reading the response body.
+export async function approvalDeadline<T>(operation: (signal: AbortSignal) => Promise<T>, write = false): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new ServerError("timeout", write));
+      }, 12000);
+    });
+    return await Promise.race([timeout, operation(controller.signal)]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function isProductionSite(site = globalThis.location?.hostname) {
   return site === "rps-teamstats.pages.dev" || site?.endsWith(".rps-teamstats.pages.dev");
 }
@@ -632,6 +649,7 @@ export class CoreServer {
     team: string,
     name: string,
     args: Record<string, unknown>,
+    options?: { signal: AbortSignal; onAuthority?: (access: Access) => void },
   ): Promise<T> {
     const readOnly = [
       "web_results", "web_stats_export_access", "web_stats_export",
@@ -652,13 +670,15 @@ export class CoreServer {
     if (epoch !== this.epoch) throw new ServerError("401");
     let result;
     try {
-      result = await this.client.rpc(name, {
+      options?.signal.throwIfAborted();
+      const request = this.client.rpc(name, {
         ...args,
         ...(name === "web_session_command"
           ? { p_expected_access_revision: authority.access_revision }
           : {}),
         p_team_id: team,
       });
+      result = await (options ? request.abortSignal(options.signal) : request);
     } catch {
       throw new ServerError("network", !readOnly);
     }
@@ -666,6 +686,7 @@ export class CoreServer {
     if (epoch !== this.epoch)
       throw new ServerError(readOnly ? "401" : "account_changed", !readOnly);
     if (result.error) throw new ServerError(result.error.code, !readOnly);
+    if (!options?.signal.aborted) options?.onAuthority?.(authority);
     return result.data as T;
   }
 }
