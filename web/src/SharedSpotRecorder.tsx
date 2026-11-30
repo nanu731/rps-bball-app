@@ -148,7 +148,8 @@ export function SharedSpotRecorder({
   const [run, setRun] = useState(opened?.run ?? 1);
   const [busy, setBusy] = useState(false),
     gate = useRef(false);
-  const [notice, setNotice] = useState("");
+  const [{notice, failed}, updateNotice] = useState({notice: "", failed: false});
+  function setNotice(notice: string, failed = false) { updateNotice({notice, failed}); }
   const key = shootingHoop(hoop, run, drill);
   const stationLabel = shootingHoopLabel(key);
   const anotherRecorder = claims?.[key] === false;
@@ -233,7 +234,7 @@ export function SharedSpotRecorder({
       if (navigator.onLine && ((!batch && !confirmed.length) || finishing)) void save(pending);
     } catch (e) {
       const message = entryError(e);
-      setNotice(message);
+      setNotice(message, true);
       return message;
     }
   }
@@ -261,7 +262,7 @@ export function SharedSpotRecorder({
       focusStation.current = true;
       setNotice("Team’s saved hoop loaded." + continueToRequested());
     } catch (error) {
-      setNotice(entryError(error));
+      setNotice(entryError(error), true);
     } finally {
       gate.current = false;
       setBusy(false);
@@ -279,7 +280,7 @@ export function SharedSpotRecorder({
     if (gate.current || !deviceID || needsDevice || !finishStatus || anotherRecorder) return;
     if (batch && !reopen) {
       const pending = { ...batch, finish: true };
-      try { keep(pending); } catch (error) { setNotice(entryError(error)); return; }
+      try { keep(pending); } catch (error) { setNotice(entryError(error), true); return; }
       await save(pending);
       return;
     }
@@ -290,7 +291,7 @@ export function SharedSpotRecorder({
       await refresh();
       setNotice(reopen ? "Hoop reopened for changes." : "");
     } catch (error) {
-      setNotice(entryError(error));
+      setNotice(entryError(error), true);
       try { await refresh(); } catch { /* Keep the last confirmed view. */ }
     } finally {
       gate.current = false;
@@ -359,11 +360,11 @@ export function SharedSpotRecorder({
           "This hoop could not be claimed. Your group selection is still on this tab. Open Recover hoop entries to download it or clear the local copy and reload the team’s hoop." +
             (canManage
               ? " For a handoff, choose Change hoop recorder after reloading."
-              : ""),
+              : ""), true,
         );
       } else if (e instanceof ServerError && e.code === "PGRST202") {
-        setNotice("Shared hoop recording is unavailable. Your entries are kept in this tab. Retry saving once recording is available.");
-      } else setNotice(entryError(e));
+        setNotice("Shared hoop recording is unavailable. Your entries are kept in this tab. Retry saving once recording is available.", true);
+      } else setNotice(entryError(e), true);
     } finally {
       gate.current = false;
       setBusy(false);
@@ -412,9 +413,9 @@ export function SharedSpotRecorder({
             "This practice changed. Check the latest entries, then try the handoff again.",
           );
         } catch (refreshError) {
-          setNotice(entryError(refreshError));
+          setNotice(entryError(refreshError), true);
         }
-      } else setNotice(entryError(e));
+      } else setNotice(entryError(e), true);
     } finally {
       setBusy(false);
       gate.current = false;
@@ -433,7 +434,7 @@ export function SharedSpotRecorder({
             setBackupStarted(true);
             setNotice("Keep the downloaded copy before using the team’s saved hoop.");
           } catch (error) {
-            setNotice(entryError(error));
+            setNotice(entryError(error), true);
           }
         }}>
           Download saved copy
@@ -563,7 +564,7 @@ export function SharedSpotRecorder({
           hoopConfirmed={signedOff || (practiceEnded && stationStarted)}
         />
       </fieldset>
-      {shareOnSave && !finishStatus && <p role="status">Hoop status unavailable. <button type="button" disabled={busy} onClick={() => void refresh().catch(e => setNotice(entryError(e)))}>Check hoop status</button></p>}
+      {shareOnSave && !finishStatus && <p role="status">Hoop status unavailable. <button type="button" disabled={busy} onClick={() => void refresh().catch(e => setNotice(entryError(e), true))}>Check hoop status</button></p>}
       {!deviceID && <p role="alert">Turn on browser storage to record safely on this iPad.</p>}
       {needsDevice && <p role="status">{needsAdoption
         ? <>This hoop started in an older version. Save shots on the original iPad before choosing this one. <button type="button" onClick={() => setAdopt(binding)}>Use this iPad</button></>
@@ -575,7 +576,7 @@ export function SharedSpotRecorder({
         ? "Practice has ended. Only hoops that started during practice can finish saving."
         : "Practice has ended. Confirm this hoop’s saved shots for the report."}</p>}
       <div className="capture-save capture-recovery">
-      <p role="status">
+      <p role={failed && !busy ? "alert" : "status"}>
         {busy ? "Checking the hoop with the team…" : notice || (signedOff && !batch ? "This hoop’s shots are confirmed for the practice report." :
           batch?.sent ? "Confirm the last save before recording more shots." :
           confirmed.length ? `Last confirmed hoop activity ${new Date(confirmed.at(-1)!.at).toLocaleString()}.` : "")}

@@ -991,6 +991,9 @@ export function WebSessions({
     requestAnimationFrame(() => addButton.current?.focus());
   }
   const refreshList = () => { void loadList(); if (!chartGame) onPracticeList(false); };
+  const endGame = chartGame?.game_roster && current?.box_shooting && <GameEnd roster={displayRoster} server={server} team={team} game={chartGame}
+                role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>;
+  const finishAtCourt = courtStatus && (withClock?.quarter === "Quarter 4" || withClock?.quarter === "Overtime");
   const endPractice = current && withClock?.kind === "practice" && (
     <PracticeEnd key={scope} server={server} team={team} practice={current.id} date={practiceDate(current.session_date)} status={finishStatus}
                         plan={withClock.plan} canEnd={canManagePractice && shareOnSave} disabled={busy || dirty || unsharedPractice || !!pending}
@@ -1333,6 +1336,7 @@ export function WebSessions({
                             <CaptureEntry
                               key={scope}
                               shared
+                              quarterEnd={finishAtCourt && endGame}
                               scratchKey={scope + ":scratch"}
                               saveAttention={courtStatus && !!pending}
                               saveStatus={courtStatus && (
@@ -1405,8 +1409,7 @@ export function WebSessions({
               {current!.kind === "practice" && <PracticePlans key={current!.id} archiveOnly showCurrentBuilder={!withClock}
                 server={server} team={team} actor={actor} practice={current!.id} revision={current!.revision}
                 editable={can("plans.manage")} staffDraftPlan={false} sessionBlocked={busy || !!pending || dirty} onDenied={onDenied} />}
-              {chartGame?.game_roster && current?.box_shooting && <GameEnd roster={displayRoster} server={server} team={team} game={chartGame}
-                role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>}
+              {!finishAtCourt && endGame}
               {current!.kind === "game" && isWorking && can("sessions.manage") && !chartGame?.game_roster && current!.status === "draft" && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {
                   setRecorder(current!.recorder_user_id);

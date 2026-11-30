@@ -488,6 +488,7 @@ test("assigned recorder advances the quarter and saves a shared shot without a c
   await signed(recorder, "recorder");
   await openShared(recorder, title, "game");
   await recorder.getByRole("button", { name: "Next quarter" }).click();
+  await recorder.getByRole("button", { name: "Confirm quarter change" }).click();
   await expect(recorder.getByText("Quarter 2", { exact: true })).toBeVisible();
   await recorder.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   await recorder.getByRole("img", { name: /Schematic court/ }).tap({ position: { x: 150, y: 170 } });
