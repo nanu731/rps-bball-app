@@ -270,6 +270,7 @@ export function WebSessions({
   useUnsavedGuard(navigationGuard, dirty);
   const gate = useRef(false),
     generation = useRef(0),
+    confirmingRead = useRef(0),
     dirtyRef = useRef(false),
     rowRef = useRef<WebRow | null>(null);
   const can = (cap: string) =>
@@ -316,6 +317,7 @@ export function WebSessions({
     requireReadback = false,
   ) => {
     const gen = ++generation.current;
+    if (requireReadback) confirmingRead.current = gen;
     if (replace) {
       gate.current = true;
       setBusy(true);
@@ -378,6 +380,7 @@ export function WebSessions({
       if (gen === generation.current) fail(e);
       if (requireReadback) throw e;
     } finally {
+      if (confirmingRead.current === gen) confirmingRead.current = 0;
       if (replace && gen === generation.current) {
         gate.current = false;
         setBusy(false);
@@ -422,7 +425,7 @@ export function WebSessions({
   useEffect(() => {
     if (!selected || isCreate(pending?.action)) return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine && !gate.current)
+      if (document.visibilityState === "visible" && navigator.onLine && !gate.current && !confirmingRead.current)
         void state(selected, false);
     }, 5000);
     return () => clearInterval(timer);

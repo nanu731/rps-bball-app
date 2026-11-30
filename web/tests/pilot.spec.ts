@@ -818,6 +818,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   let hoopOperation: string | undefined;
   let hoopRequests = 0;
   let hoopReceiptChecks = 0;
+  let delayHoopReadback = false;
   let handoffRequests = 0;
   let hoopKey = "";
   const hoopLabel = "Hoop 1 · 12 minute shooting";
@@ -881,9 +882,15 @@ test("team results, recording, roster and saved plan sharing", async ({
     }
     if (name === "web_session_receipt" && hoopOperation && args.p_operation_id === hoopOperation) {
       hoopReceiptChecks++;
+      delayHoopReadback = true;
       return route.fulfill({ headers, json: {
         operation_id: hoopOperation, session: { id: practice.id }, count: entry.observations.filter(row => row.note?.startsWith(hoopKey)).length,
       } });
+    }
+    if (name === "web_session_state" && delayHoopReadback) {
+      delayHoopReadback = false;
+      // Let the five-second background poll fire during the manager's save confirmation.
+      await new Promise(resolve => setTimeout(resolve, 5500));
     }
     if (name === "web_save_practice_station") {
       expect(args.p_device_id).toMatch(/^[0-9a-f-]{36}$/);
@@ -1396,7 +1403,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page.getByRole("button", { name: "Check hoop save", exact: true }).click();
   await expect(
     page.getByText(hoopLabel + " saved to practice.", { exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({timeout: 12000});
   await expect(saveHoop).toBeDisabled();
   expect(hoopRequests).toBe(2);
   expect(hoopReceiptChecks).toBe(1);
