@@ -469,9 +469,9 @@ export function OwnerApplications({
             {row.first_name} {row.last_name}
           </h4>
           <p>
-            Requested {row.requested_role} · {row.status}. Email verified when
-            requested: {row.verified_email}.
+            Requested <span className="request-value">{row.requested_role}</span> · <span className="request-value">{row.status}</span>
           </p>
+          <p>Verified email: {row.verified_email}</p>
           {row.current_verified_email !== row.verified_email && (
             <p>
               Current verified contact:{" "}
@@ -522,8 +522,9 @@ export function OwnerApplications({
                   </button>
                 </div>
               )}
+              <hr className="decision-rule" />
               <label className="field">
-                Role for {row.first_name} {row.last_name}
+                Role to approve
                 <select
                   value={roles[row.id] ?? row.requested_role}
                   onChange={(e) => {

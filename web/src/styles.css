@@ -2681,3 +2681,19 @@ thead button.stat-sort {
 .profile-identity p { margin:3px 0; }
 .profile-identity .muted { margin-top:12px; }
 .personal-profile .account-strip { margin-top:28px; padding:16px 0; border-top:1px solid var(--border); display:flex; flex-wrap:wrap; gap:12px; }
+
+#access-requests article.create-form {box-sizing:border-box;max-width:44rem;padding:clamp(16px,3vw,26px);display:block;line-height:1.45}
+#access-requests article h4{font-size:1.22rem;margin:0 0 8px}
+#access-requests article p{margin:4px 0;overflow-wrap:anywhere}
+#access-requests article>p{color:var(--muted)}
+#access-requests article fieldset {min-width:0;border:0;padding:0;margin:0;border-radius:0}
+#access-requests article label.field{display:grid;gap:6px;margin:0 0 10px;max-width:26rem}
+#access-requests article select{width:100%;min-height:44px}
+#access-requests article label.check{display:flex;gap:12px;align-items:center;min-height:44px;margin:16px 0 0}
+#access-requests article label.check input{width:22px;height:22px;flex:none;margin:0}
+#access-requests article .actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 0;padding:0}
+#access-requests article button{min-height:44px}
+
+#access-requests .decision-rule {border:0;border-top:1px solid var(--border);margin:18px 0}
+#access-requests article label.field+p {max-width:55ch}
+#access-requests .request-value {text-transform:capitalize}
