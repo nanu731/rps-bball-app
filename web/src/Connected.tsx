@@ -1386,7 +1386,7 @@ function SharedTeam({
       setBusy(false);
     }
   };
-  const adminCommand = async (name: string, args: Record<string, unknown>) => {
+  const adminCommand = async (name: string, args: Record<string, unknown>, receipt = "Team access updated.") => {
     if (busyRef.current || adminLocked || !access) return false;
     busyRef.current = true;
     setBusy(true);
@@ -1402,7 +1402,7 @@ function SharedTeam({
       });
       sessionStorage.removeItem(adminKey);
       setAdminAttempt(null);
-      setAdminReceipt("Team access updated.");
+      setAdminReceipt(receipt);
       await load();
       setMembers(
         await server.rows(
@@ -1670,13 +1670,15 @@ function SharedTeam({
           {access.is_owner && <button className="settings-section" aria-expanded={showRequests} onClick={() => setShowRequests(!showRequests)}>Signup requests</button>}
           {access.is_owner && (showRequests || manage) && <div hidden={!showRequests}>
             <OwnerApplications
+              key={access.access_revision}
               server={server}
               team={team.id}
               revision={access.access_revision}
               locked={busy || adminLocked}
               roster={roster}
               onReview={(args) =>
-                adminCommand(args.p_player_id ? "web_approve_linked_player" : "web_review_join_request", args).then(() => {})
+                adminCommand(args.p_player_id ? "web_approve_linked_player" : "web_review_join_request", args,
+                  args.p_approve ? `Approved as ${({coach:"Coach", manager:"Manager", player:"Player"})[args.p_role as "coach" | "manager" | "player"]}` : "Request declined").then(() => {})
               }
               onRetry={(args) => adminCommand("web_retry_join_notice", args)}
               onDenied={conceal}

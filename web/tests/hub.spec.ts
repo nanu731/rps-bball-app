@@ -41,6 +41,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
     const players: {id:string; first_name:string; last_name:string; display_name:string; number:string; version:number}[] = [];
     if (role === "player") players.push({ id: "sample-player", first_name: "Sample", last_name: "Player", display_name: "Sample Player", number: "12", version: 1 });
     let hasRosterLink = role === "player";
+    let approved = false;
     const posts = [
       {
         id: "test-post",
@@ -67,6 +68,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
         : role === "reviewer"
           ? ["stats.review"]
           : [];
+      if (name === "web_review_join_request") { approved = true; return route.fulfill({json: {}, headers}); }
       if (name === "web_post_announcement") {
         expect(staff).toBe(true);
         const args = request.postDataJSON();
@@ -114,7 +116,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
           capabilities,
           can_propose_stats: staff,
           is_owner: role === "owner",
-          access_revision: 1,
+          access_revision: approved ? 2 : 1,
         },
         web_roster: { can_edit: canEditRoster, players },
         web_stats_export_access: { allowed: role === "owner" || role === "coach" },
@@ -122,7 +124,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
         games: [],
         roster_entries: [],
         roster_entry_revisions: [],
-        team_administrator_identities: [], team_memberships: [], web_list_join_requests: [],
+        team_administrator_identities: [], team_memberships: [], web_list_join_requests: [{ id:"request", user_id:"applicant", revision:approved?2:1, first_name:"Test", last_name:"Manager", requested_role:"manager", verified_email:"manager@example.invalid", current_verified_email:"manager@example.invalid", status:approved?"approved":"pending", confirmed_role:approved?"manager":null }],
         web_seasons: [],
         web_season_games: [],
         team_player_accounts: hasRosterLink ? [{player_id:"sample-player"}] : [],
@@ -160,8 +162,14 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
       const grouping = page.getByRole("button", {name: "Game seasons"});
       await expect(grouping).toHaveCount(0);
       await goToTeamPage(page, "Settings");
-      await expect(grouping).toHaveCount(0);
+      await expect(grouping).toBeVisible();
       await page.getByRole("button", {name: "Signup requests", exact: true}).click();
+      const row = page.locator("#access-requests article").filter({hasText:"Test Manager"});
+      await row.getByRole("checkbox").check();
+      await row.getByRole("button", {name:"Approve selected role"}).click();
+      await expect(page.getByText("Approved as Manager", {exact:true})).toBeVisible();
+      await expect(row).toContainText("Confirmed role: manager");
+      await expect(page.locator("#access-requests .page-skeleton")).toHaveCount(0);
       await grouping.click();
       await expect(page.getByLabel("Season name")).toBeVisible();
       return;
