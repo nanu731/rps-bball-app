@@ -9,6 +9,7 @@ import type { NavigationGuard } from "./ui.tsx";
 type RosterPlayer = {
   id: string;
   display_name: string;
+  account_linked?: boolean;
   number: string;
   version: number;
   first_name: string | null;
@@ -87,6 +88,12 @@ export function Roster({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [retiring, setRetiring] = useState<RosterPlayer | null>(null);
+  const [profileId, setProfileId] = useState("");
+  const profile = data?.players.find(player => player.id === profileId);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (profile && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [profile]);
   const writing = useRef(false);
   const duplicate = !!draft && !!data && rosterDuplicate(draft, data.players.filter((p) => p.id !== draft.id));
   const original = data?.players.find(player => player.id === draft?.id);
@@ -404,6 +411,7 @@ export function Roster({
           <ul className="ledger-rows roster-list">
             {data.players.map((player) => (
               <li className="roster-row" key={player.id}>
+                <button type="button" className="roster-profile-link" aria-label={`Open profile for ${player.display_name}`} onClick={() => setProfileId(player.id)}>
                 <span className="roster-number">#{player.number}</span>
                 {player.photo ? (
                   <img
@@ -418,6 +426,8 @@ export function Roster({
                   </span>
                 )}
                 <strong>{player.display_name}</strong>
+                <span aria-hidden="true">›</span>
+                </button>
                 {player.id===ownPlayer && <button type="button" onClick={onPersonal}>My stats</button>}
                 {data.can_edit && (
                   <div className="actions"><button
@@ -434,6 +444,12 @@ export function Roster({
             ))}
           </ul>
         ))}
+      {profile && <dialog ref={dialog} className="roster-profile-dialog" aria-labelledby="roster-profile-name" onClose={() => setProfileId("")}>
+        <h2 id="roster-profile-name">{profile.display_name}</h2>
+        <dl><dt>Jersey number</dt><dd>#{profile.number}</dd>
+          <dt>Account</dt><dd>{profile.account_linked === undefined ? "Status unavailable" : profile.account_linked ? "Linked" : "Not linked"}</dd></dl>
+        <button type="button" onClick={() => dialog.current?.close()}>Done</button>
+      </dialog>}
     </section>
   );
 }

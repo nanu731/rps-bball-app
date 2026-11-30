@@ -1966,6 +1966,22 @@ button {
   padding: 7px 12px;
   border-bottom: 1px solid var(--border);
 }
+.roster-row > button.roster-profile-link {
+  grid-column: 1 / 4;
+  display: grid;
+  grid-template-columns: minmax(2.5rem,max-content) 36px 1fr auto;
+  gap: 12px;
+  padding: 0;
+  text-align: left;
+  color: var(--text);
+}
+.roster-row:has(> .roster-profile-link:last-child) .roster-profile-link { grid-column: 1 / -1; }
+.roster-profile-dialog { width: min(360px, 90vw); padding: 24px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; }
+.roster-profile-dialog::backdrop { background: #0009; }
+.roster-profile-dialog h2 { margin: 0 0 20px; }
+.roster-profile-dialog dl { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin: 0 0 22px; }
+.roster-profile-dialog dt { color: var(--muted); }
+.roster-profile-dialog dd { margin: 0; font-weight: 650; }
 .roster-row .roster-avatar { width: 36px; height: 36px; }
 .roster-row .roster-number { color: var(--text); font: bold 1.25rem var(--display); }
 .roster-row > button, .roster-row > .actions button { color: var(--accent); border-color: transparent; background: transparent; }
