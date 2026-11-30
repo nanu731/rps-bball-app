@@ -2153,6 +2153,9 @@ test("two staff marking the same activity can keep logging and correct the activ
   await actualRow.getByRole("button", {name:"Save change"}).click();
   await expect(manager.locator(".practice-day").getByText("Cooldown", {exact:true})).toBeVisible();
   await manager.getByRole("button", {name:"End practice",exact:true}).click();
+  await manager.getByRole("button",{name:"Keep practice open"}).click();
+  await manager.getByRole("button", {name:"End practice",exact:true}).click();
+  await manager.getByRole("button",{name:"Confirm end practice"}).click();
   const report = page.getByRole("region", {name:"Practice report",exact:true});
   await expect(report).toBeVisible({timeout:15000});
   await expect(report.getByRole("listitem")).toHaveCount(2);

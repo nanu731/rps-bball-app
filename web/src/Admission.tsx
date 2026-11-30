@@ -321,6 +321,7 @@ export function OwnerApplications({
     [links, setLinks] = useState<Record<string, string>>({}),
     [roles, setRoles] = useState<Record<string, string>>({}),
     [confirmed, setConfirmed] = useState<Record<string, boolean>>({}),
+    [declining, setDeclining] = useState<ApplicantReview | null>(null),
     [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({}),
     [noticeMessage, setNoticeMessage] = useState("");
   const active = useRef(true),
@@ -568,9 +569,13 @@ export function OwnerApplications({
                 >
                   Approve selected role
                 </button>
-                <button type="button" onClick={() => void review(row, false)}>
+                {declining?.id === row.id && declining.revision === row.revision ? <div role="group" aria-label="Confirm decline">
+                  <p>Decline {row.first_name} {row.last_name}’s request for {row.requested_role} access ({row.verified_email})?</p>
+                  <button type="button" onClick={() => setDeclining(null)}>Keep pending</button>
+                  <button type="button" onClick={() => { setDeclining(null); void review(row, false); }}>Decline this request</button>
+                </div> : <button type="button" onClick={() => setDeclining(row)}>
                   Decline request
-                </button>
+                </button>}
               </div>
             </fieldset>
           ) : (

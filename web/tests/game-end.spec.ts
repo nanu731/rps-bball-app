@@ -197,6 +197,10 @@ test("game managers review zero-stat players, see the partial receipt and reconc
   const end = region.getByRole("button", { name: "End game", exact: true });
   await end.click();
   const dialog = page.getByRole("dialog", { name: "Confirm end game" });
+  await dialog.getByRole("button",{name:"Keep recording"}).click();
+  await expect(dialog).toBeHidden();
+  expect(ended).toBe(false);
+  await end.click();
   const confirm = dialog.getByRole("button", { name: "Confirm end game" });
   await expect(confirm).toBeDisabled();
   const participation = dialog.getByRole("group", { name: bench.name });

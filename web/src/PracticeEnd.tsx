@@ -4,10 +4,11 @@ import { parseShootingHoop, shootingHoopLabel } from "./practice-shooting.ts";
 import { CoreServer, ServerError } from "./server.ts";
 import type { PracticeFinishStatus } from "./SharedSpotRecorder.tsx";
 
-export function PracticeEnd({ server, team, practice, status, canEnd, disabled, plan, openStation, refresh, denied }: {
+export function PracticeEnd({ server, team, practice, date, status, canEnd, disabled, plan, openStation, refresh, denied }: {
   server: CoreServer;
   team: string;
   practice: string;
+  date: string;
   status?: PracticeFinishStatus;
   canEnd: boolean;
   disabled: boolean;
@@ -30,12 +31,12 @@ export function PracticeEnd({ server, team, practice, status, canEnd, disabled, 
       const latest = approved ?? await server.command<PracticeFinishStatus>(team, "web_practice_finish_status", { p_session_id: practice });
       if (latest.ended_at) {
         setReview(null);
-      } else if (!approved && latest.pending_hoops.length) {
+      } else if (!approved) {
         setReview(latest);
         return;
       } else {
         await server.command(team, "web_end_practice", {
-          p_session_id: practice, p_expected_revision: latest.revision, p_allow_pending: !!approved,
+          p_session_id: practice, p_expected_revision: latest.revision, p_allow_pending: latest.pending_hoops.length > 0,
           p_expected_pending: approved?.pending_hoops ?? [],
         });
         setReview(null);
@@ -61,6 +62,8 @@ export function PracticeEnd({ server, team, practice, status, canEnd, disabled, 
   if (!canEnd && !ended) return null;
   if (ended && !waiting.length) return null;
   return <section aria-label={ended ? "Hoop saves" : "Finish practice"} className="practice-end">
+    {review && !ended && <h3>End practice for {date}?</h3>}
+    {review && !ended && !waiting.length && <p>The team will see the practice report.</p>}
     {!!waiting.length && <div role="status">
       <h3>Waiting for hoop saves</h3>
       <p>{ended ? "This report shows the shots saved so far. It updates as each hoop checks in." :
@@ -77,7 +80,7 @@ export function PracticeEnd({ server, team, practice, status, canEnd, disabled, 
     {!ended && canEnd && <div className="actions">
       {review && <button type="button" disabled={busy} onClick={() => setReview(null)}>Keep practice open</button>}
       <button type="button" className="primary" disabled={disabled || busy} onClick={() => void end(review ?? undefined)}>
-        {busy ? "Checking hoop saves…" : review ? "End with saved shots" : "End practice"}
+        {busy ? "Checking hoop saves…" : review ? (waiting.length ? "End with saved shots" : "Confirm end practice") : "End practice"}
       </button>
     </div>}
   </section>;

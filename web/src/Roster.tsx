@@ -88,6 +88,7 @@ export function Roster({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [retiring, setRetiring] = useState<RosterPlayer | null>(null);
+  const [discarding, setDiscarding] = useState(false);
   const [profileId, setProfileId] = useState("");
   const profile = data?.players.find(player => player.id === profileId);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -146,6 +147,7 @@ export function Roster({
   }, [team, server, actor]);
 
   const edit = (player?: RosterPlayer) => {
+    setDiscarding(false);
     setError("");
     setMessage("");
     setDraft({
@@ -345,15 +347,14 @@ export function Roster({
               <button type="submit" className="primary">
                 {busy === "Saving player…" ? busy : duplicate ? "Save player anyway" : "Save player"}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft(null);
-                  setError("");
-                }}
-              >
-                Cancel
-              </button>
+              {discarding && changed ? <div role="group" aria-label="Discard unsaved roster edits">
+                <p>Discard your unsaved changes to this player?</p>
+                <button type="button" onClick={() => setDiscarding(false)}>Keep editing</button>
+                <button type="button" onClick={() => { setDraft(null); setError(""); }}>Discard changes</button>
+              </div> : <button type="button" onClick={() => {
+                if (changed) setDiscarding(true);
+                else { setDraft(null); setError(""); }
+              }}>Cancel</button>}
               {draft.version !== null && <button type="button" className="quiet-action" onClick={() => {
                 const player = data.players.find(player => player.id === draft.id);
                 if (player) { setRetiring(player); setError(""); setMessage(""); }

@@ -986,7 +986,7 @@ export function WebSessions({
   }
   const refreshList = () => { void loadList(); if (!chartGame) onPracticeList(false); };
   const endPractice = current && withClock?.kind === "practice" && (
-    <PracticeEnd key={scope} server={server} team={team} practice={current.id} status={finishStatus}
+    <PracticeEnd key={scope} server={server} team={team} practice={current.id} date={practiceDate(current.session_date)} status={finishStatus}
                         plan={withClock.plan} canEnd={canManagePractice && shareOnSave} disabled={busy || dirty || unsharedPractice || !!pending}
                         openStation={canUseHoop ? resumeStation : undefined} refresh={async () => { await state(current.id, false, true); }} denied={onDenied} />
   );
