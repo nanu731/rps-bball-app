@@ -1329,15 +1329,27 @@ test("team results, recording, roster and saved plan sharing", async ({
   });
   await page.setViewportSize({ width: 820, height: 1180 });
   await goToTeamPage(page, "Practices");
-  await page.getByRole("button", { name: /^TEST ONLY plan / }).click();
+  await page.getByRole("button", { name: "Add practice", exact:true }).click();
+  await expect(page.getByRole("textbox", {name:/practice name/i})).toHaveCount(0);
+  await page.getByLabel("Date",{exact:true}).fill(practice.session_date);
+  await page.getByRole("button", {name:"Open practice",exact:true}).click();
+  await expect(page.getByRole("heading", {name:"Saturday, January 3, 2037"})).toBeVisible();
   await expect(page.getByRole("button", { name: /Share saved builder plan|Request a correction|Send for review/ })).toHaveCount(0);
   const timeline = page.getByRole("region", {name:"Practice activities",exact:true});
+  await timeline.getByRole("button",{name:"Add activity",exact:true}).click();
   await timeline.getByRole("button",{name:"Add 12 minute shooting"}).click();
   await expect(timeline.getByText("12 minute shooting added.")).toBeVisible();
   expect(shareRequests).toBe(1);
   await expect(page.getByRole("button", {name:"Activity stats",exact:true})).toHaveCount(0);
-  const recordHoop = timeline.getByRole("button", {name: /(?:Record|Resume) at a hoop/});
+  await timeline.getByRole("button",{name:"Add activity",exact:true}).click();
+  await timeline.getByRole("button",{name:"Add 25 minute shooting"}).click();
+  const station = (minutes: number) => timeline.getByRole("listitem").filter({has:page.locator("strong").filter({hasText:minutes+" minute shooting"})}).getByRole("button",{name:/(?:Record|Resume) at a hoop/});
+  await station(25).click();
+  await expect(page.getByRole("heading",{name:"25 minute shooting",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Back to practice",exact:true}).click();
+  const recordHoop = station(12);
   await recordHoop.click();
+  await expect(page.getByRole("heading",{name:"12 minute shooting",exact:true})).toBeVisible();
   const saveHoop = page.getByRole("button", {
     name: "Save hoop to practice",
     exact: true,
@@ -1382,6 +1394,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
     .click();
+  await timeline.getByRole("button",{name:"Add activity",exact:true}).click();
   await timeline.getByLabel("Activity name", {exact:true}).fill("Scrimmage");
   await timeline.getByRole("button", {name:"Log as done",exact:true}).click();
   await expect(timeline.getByText("Scrimmage", {exact:true})).toBeVisible();
@@ -1390,7 +1403,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Back to practices", exact: true })
     .click();
-  await page.getByRole("button", { name: /^TEST ONLY plan / }).click();
+  await page.getByRole("button", { name: /Open practice/ }).click();
   await expect(timeline.getByText("Scrimmage", { exact: true })).toBeVisible();
   await recordHoop.click();
   await expect(

@@ -248,11 +248,19 @@ async function openGameCharts(page: Page) {
     .getByRole("button", { name: "Game shot recording", exact: true })
     .click();
 }
+const practiceDates = new Map<string,string>();
+const dateHeading = (date:string) => new Date(date+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
 async function openShared(
   page: Page,
   title: string,
   kind: "practice" | "game" = "practice",
 ) {
+  const date = practiceDates.get(title);
+  if (kind === "practice" && date) {
+    await page.locator(".practice-date-row").filter({has:page.locator(`time[datetime="${date}"]`)}).click();
+    await expect(page.getByRole("heading",{name:dateHeading(date),exact:true})).toBeVisible();
+    return;
+  }
   if (kind === "game") await openGameCharts(page);
   await page
     .getByRole("button", { name: new RegExp("^" + title + " ") })
@@ -276,9 +284,9 @@ async function createShared(
       .fill(title);
   } else {
     await page.getByRole("button", { name: "Add practice", exact: true }).click();
-    await page
-      .getByRole("textbox", { name: "Practice name (optional)", exact: true })
-      .fill(title);
+    const date = new Date(Date.UTC(2050,0,1) + Math.floor(Math.random()*36500)*86400000).toISOString().slice(0,10);
+    practiceDates.set(title,date);
+    await page.getByLabel("Date",{exact:true}).fill(date);
   }
   const response = page.waitForResponse(
     (r) =>
@@ -1943,13 +1951,13 @@ test("a date is enough to create a practice and the same date offers the saved p
   await page.getByRole("button", {name: "Create practice"}).click();
   const response = await create;
   expect(response.ok()).toBe(true);
-  expect((await response.json()).session).toMatchObject({title:"Practice", session_date:date});
-  await expect(page.getByRole("heading", {name:"Practice",exact:true})).toBeVisible();
+  expect((await response.json()).session).toMatchObject({title:dateHeading(date), session_date:date});
+  await expect(page.getByRole("heading", {name:dateHeading(date),exact:true})).toBeVisible();
   await page.getByRole("button", {name:"Back to practices"}).click();
   await addPractice.click();
   await page.getByLabel("Date", {exact: true}).fill(date);
-  await page.getByRole("button", {name:"Open existing practice"}).click();
-  await expect(page.getByRole("heading", {name:"Practice",exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"Open practice",exact:true}).click();
+  await expect(page.getByRole("heading", {name:dateHeading(date),exact:true})).toBeVisible();
 });
 
 test("signed manager keeps rejected corrections and restores a backed-up corrupt hoop", async ({ page, browser }) => {

@@ -26,6 +26,7 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
   const effective = currentObservations(session.observations);
   const { actual, activities, lastLog, started } = practiceActivities(session, effective.filter(isSpotObservation),
     new Set(readShots(effective, session.observations).map(shot => shot.id)));
+  const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [receipt, setReceipt] = useState("");
   const [error, setError] = useState("");
@@ -45,6 +46,7 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
     try {
       if (await work()) {
         setReceipt(message);
+        setAdding(false);
         setEditing("");
         if (clearName) { setName(""); input.current?.focus(); }
       } else setError("The change hasn’t been confirmed. Check the save message before trying again.");
@@ -140,8 +142,10 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
   for (const item of actual) labels.set(item.name, (labels.get(item.name) ?? 0) + 1);
   const sequence = new Map<string, number>();
   return <section className="practice-day" aria-label={ended ? "Practice report" : "Practice activities"}>
-    <h2>{ended ? "Practice report" : "Activities"}</h2>
-    {!ended && onAddPlannedActivity && <section aria-label="Add an activity">
+    <div className="section-heading"><h2>{ended ? "Practice report" : "Activities"}</h2>
+      {!ended && onAddPlannedActivity && <button type="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Close" : "Add activity"}</button>}
+    </div>
+    {!ended && adding && onAddPlannedActivity && <section aria-label="Add an activity">
       <form className="actions" onSubmit={e => { e.preventDefault(); if (actual.length && onAddActivity) logNow(); else addPlan(name); }}>
         <label className="field">Activity name<input ref={input} value={name} maxLength={100}
           placeholder="e.g. Stretches" onChange={e => setName(e.target.value)} /></label>
@@ -164,7 +168,7 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
           const label = item?.done?.note ?? shootingPlanName(row);
           return <li className="observation" key={row.id}>
             <div className="section-heading">
-              <strong>{label}</strong>
+              <strong><span className="practice-step">{index + 1}</span>{label}</strong>
               <div className="actions">
                 {drill && (onOpenHoop || hoopNeedsSave) && <button type="button" disabled={busy || !onOpenHoop}
                   onClick={() => onOpenHoop?.(drill)}>{started.has(row.id) ? "Resume at a hoop" : "Record at a hoop"}</button>}

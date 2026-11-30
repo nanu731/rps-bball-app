@@ -1,7 +1,6 @@
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { GameEnd } from "./GameEnd.tsx";
 import type { GameSeats } from "./GameAssignments.tsx";
-import { readPreference, rememberPreference } from "./team-tools.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
 import { PracticeEnd } from "./PracticeEnd.tsx";
@@ -56,6 +55,19 @@ type WebRow = {
   edit_requested_by: string | null;
   contributors: string[];
 };
+function practiceDate(date: string, options: Intl.DateTimeFormatOptions = {weekday:"long", month:"long", day:"numeric", year:"numeric"}) {
+  return new Date(date + "T12:00:00").toLocaleDateString("en-US", options);
+}
+
+// Two iPads creating the same open practice must choose the same primary key.
+async function practiceKey(team: string, date: string, ended: string[]) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode([team, date, ...ended.sort()].join("/")));
+  const bytes = new Uint8Array(digest, 0, 16);
+  bytes[6] = (bytes[6] & 15) | 128;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
 type Document = { schema: 1; session: Omit<Session, "manual" | "clock"> };
 type Reply = {
   session: WebRow;
@@ -178,8 +190,6 @@ export function WebSessions({
   onPracticeList: (returning: boolean) => void;
   onBackToGame: () => void;
 }) {
-  const filterKey=`teamstats-practices:${server.namespace}:${team}:${actor}`;
-  const [upcomingMode,setUpcomingMode]=useState(()=>["Upcoming","Past"].includes(readPreference(filterKey))?readPreference(filterKey):"All");
   const [creating, setCreating] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const followedSession=useRef("");
@@ -540,6 +550,18 @@ export function WebSessions({
       if (e instanceof ServerError && !e.uncertain) {
         clearPending();
       }
+      if (isCreate(action) && document?.session.kind === "practice" && e instanceof ServerError &&
+          !e.uncertain && ["23505","PT409"].includes(e.code)) {
+        try {
+          const matches = await server.rows<WebRow>("web_sessions", "*", {team_id:team, id:sessionID});
+          if (matches.some(row => row.kind === "practice" && row.session_date === document.session.date && !row.practice_ended_at)) {
+            setCreating(false);
+            setSelected(sessionID);
+            await state(sessionID);
+            return true;
+          }
+        } catch (readError) { fail(readError); return false; }
+      }
       fail(e);
       return false;
     } finally {
@@ -727,10 +749,12 @@ export function WebSessions({
   const listedRows = chartGame
     ? rows.filter((row) => row.kind === "game" && row.game_id === chartGame.id)
     : rows.filter((row) => row.kind === "practice");
-  const samePractice = !chartGame && listedRows.find(row => row.session_date === date && row.title.trim().toLowerCase() === (title.trim() || "Practice").toLowerCase());
-  const today=new Date().toLocaleDateString("en-CA");
-  const nextPractice=chartGame?undefined:listedRows.filter(r=>!r.practice_ended_at && r.session_date>=today).sort((a,b)=>a.session_date.localeCompare(b.session_date))[0];
-  const visibleRows=chartGame || upcomingMode==="All"?listedRows:listedRows.filter(r=>upcomingMode==="Upcoming"?r.session_date>=today:r.session_date<today);
+  const samePractice = listedRows.find(row => row.kind === "practice" && row.session_date === date && !row.practice_ended_at);
+  const openPractice = (row: WebRow) => {
+    setCreating(false);
+    setSelected(row.id);
+    void state(row.id);
+  };
   useEffect(()=>{
     const target = chartGame ? initialChartSession : initialPractice;
     if (!target || !available || pending || followedSession.current === target) return;
@@ -998,16 +1022,36 @@ export function WebSessions({
             <section aria-label={chartGame ? "Set up shot recording" : "New practice"}>
               <form
                 className="create-form"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
                   try {
-                    if (samePractice && !window.confirm(`Create another “${samePractice.title}” on ${date}?`)) return;
+                    if (gate.current || pending) return;
+                    let practiceID: string | undefined;
+                    if (!chartGame) {
+                      gate.current = true;
+                      setBusy(true);
+                      try {
+                        const day = await server.rows<WebRow>("web_sessions", "*", {team_id: team, kind: "practice", session_date: date}, "id");
+                        const existing = day.find(row => row.kind === "practice" && row.session_date === date && !row.practice_ended_at);
+                        if (existing) {
+                          setCreating(false);
+                          setSelected(existing.id);
+                          await state(existing.id);
+                          return;
+                        }
+                        practiceID = await practiceKey(team, date, day.filter(row => row.practice_ended_at).map(row => row.id));
+                      } finally {
+                        gate.current = false;
+                        setBusy(false);
+                      }
+                    }
                     const s = newSession(
                       chartGame ? "game" : "practice",
-                      title.trim() || chartGame?.opponent || "Practice",
+                      chartGame ? title.trim() || chartGame.opponent : practiceDate(date),
                       chartGame?.date ?? date,
                       roster.map(({id,name,version,number}) => ({id,name,version,number})),
                     );
+                    if (practiceID) s.id = practiceID;
                     if (chartGame) { s.venue = chartGame.home_away; s.season = chartGame.game_type; }
 
                     if (chartGame && (chartGame.game_roster || useBoxShooting) && !existingBoxChart)
@@ -1037,15 +1081,15 @@ export function WebSessions({
                       />
                     </label>
                   )}
-                  <label className="field">
-                    {chartGame ? "Chart name" : "Practice name (optional)"}
+                  {chartGame && <label className="field">
+                    Chart name
                     <input
                       placeholder={chartGame ? chartGame.opponent : "Practice"}
                       maxLength={100}
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                     />
-                  </label>
+                  </label>}
                 </div>
                 {chartGame && !chartGame.game_roster &&
                   (existingBoxChart ? (
@@ -1062,13 +1106,9 @@ export function WebSessions({
                       Use this chart for box-score shooting
                     </label>
                   ))}
-                {samePractice && <Notice>
-                  This practice is already listed for {date}.
-                  <button type="button" disabled={busy || !!pending} onClick={() => {cancelCreate(); setSelected(samePractice.id); void state(samePractice.id);}}>Open existing practice</button>
-                </Notice>}
                 <div className="actions">
                   <button type="submit" className="primary" disabled={busy || !!pending}>
-                    {chartGame ? "Create team shot chart" : "Create practice"}
+                    {chartGame ? "Create team shot chart" : samePractice ? "Open practice" : "Create practice"}
                   </button>
                   {(!chartGame || listedRows.length > 0) && <button type="button" disabled={busy || !!pending} onClick={cancelCreate}>
                     Cancel
@@ -1079,50 +1119,28 @@ export function WebSessions({
           )}
           {!chartGame && available && !showCreate && <>
             {!pending && practiceWork}
-            {(upcomingMode !== "All" || (listedRows.some(r => r.session_date < today) && listedRows.some(r => r.session_date >= today))) && <Tabs items={["All","Upcoming","Past"]} value={upcomingMode} label="Practice date filter" onChange={next=>{setUpcomingMode(next);rememberPreference(filterKey,next);}}/>}
+
           </>}
           {available && !showCreate && (
             <section
               aria-label={chartGame ? "Game shot charts" : "Team practices"}
             >
-              {visibleRows.length > 0 ? (
-                <div className="ledger-rows">
-                  {visibleRows.map((row) => (
-                    <button
-                      type="button"
-                      key={row.id}
-                      className="session-row"
-                      onClick={() => {
-                        setSelected(row.id);
-                        void state(row.id);
-                      }}
-                    >
-                      <span className="session-title">
-                        <strong>{row.title}</strong>
-                        <small>
-                          {row.session_date} ·{" "}
-                          {row.id === nextPractice?.id && !row.practice_ended_at ? "Next practice" : row.kind === "practice" ? "Practice" : "Game"}
-                        </small>
-                      </span>
-                      <span>
-                        {row.kind === "practice"
-                          ? (row.practice_ended_at ? "View practice report" : "Open practice")
-                          : row.recorder_user_id === actor &&
-                              can("sessions.record")
-                            ? "Record shots"
-                            : "Open game"}
-                      </span>
-                      {row.kind === "game" && row.accepted_snapshot_id && <span className="badge">Shared with team</span>}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p>
-                  {chartGame
-                    ? "No shot charts for this game yet."
-                    : (listedRows.length ? "No practices match this date filter." : "No practices yet.")}
-                </p>
-              )}
+              {!listedRows.length && <p>{chartGame ? "No shot charts for this game yet." : "No practices yet."}</p>}
+              {(chartGame ? [{heading:"", list:listedRows}] : [
+                {heading:"Open practices", list:listedRows.filter(row => !row.practice_ended_at)},
+                {heading:"Practice reports", list:listedRows.filter(row => row.practice_ended_at).reverse()},
+              ]).filter(group => group.list.length).map(group => <div key={group.heading}>
+                {group.heading && <h3>{group.heading}</h3>}
+                {group.list.map(row => <button key={row.id} type="button" className={chartGame ? "session-row" : "session-row practice-date-row"} onClick={() => openPractice(row)}>
+                  {chartGame ? <span className="session-title"><strong>{row.title}</strong><small>{row.session_date} · Game</small></span> :
+                    <span className="practice-date-name"><time dateTime={row.session_date}>{practiceDate(row.session_date,{month:"short"})}<b>{Number(row.session_date.slice(-2))}</b></time>
+                      <strong>{practiceDate(row.session_date,{weekday:"long"})} · {row.session_date.slice(0,4)}</strong></span>}
+                  <span>{chartGame ? (row.recorder_user_id === actor && can("sessions.record") ? "Record shots" : "Open game") :
+                    row.practice_ended_at ? "View report" : "Open practice"}</span>
+                  {chartGame && row.accepted_snapshot_id && <span className="badge">Shared with team</span>}
+                </button>)}
+              </div>)}
+
             </section>
           )}
           {!showCreate && (chartGame || !available || error) && <button type="button" disabled={busy} onClick={refreshList}>
@@ -1158,12 +1176,10 @@ export function WebSessions({
           </button>
           {reply && (
             <>
-              <div className="session-banner">
+              <div className={chartGame ? "session-banner" : "practice-date-heading"}>
                 <div>
-                  <h2>{current!.title}</h2>
-                  <p>
-                    {current!.session_date} · {current!.kind}
-                  </p>
+                  <h2>{chartGame ? current!.title : practiceDate(current!.session_date)}</h2>
+                  {chartGame && <p>{current!.session_date} · {current!.kind}</p>}
                 </div>
                 {current!.accepted_snapshot_id && <span>Shared with team</span>}
               </div>
