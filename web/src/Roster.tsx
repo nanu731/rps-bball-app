@@ -64,7 +64,52 @@ async function preparePhoto(file: File) {
   }
 }
 
+function AccountLink({ server, team, player, onLinked, onDenied }: {
+  server: CoreServer; team: string; player: RosterPlayer;
+  onLinked: (email: string) => void; onDenied: () => void;
+}) {
+  const [choices, setChoices] = useState<{revision:number; accounts:{id:string; name:string; email:string}[]} | null>(null);
+  const [selected, select] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const account = choices?.accounts.find(a => a.id === selected);
+  async function act() {
+    if (busy) return;
+    setError("");
+    setBusy(account ? "Linking…" : "Loading accounts…");
+    try {
+      if (choices && account) {
+        await server.command(team, "team_link_player_account", {
+          p_player_id: player.id, p_user_id: account.id, p_expected_access_revision: choices.revision,
+        });
+        onLinked(account.email);
+      } else {
+        setChoices(await server.command<NonNullable<typeof choices>>(team, "web_roster_link_candidates", {}));
+      }
+    } catch (problem) {
+      setChoices(null);
+      select("");
+      if (problem instanceof ServerError && ["401","403","42501","account_changed"].includes(problem.code)) onDenied();
+      else setError(problem instanceof ServerError && problem.uncertain
+        ? "The link could not be confirmed. Reopen the roster to check." : entryError(problem));
+    } finally {
+      setBusy("");
+    }
+  }
+  return <section>
+    {choices && (choices.accounts.length ? <label className="field">Choose an approved player account
+      <select value={selected} disabled={!!busy} onChange={e => select(e.target.value)}>
+        <option value="">Choose an account</option>
+        {choices.accounts.map(a => <option key={a.id} value={a.id}>{[a.name,a.email].filter(Boolean).join(" · ")}</option>)}
+      </select></label> : <p>No approved players are waiting to be linked.</p>)}
+    {account && <p>Link {account.email} to #{player.number} {player.display_name}?</p>}
+    {error && <Notice error>{error}</Notice>}
+    {(!choices || choices.accounts.length > 0) && <button type="button" disabled={!!busy || (!!choices && !account)} onClick={() => void act()}>{busy || "Link account"}</button>}
+  </section>;
+}
+
 export function Roster({
+  accessRevision, isOwner,
   server,
   team,
   onDenied,
@@ -73,6 +118,8 @@ export function Roster({
   onPersonal,
   navigationGuard,
 }: {
+  accessRevision: number;
+  isOwner: boolean;
   server: CoreServer;
   team: string;
   onDenied: () => void;
@@ -91,6 +138,7 @@ export function Roster({
   const [discarding, setDiscarding] = useState(false);
   const [profileId, setProfileId] = useState("");
   const profile = data?.players.find(player => player.id === profileId);
+  const [linkReceipt, setLinkReceipt] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (profile && dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -144,7 +192,7 @@ export function Roster({
     void server.rows<{player_id: string}>("team_player_accounts","player_id",{team_id:team,user_id:actor},"user_id")
       .then(rows=>{if(current)setOwnPlayer(rows[0]?.player_id??"");}).catch(()=>{if(current)setOwnPlayer("");});
     return ()=>{current=false;};
-  }, [team, server, actor]);
+  }, [team, server, actor, accessRevision]);
 
   const edit = (player?: RosterPlayer) => {
     setDiscarding(false);
@@ -445,10 +493,17 @@ export function Roster({
             ))}
           </ul>
         ))}
-      {profile && <dialog ref={dialog} className="roster-profile-dialog" aria-labelledby="roster-profile-name" onClose={() => setProfileId("")}>
+      {profile && <dialog ref={dialog} className="roster-profile-dialog" aria-labelledby="roster-profile-name" onClose={() => { setProfileId(""); setLinkReceipt(""); }}>
         <h2 id="roster-profile-name">{profile.display_name}</h2>
         <dl><dt>Jersey number</dt><dd>#{profile.number}</dd>
           <dt>Account</dt><dd>{profile.account_linked === undefined ? "Status unavailable" : profile.account_linked ? "Linked" : "Not linked"}</dd></dl>
+        {isOwner && linkReceipt && <p role="status">{linkReceipt}</p>}
+        {isOwner && profile.account_linked === false && !linkReceipt && <AccountLink key={profile.id} server={server} team={team}
+          player={profile} onDenied={onDenied} onLinked={email => {
+            setLinkReceipt("Account linked · " + email);
+            setData(current => current && {...current, players: current.players.map(p => p.id === profile.id ? {...p, account_linked:true} : p)});
+            void onSaved();
+          }} />}
         <button type="button" onClick={() => dialog.current?.close()}>Done</button>
       </dialog>}
     </section>

@@ -40,7 +40,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       { api, user },
     );
     const players: {id:string; first_name:string; last_name:string; display_name:string; number:string; version:number}[] = [];
-    if (role === "player") players.push({ id: "sample-player", first_name: "Sample", last_name: "Player", display_name: "Sample Player", number: "12", version: 1 });
+    if (role === "player" || role === "owner") players.push({ id: "sample-player", first_name: "Sample", last_name: "Player", display_name: "Sample Player", number: "12", version: 1 });
     let hasRosterLink = role === "player";
     let approved = false, decisions = 0, holdList = view === "delayed list" || view === "stalled first load";
     let releaseList!: () => void;
@@ -48,6 +48,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
     let listStarted!: () => void;
     const waiting = new Promise<void>(resolve => { listStarted = resolve; });
     if (holdList) await page.clock.install();
+    let accountLinked = false;
     const posts = [
       {
         id: "test-post",
@@ -83,6 +84,12 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       if ((approved || view === "stalled first load") && name === "web_list_join_requests" && holdList) {
         listStarted();
         await delayed;
+      }
+      if (name === "team_link_player_account") {
+        expect(role).toBe("owner");
+        expect(request.postDataJSON()).toMatchObject({p_user_id:"eligible", p_player_id:"sample-player", p_expected_access_revision:2});
+        accountLinked = true;
+        return route.fulfill({json:{},headers});
       }
       if (name === "web_post_announcement") {
         expect(staff).toBe(true);
@@ -131,9 +138,10 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
           capabilities,
           can_propose_stats: staff,
           is_owner: role === "owner",
-          access_revision: approved ? 2 : 1,
+          access_revision: accountLinked ? 3 : approved ? 2 : 1,
         },
-        web_roster: { can_edit: canEditRoster, players },
+        web_roster: { can_edit: canEditRoster, players:players.map(p=>({...p,account_linked:accountLinked})) },
+        web_roster_link_candidates:{revision:2,accounts:[{id:"eligible", name:"Sample Player",email:"sample@example.invalid"}]},
         web_stats_export_access: { allowed: role === "owner" || role === "coach" },
         web_announcements: { can_post: staff, posts },
         games: [],
@@ -248,6 +256,15 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await expect(page.getByRole("button", {name:"Allow selected access"})).toBeDisabled();
       await grouping.click();
       await expect(page.getByLabel("Season name")).toBeVisible();
+      await goToTeamPage(page,"Roster");
+      await page.getByRole("button",{name:"Open profile for Sample Player"}).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button",{name:"Link account"}).click();
+      await dialog.getByLabel("Choose an approved player account").selectOption("eligible");
+      await expect(dialog.getByText("Link sample@example.invalid to #12 Sample Player?")).toBeVisible();
+      await dialog.getByRole("button",{name:"Link account"}).click();
+      await expect(dialog.getByText("Account linked · sample@example.invalid")).toBeVisible();
+      await expect(dialog.getByRole("button",{name:"Link account"})).toHaveCount(0);
       return;
     }
     if (staff) {
@@ -315,6 +332,9 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
     );
     await goToTeamPage(page, "Roster");
     if (role === "player") {
+      await page.getByRole("button",{name:"Open profile for Sample Player"}).click();
+      await expect(page.getByRole("dialog").getByRole("button",{name:"Link account"})).toHaveCount(0);
+      await page.getByRole("button",{name:"Done",exact:true}).click();
       await page.getByRole("button", { name: "My stats", exact: true }).click();
       const personal = page.locator(".team-stats");
       await expect(personal.getByRole("button", {name: "My stats", exact: true})).toHaveAttribute("aria-current", "page");

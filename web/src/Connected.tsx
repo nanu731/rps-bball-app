@@ -2109,6 +2109,8 @@ function SharedTeam({
           roster={Array.from(new Map([...revisions, ...roster].map(p => [p.id, p])).values())} onDenied={conceal} />
       ) : section === "Roster" && access ? (
         <Roster
+          accessRevision={access.access_revision}
+          isOwner={access.is_owner}
           server={server}
           team={team.id}
           onDenied={conceal}
