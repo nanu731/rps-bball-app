@@ -16,7 +16,7 @@ New authorized development: optional in-app iPad-first shot capture by one
 manager for both teams, including our player-attributed field goals, team-level
 opponent shots and side-button free throws with per-attempt results/Undo.
 [PRD.md](PRD.md#in-game-shot-recorder-amendment--2026-10-17) is canonical;
-[ADR0007](docs/adr/0007-integrated-shot-capture-and-independent-reconciliation.md)
+[ADR0007](../../adr/0007-integrated-shot-capture-and-independent-reconciliation.md)
 records the boundary. This supersedes older blanket live-tracking exclusions only
 for shot capture. Its five source slices are now implemented, with separate local
 model, signed synthetic service and rendered evidence in TESTING.md. Keep independent
@@ -390,12 +390,7 @@ For GitHub publication: use the owner-specified public repository above. No
 remote was configured at the earlier planning inspection; inspect current state
 and preserve any remote commits when connecting it.
 
-Current PDF references in the workspace root: `rpsadvstatsdraft-revised.pdf` and
-`boxscorestatsheet-revised.pdf`. Both include game type and home/away checkboxes.
-`boxscorestatsheet.pdf` remains an unchanged copy of the original template.
-A fresh local chat in this same checkout can read these files without inheriting
-the planning chat's attachment history. Future supplied files must be saved in
-the workspace if they are to be reliably shared across chats.
+The reference sheets are kept privately. Both revised forms include game type and home/away checkboxes.
 
 Before photo import: owner confirmation of the revised advanced PDF and marked
 shot/tally examples. The actual roster will be supplied later; labeled temporary

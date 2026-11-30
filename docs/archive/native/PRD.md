@@ -280,12 +280,7 @@ an assigned task. Maroon is confirmed; official hex, logo and final icon remain 
 
 Reviewed both one-page PDFs visually and through text extraction on 2026-10-08:
 
-- Advanced sheet: `/Users/narayanlekhi/Library/Messages/Attachments/36/06/54D45273-0649-483A-A926-38B60C9B299B/rpsadvstatsdraft.pdf`.
-- Box-score sheet: `/Users/narayanlekhi/Downloads/boxscorestatsheet.pdf`.
-- Unchanged workspace copy for other local chats: `boxscorestatsheet.pdf`.
-- Revised workspace forms: `rpsadvstatsdraft-revised.pdf` and
-  `boxscorestatsheet-revised.pdf`, with regular-season/playoff and our-team
-  home/away checkboxes added. Their page layouts were rendered and checked.
+The original and revised forms are kept privately. The revised forms added game type and home/away checkboxes.
 
 These are blank templates, not completed game records or verified sample data.
 Do not treat their printed players as the actual roster, or seed real school
@@ -749,7 +744,7 @@ current active membership/read authority (or owner authority). Replacement appro
 atomically advances an immutable version; archive hides ordinary access while
 retaining bytes/history, initially inspectable only by the owner.
 
-See [ADR0003](docs/adr/0003-private-game-linked-scouting-reports.md) for tradeoffs,
+See [ADR0003](../../adr/0003-private-game-linked-scouting-reports.md) for tradeoffs,
 revocation/retry/capacity safeguards. Native file validation/source tests may
 proceed; actual upload remains unimplemented and blocked by trusted private
 storage/validation/transfer-capacity/$0 acceptance. A5 MiB product ceiling does

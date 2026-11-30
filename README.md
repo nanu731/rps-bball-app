@@ -25,3 +25,16 @@ For step-by-step iPad instructions, open the [player guide](docs/team-member-gui
 For a game, open **Stats → Game stats** and filter the chart by shot type or outcome. To see how you shot at practice, open **Stats → My stats → Practice shot charts**. Choose a shooting drill and a practice date, or choose **All shooting drills** and **All practice dates** to see your combined attempts.
 
 Coaches and the owner can use **Download stats (CSV)** to take game, season, or individual player numbers into a spreadsheet.
+
+## Development
+
+The [web app](web/README.md) contains the current browser client. [Supabase](supabase/) holds database migrations and server functions. [TeamStats](TeamStats/) contains the earlier native app.
+
+With Node.js 22.12 or later, run these commands from the repository root:
+
+```sh
+npm ci --prefix web --ignore-scripts
+npm --prefix web run dev
+```
+
+See the [web development guide](web/README.md) for configuration and tests, and [architecture decisions](docs/adr/) for technical background.

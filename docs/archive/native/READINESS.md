@@ -39,9 +39,9 @@ choosing notification policy does not implement them. Full shared-data offline
 synchronization remains deferred. No bootstrap, production action, real-record
 export or original-app replacement is part of this preparation.
 
-Detailed evidence: [TESTING.md](TESTING.md), [exports.md](supabase/exports.md),
-[NETWORK.md](NETWORK.md), [OPERATIONS.md](OPERATIONS.md),
-[RECOVERY.md](RECOVERY.md), [PRD.md](PRD.md).
+Detailed evidence: [TESTING.md](../../../TESTING.md), [exports.md](../../../supabase/exports.md),
+[NETWORK.md](../../../NETWORK.md), [OPERATIONS.md](../../../OPERATIONS.md),
+[RECOVERY.md](../../../RECOVERY.md), [PRD.md](PRD.md).
 
 ## Manual-pilot preparation2026-10-17
 
