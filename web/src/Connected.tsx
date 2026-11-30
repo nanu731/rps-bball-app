@@ -1,3 +1,4 @@
+import { rosterLabels } from "./domain.ts";
 import { DialogBack, ActionDialog as ReceiptDialog } from "./Dialog.tsx";
 import { confirmAction } from "./Dialog.tsx";
 import { PageMemory, PageSkeleton } from "./PageMemory.tsx";
@@ -1294,6 +1295,8 @@ function SharedTeam({
       ]);
       if (g !== generation.current) return;
       setAccess(a);
+      const labels = players.map(p => ({id:p.id, name:p.display_name, number:p.jersey_number, version:p.version}));
+      for (const game of list) if (game.game_roster) game.game_roster = rosterLabels(game.game_roster, labels);
       setGames(list);
       setGame(previous => previous && (list.find(item => item.id === previous.id) ?? previous));
       setChartGame(previous => previous && (list.find(item => item.id === previous.id) ?? previous));
@@ -2180,6 +2183,7 @@ function SharedTeam({
           team={team.id}
           actor={actor}
           access={access}
+          displayRoster={Array.from(new Map([...revisions, ...roster].map(p => [p.id,p])).values())}
           roster={chartGame?.game_roster ?? roster}
           onDenied={conceal}
           navigationGuard={navigationGuard}
@@ -2612,7 +2616,7 @@ function SharedGame({
         throw Error(
           "A player’s saved roster details are unavailable. Names have not been replaced.",
         );
-      return p;
+      return rosterLabels([p], roster)[0];
     });
   const begin = (v: Version, companions: Version[] = paired) => {
     try {
@@ -2952,7 +2956,7 @@ function SharedGame({
             else if (await navigationGuard.current()) void openWorking("box_scores");
           }} onOpenChart={onOpenCharts} onChange={setSeats}/>}
         {access.can_propose_stats && <GameRosterAdd server={server} game={game} onChange={onRosterChange}/>}
-        <GameEnd server={server} team={game.team_id} game={game} role={boxAllowed ? "box" : null}
+        <GameEnd roster={roster} server={server} team={game.team_id} game={game} role={boxAllowed ? "box" : null}
           disabled={busy || dirty || uncertain} onDenied={onDenied}/>
       </>}
       {access.can_propose_stats && !directSave && <details>
@@ -3465,7 +3469,7 @@ function SharedGame({
                                   {changes.map((c, i) => (
                                     <tr key={i}>
                                       <th scope="row">
-                                        {rosterHistory.find(
+                                        {roster.find(p => p.id.toLowerCase() === c.record)?.name ?? rosterHistory.find(
                                           (p) =>
                                             p.id.toLowerCase() === c.record,
                                         )?.name ??

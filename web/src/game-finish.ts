@@ -1,3 +1,4 @@
+import { rosterLabels } from "./domain.ts";
 import { boxFigures, type StatLine } from "./box-score.ts";
 import { chartShooting } from "./chart-box.ts";
 import { BOX_FIELDS, BOX_SHOTS, count, type Capture, type Player } from "./domain.ts";
@@ -25,9 +26,9 @@ export type FinishedGame = {
   chart: (Receipt & { id: string; title: string; snapshot_id: string; players: Player[]; events: Capture[] }) | null;
 };
 
-export function gameFinishInput(report: FinishedGame): GameFinishInput {
+export function gameFinishInput(report: FinishedGame, roster: Player[] = []): GameFinishInput {
   return {
-    players: report.game_roster,
+    players: rosterLabels(report.game_roster, roster),
     participation: {
       ...Object.fromEntries(report.game_roster.filter(p => !!report.box && p.available === false).map(p => [p.id.toLowerCase(), "dnp" as const])),
       ...report.participation,

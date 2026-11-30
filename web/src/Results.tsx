@@ -432,7 +432,7 @@ export function Results({
           <>
             {scope === "Game" && !player && data.games[0]?.finish_report?.started && (
               <details><summary>{data.games[0].finish_report.status === "final" ? "Coach report and shooting comparison" : "Partial coach report"}</summary>
-                <GameFinishReport {...gameFinishInput(data.games[0].finish_report)} />
+                <GameFinishReport {...gameFinishInput(data.games[0].finish_report, roster)} />
               </details>
             )}
             {scope === "Season" && <p>{data.games.length} {data.games.length === 1 ? "game" : "games"} included.</p>}

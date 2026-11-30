@@ -115,6 +115,15 @@ export type Clock = {
   configured: boolean;
   length: number;
 };
+// Historical rows keep their player ID, version, and participation when labels change.
+export function rosterLabels<T extends Player>(players: T[], roster: Player[]): T[] {
+  const current = new Map(roster.map(p => [p.id.toLowerCase(), p]));
+  return players.map(p => {
+    const label = current.get(p.id.toLowerCase());
+    return label ? { ...p, name: label.name, number: label.number } : p;
+  });
+}
+
 export type Observation = {
   shooterOrder?: string[];
   id: string;

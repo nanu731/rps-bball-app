@@ -142,7 +142,7 @@ test("game managers review zero-stat players, see the partial receipt and reconc
       web_game_report: report(),
       roster_entries: roster.map((p) => ({
         id: p.id,
-        display_name: p.name,
+        display_name: p.name + " renamed",
         jersey_number: p.number,
         version: 1,
         archived_at: null,
@@ -203,7 +203,7 @@ test("game managers review zero-stat players, see the partial receipt and reconc
   await end.click();
   const confirm = dialog.getByRole("button", { name: "Confirm end game" });
   await expect(confirm).toBeDisabled();
-  const participation = dialog.getByRole("group", { name: bench.name });
+  const participation = dialog.getByRole("group", { name: bench.name + " renamed", exact:true });
   const played = participation.getByRole("radio", { name: "Played", exact: true });
   const dnp = participation.getByRole("radio", { name: "Did not play (DNP)" });
   await expect(played).not.toBeChecked();

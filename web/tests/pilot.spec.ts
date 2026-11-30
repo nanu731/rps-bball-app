@@ -753,7 +753,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     players: [
       {
         id: "42cbd8f2-3832-48c1-a9d7-1f14b19f1e81",
-        name: "Test Player",
+        name: "Original practice name",
         number: "00",
         version: 1,
       },
@@ -777,8 +777,8 @@ test("team results, recording, roster and saved plan sharing", async ({
   const rosterRow = {
     id: player.id,
     roster_id: player.id,
-    display_name: player.name,
-    jersey_number: player.number,
+    display_name: "Test Player",
+    jersey_number: "24",
     version: player.version,
   };
   let draftBox = {

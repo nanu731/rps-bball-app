@@ -1,3 +1,4 @@
+import { rosterLabels } from "./domain.ts";
 import { DialogBack, ActionDialog } from "./Dialog.tsx";
 import { useEffect, useRef, useState } from "react";
 import { entryError, type Player } from "./domain.ts";
@@ -21,6 +22,7 @@ type Props = {
   server: CoreServer;
   team: string;
   game: Game | string;
+  roster?: Player[];
   role: Role | null;
   disabled?: boolean;
   onDenied?: () => void;
@@ -44,6 +46,7 @@ function GameEndPanel({
   id,
   role,
   disabled,
+  roster = [],
   onDenied,
 }: Props & { id: string }) {
   const [report, setReport] = useState<FinishedGame | null>(null);
@@ -170,7 +173,7 @@ function GameEndPanel({
       if (current()) setBusy(false);
     }
   }
-  const input = report && gameFinishInput(report);
+  const input = report && gameFinishInput(report, roster);
   const firstToFinish = [
     report?.box && { name: "Box score", ...report.box },
     report?.chart && { name: "Shot chart", ...report.chart },
@@ -249,7 +252,7 @@ function GameEndPanel({
           )}
           {review.zero_player_ids.map((id) => (
             <fieldset key={id} className="game-options participation-choice" disabled={busy}>
-              <legend>{review.game_roster.find(
+              <legend>{rosterLabels(review.game_roster, roster).find(
                 (p) => p.id.toLowerCase() === id.toLowerCase(),
               )?.name ?? "Roster player"}</legend>
               {(["played", "dnp"] as const).map((answer) => (

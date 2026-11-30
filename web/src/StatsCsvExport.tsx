@@ -1,3 +1,4 @@
+import { rosterLabels } from "./domain.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Player } from "./domain.ts";
 import { entryError } from "./domain.ts";
@@ -38,7 +39,7 @@ export function StatsCsvExport({ server, team, scope, roster, player, onDenied }
       });
       if (token !== generation.current || epoch !== server.epoch) return;
       if (result.player_id !== chosen) throw Error("The export did not match the selected player. Try again.");
-      const csv = statsCsv(result, scope);
+      const csv = statsCsv({...result, roster:rosterLabels(result.roster, roster)}, scope);
       download("teamstats-" + (chosen ? "player-" : "") + (scope.startsWith("game:") ? "game" : scope.startsWith("season:") ? "season" : "all-games") + ".csv", csv, "text/csv;charset=utf-8");
     } catch (e) {
       if (token !== generation.current || epoch !== server.epoch) return;

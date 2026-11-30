@@ -279,6 +279,10 @@ test("linked chart shooting survives nonshooting publication and an official zer
   ]);
   data.versions = [];
   assert.equal(publishedBoxRows(data, []).rows[0].name, player.name);
+  const renamed = publishedBoxRows(data, [{ ...player, name: "Current name", number: "24" }]).rows[0];
+  assert.equal(renamed.name, "Current name");
+  assert.equal(renamed.number, "24");
+  assert.deepEqual(renamed.lines, publishedBoxRows(data, []).rows[0].lines);
   delete data.charts[1].box_shooting;
   assert.deepEqual(publishedBoxRows(data, []).rows, []);
 });

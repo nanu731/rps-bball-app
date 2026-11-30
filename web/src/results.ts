@@ -346,7 +346,7 @@ export function publishedBoxRows(
   function add(game: string, id: string, line: StatLine, labels: Player[]) {
     id = id.toLowerCase();
     if (target && id !== target) return;
-    const saved = labels.find((player) => player.id.toLowerCase() === id);
+    const saved = roster.find(player => player.id.toLowerCase() === id) ?? labels.find((player) => player.id.toLowerCase() === id);
     const status = participation.get(game + ":" + id);
     const row = rows.get(id) ?? {
       id,

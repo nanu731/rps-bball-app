@@ -1,3 +1,4 @@
+import { rosterLabels } from "./domain.ts";
 import { confirmAction } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { GameEnd } from "./GameEnd.tsx";
@@ -167,6 +168,7 @@ export function WebSessions({
   actor,
   access,
   roster,
+  displayRoster = roster,
   onDenied,
   chartGame,
   initialPractice,
@@ -181,6 +183,7 @@ export function WebSessions({
   actor: string;
   access: Access;
   roster: Player[];
+  displayRoster?: Player[];
   onDenied: () => void;
   navigationGuard: NavigationGuard;
   chartGame: Game | null;
@@ -747,6 +750,8 @@ export function WebSessions({
     ? pending.document?.session : null;
   const withClock =
     draft && reply ? { ...draft, ...(heldDocument ?? {}), clock: clockFor(reply) } : draft;
+  const displayed = withClock && {...withClock, players: rosterLabels(withClock.players, displayRoster)};
+  const recordedLabels = (s: Session) => withClock ? {...s, players:rosterLabels(s.players,withClock.players)} : s;
   const listedRows = chartGame
     ? rows.filter((row) => row.kind === "game" && row.game_id === chartGame.id)
     : rows.filter((row) => row.kind === "practice");
@@ -957,11 +962,11 @@ export function WebSessions({
   const resumeStation = (key: string) => {
     if (selected) setStation({ practice: selected, assignedHoop: key, occurrence: parseShootingHoop(key)?.drill });
   };
-  if (selected && station?.practice === selected && canUseHoop && withClock)
+  if (selected && station?.practice === selected && canUseHoop && displayed)
     return (
       <SharedSpotRecorder
         key={scope}
-        session={withClock}
+        session={displayed}
         actor={actor}
         claims={reply?.spot_hoops}
         finishStatus={finishStatus}
@@ -1280,19 +1285,19 @@ export function WebSessions({
                   </button>
                 </div>
               </details>}
-              {withClock ? (
+              {withClock && displayed ? (
                 <>
                   {withClock.kind === "practice" ? (
                     <>
                       {ended && endPractice}
                       <fieldset className="entry-fields" disabled={busy || !!pending}>
                         <Practice key={scope} shared ended={ended}
-                          session={withClock} onChange={change} templates={templates}
+                          session={displayed} onChange={s => change(recordedLabels(s))} templates={templates}
                           canEditPlan={canManagePractice && !ended} canRecord={!!canUseHoop && !ended}
                           tab={ended ? "Results" : "Plan"} provenance={entriesLabel}
                           onOpenHoop={canUseHoop && !ended ? openHoop : undefined}
                           onAddPlannedActivity={canManagePractice && !ended ? row => save({ ...withClock, plan: [...withClock.plan, row] }) : undefined}
-                          onSavePractice={canManagePractice && !ended ? save : undefined}
+                          onSavePractice={canManagePractice && !ended ? s => save(recordedLabels(s)) : undefined}
                           onAddActivity={canManagePractice && !ended ? appendActivity : undefined} />
                           {!ended && canManagePractice && (missingPlayers.length > 0 || playerPending) &&
                             <details>
@@ -1338,21 +1343,21 @@ export function WebSessions({
                                   </time></small>}
                                 </div>
                               )}
-                              session={withClock}
+                              session={displayed}
                               eligiblePlayers={chartGame?.game_roster?.filter(p => p.available)}
                               confirmedChanges={reply.document?.session.changes}
-                              save={captureSave}
+                              save={s => captureSave(recordedLabels(s))}
                               templates={templates}
                               blocked={busy || (!!pending && (!pending.held || online)) || !canRecord}
                             />
                           ) : (
                             <ShotResults
-                              session={withClock}
+                              session={displayed}
                               provenance={dirty ? "Unsaved changes" : entriesLabel}
                             />
                           )}
                           {withClock.courtBox && (
-                            <RecordedBox session={withClock} reconciled={!!chartGame?.game_roster} />
+                            <RecordedBox session={displayed} reconciled={!!chartGame?.game_roster} />
                           )}
                       </>
                       <div className="shared-save">
@@ -1386,7 +1391,7 @@ export function WebSessions({
                     </>
                   ) : (
                     <ShotResults
-                      session={withClock}
+                      session={displayed}
                       provenance={entriesLabel}
                     />
                   )}
@@ -1400,7 +1405,7 @@ export function WebSessions({
               {current!.kind === "practice" && <PracticePlans key={current!.id} archiveOnly showCurrentBuilder={!withClock}
                 server={server} team={team} actor={actor} practice={current!.id} revision={current!.revision}
                 editable={can("plans.manage")} staffDraftPlan={false} sessionBlocked={busy || !!pending || dirty} onDenied={onDenied} />}
-              {chartGame?.game_roster && current?.box_shooting && <GameEnd server={server} team={team} game={chartGame}
+              {chartGame?.game_roster && current?.box_shooting && <GameEnd roster={displayRoster} server={server} team={team} game={chartGame}
                 role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>}
               {current!.kind === "game" && isWorking && can("sessions.manage") && !chartGame?.game_roster && current!.status === "draft" && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {
