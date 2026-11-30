@@ -91,6 +91,7 @@ export function PendingAccess({
   const preference = `teamstats-approval-notice:${server.namespace}:${user.id}`;
   const [status, setStatus] = useState(initial),
     [details, setDetails] = useState(() => ownDetails(user)),
+    [checkReceipt, setCheckReceipt] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
@@ -98,14 +99,15 @@ export function PendingAccess({
   }, [preference, status.request?.status]);
   const active = useRef(true),
     gate = useRef(false);
-  const check = async (submit = false) => {
+  const check = async (action: "submit" | "manual" | "refresh") => {
     if (gate.current) return;
     gate.current = true;
     setBusy(true);
     setError("");
+    setCheckReceipt("");
     try {
       let next = await server.admission();
-      if (submit && !next.has_access && !next.request && next.configured) {
+      if (action === "submit" && !next.has_access && !next.request && next.configured) {
         next = await server.admission(
           applicantDetails(
             details.first_name,
@@ -129,8 +131,12 @@ export function PendingAccess({
       if (!active.current) return;
       setStatus(next);
       if (next.has_access) onApproved();
+      else if (action === "manual" && next.request?.status === "pending")
+        setCheckReceipt("Status checked. Your request is still awaiting owner approval.");
     } catch (e) {
-      if (active.current) setError(entryError(e));
+      if (active.current) setError(action === "manual"
+        ? "We couldn’t check your approval status. Try again. If this continues, contact the team owner."
+        : entryError(e));
     } finally {
       gate.current = false;
       if (active.current) setBusy(false);
@@ -165,7 +171,7 @@ export function PendingAccess({
           details.last_name,
           details.requested_role,
         );
-        void check(true);
+        void check("submit");
       } catch {
         /* Older verified accounts provide the missing fields below. */
       }
@@ -176,7 +182,7 @@ export function PendingAccess({
   }, [user.id]);
   useEffect(() => {
     if (status.request?.status !== "pending") return;
-    const refresh = () => { if (document.visibilityState === "visible") void check(); };
+    const refresh = () => { if (document.visibilityState === "visible") void check("refresh"); };
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
     return () => {
@@ -190,14 +196,14 @@ export function PendingAccess({
       <div className="section-heading">
         <h2>
           {request?.status === "pending"
-            ? "Awaiting owner approval"
+            ? "Team access request received"
             : request?.status === "declined"
               ? "Access request declined"
               : request
                 ? "Team access needs the owner’s attention"
                 : "Request team access"}
         </h2>
-        <button type="button" className="primary" disabled={busy} onClick={() => void check()}>
+        <button type="button" className="primary" disabled={busy} onClick={() => void check("manual")}>
           Check approval status
         </button>
       </div>
@@ -210,7 +216,7 @@ export function PendingAccess({
         <p>Contact your coach or the team owner privately. Share only the email address you verified and your requested role. Keep passwords, codes and sign-in links private.</p>
       </details>
       {error && <Notice error>{error}</Notice>}
-      {busy && <p role="status">Checking your access request…</p>}
+      <p role="status">{busy ? "Checking your access request…" : checkReceipt}</p>
       {request ? (
         <Notice>
           <strong>
@@ -219,7 +225,7 @@ export function PendingAccess({
           · Requested {request.requested_role}.
           <p>
             {request.status === "pending"
-              ? "Your request is with the team owner. Check back here after approval."
+              ? "You’re awaiting owner approval. Use this same account to check back."
               : request.status === "declined"
                 ? "The owner declined this access request. No team access was granted. Contact the owner about the decision; submitting another role does not change it."
                 : "Your current server-confirmed access does not open the team. Contact the owner; submitting a different role will not restore access."}
@@ -248,7 +254,7 @@ export function PendingAccess({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void check(true);
+            void check("submit");
           }}
         >
           <fieldset

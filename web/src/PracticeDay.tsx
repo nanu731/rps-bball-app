@@ -37,7 +37,7 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
   const [editedName, setEditedName] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  async function action(work: () => Promise<boolean>, message: string, clearName = false) {
+  async function action(work: () => Promise<boolean>, message: string, clearName = false, closeForm = false) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -46,15 +46,16 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
     try {
       if (await work()) {
         setReceipt(message);
-        setAdding(false);
+        if (closeForm) setAdding(false);
         setEditing("");
-        if (clearName) { setName(""); input.current?.focus(); }
+        if (clearName) setName("");
       } else setError("The change hasn’t been confirmed. Check the save message before trying again.");
     } catch (e) {
       setError(entryError(e));
     } finally {
       lock.current = false;
       setBusy(false);
+      if (clearName) requestAnimationFrame(() => input.current?.focus());
     }
   }
   function planRow(text: string) {
@@ -69,7 +70,7 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
   function addPlan(text: string) {
     if (!onAddPlannedActivity || !text.trim()) return;
     const row = planRow(text);
-    void action(() => onAddPlannedActivity(row), row.name + " added.", text === name);
+    void action(() => onAddPlannedActivity(row), row.name + " added to the plan.", text === name, text !== name);
   }
   function revise(log: Observation, newName: string, withdrawn: boolean) {
     if (!onSavePractice) return Promise.resolve(false);
@@ -146,11 +147,11 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
       {!ended && onAddPlannedActivity && <button type="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Close" : "Add activity"}</button>}
     </div>
     {!ended && adding && onAddPlannedActivity && <section aria-label="Add an activity">
-      <form className="actions" onSubmit={e => { e.preventDefault(); if (actual.length && onAddActivity) logNow(); else addPlan(name); }}>
+      <form className="actions" onSubmit={e => { e.preventDefault(); addPlan(name); }}>
         <label className="field">Activity name<input ref={input} value={name} maxLength={100}
           placeholder="e.g. Stretches" onChange={e => setName(e.target.value)} /></label>
-        <button type={actual.length && onAddActivity ? "button" : "submit"} className={!actual.length ? "primary" : undefined} disabled={busy || !name.trim()} onClick={actual.length && onAddActivity ? () => addPlan(name) : undefined}>Add to plan</button>
-        {onAddActivity && <button type={actual.length ? "submit" : "button"} className={actual.length ? "primary" : undefined} disabled={busy || !name.trim()} onClick={actual.length ? undefined : logNow}>Log as done</button>}
+        <button type="submit" className="primary" disabled={busy || !name.trim()}>Add to plan</button>
+        {onAddActivity && <button type="button" disabled={busy || !name.trim()} onClick={logNow}>Log as done</button>}
       </form>
       <div className="actions" role="group" aria-label="Add a shooting activity">
         {[spotShootingDrill, longShootingDrill].map(t =>

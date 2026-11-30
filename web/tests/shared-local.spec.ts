@@ -1757,7 +1757,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   const practiceID = await createShared(page, "practice", title);
   for (const format of [12, 25, 25]) {
     await page.getByRole("button", {name: "Add " + format + " minute shooting", exact: true}).click();
-    await expect(page.getByText(format + " minute shooting added.", {exact: true})).toBeVisible();
+    await expect(page.getByText(format + " minute shooting added to the plan.", {exact: true})).toBeVisible();
   }
   await expect(page.getByRole("button", {name:"Record at a hoop"})).toHaveCount(3);
 
@@ -2144,7 +2144,7 @@ test("two staff marking the same activity can keep logging and correct the activ
   dispatch();
   await expect(manager.getByText("Activity was already logged.", {exact:true})).toBeVisible();
   await manager.getByLabel("Activity name", {exact:true}).fill("Stretching");
-  await manager.getByLabel("Activity name", {exact:true}).press("Enter");
+  await manager.getByRole("button", {name:"Log as done",exact:true}).click();
   const actualRow = manager.locator(".practice-day li").filter({has:manager.getByText("Stretching",{exact:true})});
   await expect(actualRow).toBeVisible();
   await actualRow.getByText("Edit completed activity").click();

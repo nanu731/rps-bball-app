@@ -34,7 +34,7 @@ export function Announcements({
   onDenied,
 }: Props) {
   const [feed, setFeed] = usePageValue<Feed | null>("announcements", null);
-  const [refresh, setRefresh] = useState(0);
+  const [refresh, setRefresh] = useState({ manual: false });
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -79,7 +79,9 @@ export function Announcements({
     server
       .command<Feed>(team, "web_announcements", {})
       .then((next) => {
-        if (current) setFeed(next);
+        if (!current) return;
+        setFeed(next);
+        if (refresh.manual) setReceipt("Announcements are up to date.");
       })
       .catch((error) => {
         if (!current) return;
@@ -118,7 +120,7 @@ export function Announcements({
       setPendingID("");
       setComposing(false);
       setReceipt("Announcement posted to the team.");
-      setRefresh((count) => count + 1);
+      setRefresh({ manual: false });
     } catch (error) {
       if (!mounted.current) return;
       if (denied(error)) {
@@ -174,7 +176,7 @@ export function Announcements({
       setUnconfirmed(false);
       setReceipt(action === "edit" ? "Announcement updated." : action === "withdraw" ? "Announcement withdrawn."
         : action === "pin" ? "Announcement pinned." : "Announcement unpinned.");
-      setRefresh((count) => count + 1);
+      setRefresh({ manual: false });
     } catch (problem) {
       if (!mounted.current) return;
       if (denied(problem)) {
@@ -249,8 +251,8 @@ export function Announcements({
             }}>Post announcement</button>
           )}
           <button type="button" className="quiet-action" aria-label="Refresh announcements"
-            disabled={loading || saving} onClick={() => setRefresh(refresh + 1)}>
-            Refresh
+            disabled={loading || saving} onClick={() => { setReceipt(""); setRefresh({ manual: true }); }}>
+            {loading && refresh.manual ? "Refreshing…" : "Refresh"}
           </button>
         </div>
       </header>

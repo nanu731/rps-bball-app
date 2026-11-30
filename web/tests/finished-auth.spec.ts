@@ -132,7 +132,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   if (!await page.getByText("Account verified", { exact: true }).isVisible()) await pendingAccount.click();
   await expect(page.getByText("Account verified", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Awaiting owner approval", exact: true }),
+    page.getByRole("heading", { name: "Team access request received", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Check sign-in", exact: true }),
@@ -162,7 +162,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   expect(firstRequest.has_access).toBe(false);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Awaiting owner approval", exact: true }),
+    page.getByRole("heading", { name: "Team access request received", exact: true }),
   ).toBeVisible();
   expect((await ownRequest()).request.id).toBe(firstRequest.request.id);
   const evidence = process.env.TEAMSTATS_EVIDENCE;

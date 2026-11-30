@@ -124,7 +124,7 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
         games: [],
         roster_entries: [],
         roster_entry_revisions: [],
-        team_administrator_identities: [], team_memberships: [], web_list_join_requests: [{ id:"request", user_id:"applicant", revision:approved?2:1, first_name:"Test", last_name:"Manager", requested_role:"manager", verified_email:"manager@example.invalid", current_verified_email:"manager@example.invalid", status:approved?"approved":"pending", confirmed_role:approved?"manager":null }],
+        team_administrator_identities: [], team_memberships: ["member-a", "member-b"].map(user_id => ({user_id, status: "active"})), web_list_join_requests: [{ id:"request", user_id:"applicant", revision:approved?2:1, first_name:"Test", last_name:"Manager", requested_role:"manager", verified_email:"manager@example.invalid", current_verified_email:"manager@example.invalid", status:approved?"approved":"pending", confirmed_role:approved?"manager":null }],
         web_seasons: [],
         web_season_games: [],
         team_player_accounts: hasRosterLink ? [{player_id:"sample-player"}] : [],
@@ -145,6 +145,8 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
     if (role === "player") await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Test announcement" })).toBeVisible();
+    await page.getByRole("button", {name:"Refresh announcements"}).click();
+    await expect(page.getByText("Announcements are up to date.", {exact:true})).toBeVisible();
     await goToTeamPage(page, "Stats");
     const stats = page.locator(".team-stats");
     if (role === "player") await stats.getByRole("button", { name: "Team stats", exact: true }).click();
@@ -170,6 +172,24 @@ for (const role of ["player", "coach", "manager", "reviewer", "owner"] as const)
       await expect(page.getByText("Approved as Manager", {exact:true})).toBeVisible();
       await expect(row).toContainText("Confirmed role: manager");
       await expect(page.locator("#access-requests .page-skeleton")).toHaveCount(0);
+      await page.getByRole("button", {name: "Team members", exact: true}).click();
+      const member = page.getByLabel("Existing active member");
+      const roleChoice = page.getByLabel("Permission preset");
+      await member.selectOption("member-a");
+      await roleChoice.selectOption("manager");
+      await page.getByText("Advanced permissions", {exact:true}).click();
+      const capability = page.getByLabel("Access to give or remove");
+      await capability.selectOption("stats.record");
+      page.once("dialog", async dialog => {
+        expect(dialog.message()).toContain("Apply manager permissions to Account member-a?");
+        await dialog.dismiss();
+      });
+      await page.getByRole("button", {name:"Apply role permissions"}).click();
+      await member.selectOption("member-b");
+      await expect(roleChoice).toHaveValue("");
+      await expect(capability).toHaveValue("");
+      await expect(page.getByRole("button", {name:"Apply role permissions"})).toBeDisabled();
+      await expect(page.getByRole("button", {name:"Allow selected access"})).toBeDisabled();
       await grouping.click();
       await expect(page.getByLabel("Season name")).toBeVisible();
       return;

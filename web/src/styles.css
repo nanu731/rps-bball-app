@@ -91,16 +91,18 @@ button {
   gap: 8px;
   line-height: 1.3;
   touch-action: manipulation;
+  transition: transform 110ms ease-out, filter 110ms ease-out;
 }
 button:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--soft);
 }
-button:active:not(:disabled) {
+button:active:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--accent);
   background: var(--soft);
   filter: brightness(0.9);
-  transform: translateY(1px);
+  transform: translateY(1px) scale(.98);
+  transition-duration: 0s;
 }
 button:disabled {
   opacity: 0.55;
@@ -432,7 +434,7 @@ ul {
   border-color: #a96d83;
 }
 .brand-header button:hover:not(:disabled),
-.brand-header button:active:not(:disabled) {
+.brand-header button:active:not(:disabled, [aria-disabled="true"]) {
   background: #722440;
   border-color: #f5d6e1;
 }
@@ -1514,7 +1516,7 @@ pre {
     transition: none !important;
     animation: none !important;
   }
-  button:active:not(:disabled) {
+  button:active:not(:disabled, [aria-disabled="true"]) {
     transform: none;
   }
 }

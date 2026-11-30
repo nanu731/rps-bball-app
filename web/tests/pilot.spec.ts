@@ -1339,7 +1339,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   const timeline = page.getByRole("region", {name:"Practice activities",exact:true});
   await timeline.getByRole("button",{name:"Add activity",exact:true}).click();
   await timeline.getByRole("button",{name:"Add 12 minute shooting"}).click();
-  await expect(timeline.getByText("12 minute shooting added.")).toBeVisible();
+  await expect(timeline.getByText("12 minute shooting added to the plan.")).toBeVisible();
   expect(shareRequests).toBe(1);
   await expect(page.getByRole("button", {name:"Activity stats",exact:true})).toHaveCount(0);
   await timeline.getByRole("button",{name:"Add activity",exact:true}).click();
@@ -1399,6 +1399,13 @@ test("team results, recording, roster and saved plan sharing", async ({
   await timeline.getByLabel("Activity name", {exact:true}).fill("Scrimmage");
   await timeline.getByRole("button", {name:"Log as done",exact:true}).click();
   await expect(timeline.getByText("Scrimmage", {exact:true})).toBeVisible();
+  expect(activityRequests).toBe(1);
+  const nextActivity = timeline.getByLabel("Activity name", {exact:true});
+  await expect(nextActivity).toBeFocused();
+  await nextActivity.fill("Walk-through");
+  await nextActivity.press("Enter");
+  await expect(timeline.getByText("Walk-through added to the plan.")).toBeVisible();
+  await expect(nextActivity).toBeFocused();
   expect(activityRequests).toBe(1);
   recordedByThisUser = false; // A different manager claimed the station before it reopened.
   await page

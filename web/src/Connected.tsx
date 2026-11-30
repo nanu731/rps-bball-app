@@ -95,6 +95,14 @@ const capabilityLabel = (cap: string) =>
   })[cap] ?? "Unknown access";
 const resetWaitKey = "teamstats-reset-retry-after";
 const resetWaitMs = 60_000;
+const signupReceipt = "Verification email requested. Check your inbox and spam folder. If you already verified this address, sign in to check your team access.";
+const signupReceiptKey = (origin: string) => "teamstats-signup-receipt:" + origin;
+function saveSignupReceipt(origin: string, receipt?: {email: string; retryAt: number}) {
+  try {
+    if (receipt) sessionStorage.setItem(signupReceiptKey(origin), JSON.stringify(receipt));
+    else sessionStorage.removeItem(signupReceiptKey(origin));
+  } catch { /* The current screen still works without tab storage. */ }
+}
 
 const authProgress = {
   send: "Requesting sign-in email…",
@@ -214,6 +222,25 @@ export function Connected({
         let disposed = false;
         // Subscribe before React renders the team client. Only the email tab owns recovery.
         const { data } = authClient.auth.onAuthStateChange((event, session) => {
+          if (disposed) return;
+          if (session || event === "SIGNED_OUT" || callback || hasLinkError) {
+            saveSignupReceipt(u);
+            setVerificationSent(false);
+            setAuthMode(mode => mode === "signup" ? "signin" : mode);
+            setMessage(current => current === signupReceipt ? "" : current);
+            if (event === "SIGNED_OUT") setEmail("");
+          } else if (event === "INITIAL_SESSION" && emailEnabled) {
+            try {
+              const saved = JSON.parse(sessionStorage.getItem(signupReceiptKey(u)) ?? "null");
+              if (typeof saved?.email === "string" && Number.isFinite(saved.retryAt)) {
+                setEmail(saved.email);
+                setResendUntil(saved.retryAt > Date.now() ? Math.min(saved.retryAt, Date.now() + resetWaitMs) : 0);
+                setVerificationSent(true);
+                setAuthMode("signup");
+                setMessage(signupReceipt);
+              }
+            } catch { /* Optional tab storage. */ }
+          }
           const incoming = recoveryIdentity(session);
           let resume = false;
           if (event === "INITIAL_SESSION" && !callback && !hasLinkError && incoming) {
@@ -437,7 +464,7 @@ export function Connected({
           throw Error(
             "The passwords do not match. Enter the same password in both fields.",
           );
-        const { error } = await client.auth.signUp({
+        const { data, error } = await client.auth.signUp({
           email: email.trim(),
           password,
           options: {
@@ -455,11 +482,17 @@ export function Connected({
           );
         setPassword("");
         setConfirmation("");
-        setVerificationSent(true);
-        setResendUntil(Date.now() + 60000);
-        setMessage("Check your email and Spam. If verification is needed, follow the link before requesting team access.");
+        if (!data.session) {
+          const retryAt = Date.now() + resetWaitMs;
+          saveSignupReceipt(url, { email: email.trim(), retryAt });
+          setVerificationSent(true);
+          setResendUntil(retryAt);
+          setMessage(signupReceipt);
+        }
       } else if (action === "resend") {
-        setResendUntil(Date.now() + 60000);
+        const retryAt = Date.now() + resetWaitMs;
+        setResendUntil(retryAt);
+        if (verificationSent) saveSignupReceipt(url, { email: email.trim(), retryAt });
         const { error: resendError } = await client.auth.resend({type: "signup", email: email.trim(), options: {emailRedirectTo: location.origin}});
         if (resendError) {
           setError(resendError.status === 429
@@ -595,8 +628,8 @@ export function Connected({
                       : "Sign in to TeamStats"}
           </h1>
           {recovering && <p>Choose a new TeamStats password for <strong>{email}</strong>.</p>}
-          {authMode === "signup" && (
-            <p>Verify your email, then request team access.</p>
+          {authMode === "signup" && !verificationSent && (
+            <p>After you verify your email, TeamStats sends your request to the team owner for approval.</p>
           )}
           {!client || (!emailEnabled && !googleEnabled && !recovering) ? (
             <Empty title="Team sign-in is not ready">
@@ -619,6 +652,7 @@ export function Connected({
                         : "signin",
                     );
                     setSent(false);
+                    saveSignupReceipt(url);
                     setVerificationSent(false);
                     setOTP("");
                     setError("");
@@ -659,6 +693,7 @@ export function Connected({
                       {resendUntil ? "Resend available in a minute" : "Resend verification email"}
                     </button>
                     <button type="button" disabled={pending} onClick={() => {
+                      saveSignupReceipt(url);
                       setVerificationSent(false); setPassword(""); setConfirmation(""); setMessage(""); setError("");
                     }}>Correct email address</button>
                   </div>
@@ -705,7 +740,7 @@ export function Connected({
                   }}
                 >
                   <fieldset disabled={pending} className="entry-fields">
-                    {authMode === "signup" && (
+                    {authMode === "signup" && !verificationSent && (
                       <ApplicantFields
                         value={applicant}
                         onChange={setApplicant}
@@ -1062,8 +1097,8 @@ function SharedTeam({
     [gameShortcut, setGameShortcut] = useState<"box" | "review" | null>(null),
     [gameSearch, setGameSearch] = useState(""),
     [adminTarget, setAdminTarget] = useState(""),
-    [adminCap, setAdminCap] = useState("sessions.record"),
-    [adminRole, setAdminRole] = useState("player"),
+    [adminCap, setAdminCap] = useState(""),
+    [adminRole, setAdminRole] = useState(""),
     [linkedPlayer, setLinkedPlayer] = useState(""),
     [adminLocked, setAdminLocked] = useState(!!adminAttempt),
     [adminReceipt, setAdminReceipt] = useState("");
@@ -1571,6 +1606,10 @@ function SharedTeam({
     else gameWork.set(item.target, [item]);
   }
   const duplicateGame = games.find((g) => g.date === date && g.opponent.trim().toLowerCase() === opponent.trim().toLowerCase());
+  const activeAdminTarget = members.some(m => m.user_id === adminTarget && m.status === "active");
+  const targetIdentity = identities.find(person => person.user_id === adminTarget);
+  const targetLabel = targetIdentity?.email ?? targetIdentity?.phone ?? ("Account " + adminTarget);
+  const rosterLabel = roster.find(player => player.id === linkedPlayer)?.name;
   const gameMatches = games.filter((g) => (g.opponent + " " + g.date).toLowerCase().includes(gameSearch.trim().toLowerCase()));
   const scrollPositions = useRef(new Map<string, number>());
   useLayoutEffect(() => {
@@ -1727,7 +1766,14 @@ function SharedTeam({
                   Existing active member
                   <select
                     value={adminTarget}
-                    onChange={(e) => setAdminTarget(e.target.value)}
+                    disabled={busy || adminLocked}
+                    onChange={(e) => {
+                      setAdminTarget(e.target.value);
+                      setAdminRole("");
+                      setLinkedPlayer("");
+                      setAdminCap("");
+                      setAdminReceipt("");
+                    }}
                   >
                     <option value="">Choose an account</option>
                     {members
@@ -1759,6 +1805,7 @@ function SharedTeam({
                       value={adminRole}
                       onChange={(e) => setAdminRole(e.target.value)}
                     >
+                      <option value="">Choose a role</option>
                       <option value="player">Player — view only</option>
                       <option value="coach">Coach</option>
                       <option value="manager">Manager</option>
@@ -1771,17 +1818,17 @@ function SharedTeam({
                   </p>
                   <button
                     type="button"
-                    disabled={busy || adminLocked || !adminTarget}
+                    disabled={busy || adminLocked || !activeAdminTarget || !adminRole}
                     onClick={() => {
                       if (
                         window.confirm(
-                          `Apply ${adminRole} permissions to this member? Existing permission history is retained.`,
+                          `Apply ${adminRole} permissions to ${targetLabel}? Existing permission history is retained.`,
                         )
                       )
                         void adminCommand("team_apply_staff_preset", {
                           p_user_id: adminTarget,
                           p_role: adminRole,
-                        });
+                        }, `${targetLabel} now has the ${adminRole} role.`);
                     }}
                   >
                     Apply role permissions
@@ -1810,18 +1857,18 @@ function SharedTeam({
                   <button
                     type="button"
                     disabled={
-                      busy || adminLocked || !adminTarget || !linkedPlayer
+                      busy || adminLocked || !activeAdminTarget || !rosterLabel
                     }
                     onClick={() => {
                       if (
                         window.confirm(
-                          "Link this verified team account to the selected roster player?",
+                          `Link ${targetLabel} to ${rosterLabel}?`,
                         )
                       )
                         void adminCommand("team_link_player_account", {
                           p_user_id: adminTarget,
                           p_player_id: linkedPlayer,
-                        });
+                        }, `${targetLabel} linked to ${rosterLabel}.`);
                     }}
                   >
                     Link player account
@@ -1834,6 +1881,7 @@ function SharedTeam({
                     value={adminCap}
                     onChange={(e) => setAdminCap(e.target.value)}
                   >
+                    <option value="">Choose access</option>
                     {[
                       "stats.record",
                       "plans.manage",
@@ -1858,36 +1906,36 @@ function SharedTeam({
                 <div className="actions">
                   <button
                     type="button"
-                    disabled={busy || adminLocked || !adminTarget}
+                    disabled={busy || adminLocked || !activeAdminTarget || !adminCap}
                     onClick={() => {
                       if (
                         window.confirm(
-                          `Allow “${capabilityLabel(adminCap)}” for this member?`,
+                          `Allow “${capabilityLabel(adminCap)}” for ${targetLabel}?`,
                         )
                       )
                         void adminCommand("team_set_capability", {
                           p_user_id: adminTarget,
                           p_capability: adminCap,
                           p_enabled: true,
-                        });
+                        }, `${capabilityLabel(adminCap)} enabled for ${targetLabel}.`);
                     }}
                   >
                     Allow selected access
                   </button>
                   <button
                     type="button"
-                    disabled={busy || adminLocked || !adminTarget}
+                    disabled={busy || adminLocked || !activeAdminTarget || !adminCap}
                     onClick={() => {
                       if (
                         window.confirm(
-                          `Remove “${capabilityLabel(adminCap)}” from this member?`,
+                          `Remove “${capabilityLabel(adminCap)}” from ${targetLabel}?`,
                         )
                       )
                         void adminCommand("team_set_capability", {
                           p_user_id: adminTarget,
                           p_capability: adminCap,
                           p_enabled: false,
-                        });
+                        }, `${capabilityLabel(adminCap)} removed from ${targetLabel}.`);
                     }}
                   >
                     Remove selected access

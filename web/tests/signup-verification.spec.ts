@@ -16,7 +16,7 @@ test("verification resend is cooled down and email correction starts a separate 
     if (name === "resend" && attempted.filter(a => a.name === name).length === 1)
       return route.fulfill({ headers, status: 429, json: { code: "over_email_send_rate_limit" } });
     return route.fulfill({ headers, json: name === "signup" ?
-      { id: "synthetic-applicant", email, aud: "authenticated", identities: [{}] } : {} });
+      { id: "synthetic-applicant", email, aud: "authenticated", ...(attempted.length === 1 ? {confirmation_sent_at: "2037-01-01T12:00:00Z", identities: [{}]} : {identities: []}) } : {} });
   });
   await page.clock.install();
   await page.goto("/");
@@ -39,6 +39,14 @@ test("verification resend is cooled down and email correction starts a separate 
   const submit = form.getByRole("button", { name: "Create account", exact: true });
   await submit.click();
   await expect(page.getByText(firstAddress, { exact: true })).toBeVisible();
+  const receipt = "Verification email requested.";
+  await expect(page.getByRole("status")).toContainText(receipt);
+  const savedReceipt = () => page.evaluate(url => JSON.parse(sessionStorage.getItem("teamstats-signup-receipt:" + url) ?? "null"), api);
+  expect(await savedReceipt()).toEqual({ email: firstAddress, retryAt: expect.any(Number) });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(receipt);
+  await expect(page.getByText(firstAddress, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Resend available in a minute" })).toBeDisabled();
   await page.clock.fastForward(61_000);
   await page.getByRole("button", { name: "Resend verification email" }).click();
@@ -49,12 +57,21 @@ test("verification resend is cooled down and email correction starts a separate 
   await expect(page.getByText(/If this address still needs verification/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Resend available in a minute" })).toBeDisabled();
   await page.getByRole("button", { name: "Correct email address" }).click();
+  expect(await savedReceipt()).toBeNull();
+  await form.getByLabel("First name").fill("Test");
+  await form.getByLabel("Last name").fill("Only");
+  await form.getByLabel("Requested role").selectOption("player");
   await expect(form.getByLabel("Password", { exact: true })).toHaveValue("");
   await expect(form.getByLabel("Confirm password", { exact: true })).toHaveValue("");
   await form.getByLabel("Email", { exact: true }).fill(intended);
   await fillPasswords();
   await submit.click();
   await expect(page.getByText(intended, { exact: true })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(receipt);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  expect(await savedReceipt()).toBeNull();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sign in to TeamStats" })).toBeVisible();
   expect(attempted).toEqual([
     { name: "signup", email: firstAddress, type: undefined },
     { name: "resend", email: firstAddress, type: "signup" },
@@ -69,15 +86,18 @@ test("a returning signed applicant sees server-confirmed approval without return
     email_confirmed_at: "2037-01-01T12:00:00Z", aud: "authenticated", role: "authenticated", user_metadata: {} };
   await page.addInitScript(({ api, user }) => {
     localStorage.setItem("teamstats-web-public-config", JSON.stringify({ url: api, key: "sb_publishable_test_only_pending_fixture" }));
+    sessionStorage.setItem("teamstats-signup-receipt:" + api, JSON.stringify({email: "previous@example.invalid", retryAt: Date.now()}));
     localStorage.setItem("teamstats-web-auth:" + api, JSON.stringify({ access_token: "TEST_ONLY",
       refresh_token: "TEST_ONLY", expires_at: Date.now() / 1000 + 3600, user }));
   }, { api, user });
-  let approved = false;
+  let approved = false, failStatus = false;
   await page.route(api + "/**", async (route) => {
     const request = route.request();
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     const path = new URL(request.url()).pathname.split("/").at(-1)!;
+    if (failStatus && path === "web_signup_status")
+      return route.fulfill({ headers, status: 403, json: { message: "Synthetic denial" } });
     const team = "test-team";
     const replies: Record<string, unknown> = {
       user,
@@ -97,9 +117,19 @@ test("a returning signed applicant sees server-confirmed approval without return
     return route.fulfill({ json: replies[path], headers });
   });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Awaiting owner approval" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Team access request received" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry owner notification" })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /Show my approval notice/ })).toHaveCount(0);
+  await expect(page.getByText(/You’re awaiting owner approval/)).toBeVisible();
+  expect(await page.evaluate(url => sessionStorage.getItem("teamstats-signup-receipt:" + url), api)).toBeNull();
+  const check = page.getByRole("button", { name: "Check approval status" });
+  await check.click();
+  await expect(page.getByRole("status")).toContainText("Status checked. Your request is still awaiting owner approval.");
+  failStatus = true;
+  await check.click();
+  await expect(page.getByRole("alert")).toContainText("We couldn’t check your approval status.");
+  await expect(page.getByText(/Status checked/)).toHaveCount(0);
+  failStatus = false;
   approved = true;
   await page.evaluate(() => {
     document.body.dataset.signInFlash = "no";
@@ -120,6 +150,8 @@ test("fresh password sign-in replaces the expired-link notice with the current e
   const api = "http://127.0.0.1:59994";
   await page.addInitScript((url) => localStorage.setItem("teamstats-web-public-config",
     JSON.stringify({ url, key: "sb_publishable_test_only_expiry_fixture" })), api);
+  await page.addInitScript(url => sessionStorage.setItem("teamstats-signup-receipt:" + url,
+    JSON.stringify({email: "previous@example.invalid", retryAt: Date.now()})), api);
   let resent = 0;
   await page.route(api + "/**", async (route) => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
@@ -138,6 +170,7 @@ test("fresh password sign-in replaces the expired-link notice with the current e
   test.skip(!(await page.getByRole("button", { name: "Create account", exact: true }).count()),
     "Requires a local build with the email entry point enabled.");
   await expect(page.getByText("This email link has expired or was already used.")).toBeVisible();
+  expect(await page.evaluate(url => sessionStorage.getItem("teamstats-signup-receipt:" + url), api)).toBeNull();
   await page.getByLabel("Email", { exact: true }).fill("synthetic@example.invalid");
   await page.getByRole("button", { name: "Resend verification email" }).click();
   await expect(page.getByText(/If this address still needs verification/)).toBeVisible();

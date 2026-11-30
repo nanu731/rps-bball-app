@@ -68,7 +68,7 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
   await page.goto("/");
   await login(page, f.applicant.email, f.applicant.password);
   await expect(
-    page.getByRole("heading", { name: "Awaiting owner approval", exact: true }),
+    page.getByRole("heading", { name: "Team access request received", exact: true }),
   ).toBeVisible();
   await expect
     .poll(async () => (await status()).request.notification)
@@ -98,7 +98,7 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
   expect(target.hash).toBe("#access-requests");
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Awaiting owner approval", exact: true }),
+    page.getByRole("heading", { name: "Team access request received", exact: true }),
   ).toBeVisible();
   expect((await status()).request.id).toBe(request.id);
   expect(messages().length).toBe(1);

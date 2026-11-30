@@ -256,12 +256,16 @@ export function SpotShooting({
   }
   function score(make: boolean) {
     if (!shooter || !spots.includes(spot)) return;
-    append([
+    const problem = append([
       observed(attempt, shooter.id, [hoop, round, spot].join(" · "), {
         made: make ? "1" : "0",
         attempts: "1",
       }),
     ]);
+    if (problem) {
+      setMessage(problem);
+      return;
+    }
     setSpot("");
     setMessage("");
   }
@@ -305,6 +309,13 @@ export function SpotShooting({
     return (
       <p>Include players in this practice before starting the shooting drill.</p>
     );
+  const lastAttemptStatus = (
+    <div className="drill-last" role="status">
+      {message || (last
+        ? `Last: ${s.players.find((p) => p.id === last.playerID)?.name} · ${last.make ? "Make" : "Miss"} · ${last.spot}`
+        : "No attempts at this hoop yet.")}
+    </div>
+  );
   const undoButton = (
     <button
       type="button"
@@ -520,6 +531,7 @@ export function SpotShooting({
                   <button type="button" className="primary" ref={focusAdvanceTarget} aria-label={"Make for " + shooter.name} onClick={() => score(true)}>Make</button>
                   <button type="button" aria-label={"Miss for " + shooter.name} onClick={() => score(false)}>Miss</button>
                 </div>
+                {lastAttemptStatus}
                 <div className="turn-controls">
                   {undoButton}
                   <button type="button" onClick={advance}>Next shooter</button>
@@ -562,16 +574,9 @@ export function SpotShooting({
                 {round === lastRotation ? "Finish this hoop" : "Next rotation"}
               </button>
               {undoButton}
+              {lastAttemptStatus}
             </div>
           )}
-          <div className="drill-last">
-            <span role="status">
-              {message ||
-                (last
-                  ? `Last: ${s.players.find((p) => p.id === last.playerID)?.name} · ${last.make ? "Make" : "Miss"} · ${last.spot}`
-                  : "No attempts at this hoop yet.")}
-            </span>
-          </div>
         </>
       )}
       {onChange && !hoopConfirmed && !!round && !chartPlayer && (
