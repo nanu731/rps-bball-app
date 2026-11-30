@@ -1474,7 +1474,7 @@ test("coach opens the preassigned box and shot stations from Home after visiting
     await goToTeamPage(page, "Announcements");
     await page.getByRole("button", { name: "View my assignments" }).click();
     const row = page.getByRole("region", { name: "Team work" }).getByRole("listitem").filter({ hasText: titles[seat] });
-    await row.getByRole("button", { name: seat === "box" ? "Open assigned box score stats" : "Open assigned game chart" }).press("Enter");
+    await row.getByRole("button", { name: seat === "box" ? "Box score" : "Shot chart" }).press("Enter");
     if (seat === "box") {
       await expect(page.getByRole("heading", { name: titles.box, exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Quick entry", exact: true })).toBeVisible();
@@ -1500,7 +1500,7 @@ test("coach opens the preassigned box and shot stations from Home after visiting
     });
     await route.continue();
   }, { times: 1 });
-  await previousBox.getByRole("button", { name: "Open assigned box score stats" }).press("Enter");
+  await previousBox.getByRole("button", { name: "Box score" }).press("Enter");
   await expect(page.getByRole("alert")).toContainText("This assignment or review is no longer available");
   await expect(previousBox).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Quick entry", exact: true })).toHaveCount(0);
@@ -1519,7 +1519,7 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
   const expand = work.getByRole("button", { name: "All assignments and reviews" });
   if (await expand.isVisible()) await expand.click();
   const assignment = work.getByRole("listitem").filter({ hasText: title });
-  await assignment.getByRole("button", { name: "Open assigned game chart" }).click();
+  await assignment.getByRole("button", { name: "Shot chart" }).click();
   await expect(recorder.getByRole("heading", { name: title, exact: true })).toBeVisible();
   await recorder.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   await recorder.getByText("Private scratch notes", { exact: true }).click();

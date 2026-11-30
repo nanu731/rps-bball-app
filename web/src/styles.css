@@ -2625,3 +2625,14 @@ thead button.stat-sort {
 .page-skeleton i:last-child { width: 62%; }
 @keyframes team-loading { from { background-position: 130% 0; } to { background-position: -55% 0; } }
 @media (prefers-reduced-motion: reduce) { .page-skeleton i { animation: none; } }
+
+.games-page-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; padding-block:1rem; border-bottom:1px solid var(--border); }
+.games-page-heading h1 { margin:0; font:700 clamp(2rem,4vw,3rem)/1.1 var(--display); }
+.game-assignment-list { list-style:none; margin:0; padding:0; }
+.game-assignment-list li { display:grid; grid-template-columns:3rem minmax(0,1fr) auto; align-items:center; gap:1rem; padding:1rem 0; border-bottom:1px solid var(--border); }
+.game-assignment-list time { text-align:center; font-size:.8rem; text-transform:uppercase; }
+.game-assignment-list time b { display:block; font:700 1.65rem var(--display); }
+.game-assignment-list strong { font-size:1.2rem; overflow-wrap:anywhere; }
+.game-assignment-list small { display:block; color:var(--muted); }
+.game-assignment-list button { min-height:44px; }
+@media(max-width:680px) { .game-assignment-list li { grid-template-columns:3rem minmax(0,1fr); } .game-assignment-list .actions { grid-column:2; } }

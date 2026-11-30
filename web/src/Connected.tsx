@@ -1058,7 +1058,6 @@ function SharedTeam({
     [work, setWork] = useState<TeamWork[] | null>(null),
     [workIssue, setWorkIssue] = useState(false),
     [workRefresh, refreshWork] = useState(0),
-    [workExpanded, setWorkExpanded] = useState(false),
     [gameShortcut, setGameShortcut] = useState<"box" | "review" | null>(null),
     [gameSearch, setGameSearch] = useState(""),
     [adminTarget, setAdminTarget] = useState(""),
@@ -1559,6 +1558,15 @@ function SharedTeam({
           c === "stats.review" ||
           c === "stats.publish",
       ));
+  const gameWork = new Map<string, TeamWork[]>();
+  const otherWork: TeamWork[] = [];
+  for (const item of work ?? []) {
+    if (!isAssignment(item)) { otherWork.push(item); continue; }
+    if (item.kind === "practice") continue;
+    const rows = gameWork.get(item.target);
+    if (rows) rows.push(item);
+    else gameWork.set(item.target, [item]);
+  }
   const duplicateGame = games.find((g) => g.date === date && g.opponent.trim().toLowerCase() === opponent.trim().toLowerCase());
   const gameMatches = games.filter((g) => (g.opponent + " " + g.date).toLowerCase().includes(gameSearch.trim().toLowerCase()));
   const scrollPositions = useRef(new Map<string, number>());
@@ -1943,8 +1951,21 @@ function SharedTeam({
       )}
       {section === "Announcements" && !retained && assignmentNotices && work?.some(isAssignment) &&
         <button onClick={() => navigate("Game stats")}>View my assignments</button>}
+      {gameTools && !creatingGame && !chartGame && !(game && section === "Game stats") && (section === "Published results" || section === "Game stats") && (
+        <header className="games-page-heading"><h1>Games</h1><nav className="actions" aria-label="Game workspace">
+          {access.can_propose_stats && <button type="button" className="primary" onClick={() => {
+            if (!navigationGuard.current()) return;
+            setGame(null); setGameShortcut(null); setSection("Game stats"); setUnavailable([]); setCreatingGame(true);
+          }}><Icon name="plus" />Add game</button>}
+          <button type="button" onClick={() => {
+            if (!navigationGuard.current()) return;
+            setGameShortcut(null);
+            setSection(section === "Game stats" ? "Published results" : "Game stats");
+          }}>{section === "Game stats" ? "View results" : "Record stats"}</button>
+        </nav></header>
+      )}
       {access && !manage && !creatingGame && !chartGame && !game && ((section === "Announcements" && retained) || section === "Published results" || section === "Game stats") &&
-        (retained || work?.length || workIssue) ? (
+        (retained || gameWork.size || otherWork.length || workIssue) ? (
         <section aria-label="Team work">
           {retained ? <>
             <h2>Check an unconfirmed save</h2>
@@ -1967,44 +1988,30 @@ function SharedTeam({
             }}>Recover saved entries</button>
           </> : <>
             <div className="section-heading">
-              <h2>{work?.filter(isAssignment).length === 1 ? "Your assignment" : "Team work"}</h2>
+              <h2>Your assignments</h2>
               <button type="button" onClick={() => void loadWork().then(setWork).then(() => setWorkIssue(false))
                 .catch((problem) => {
                   if (problem instanceof ServerError && ["401", "403", "42501"].includes(problem.code)) conceal();
                   else setWorkIssue(true);
-                })}>Refresh team work</button>
+                })}>Refresh</button>
             </div>
-            {workIssue && <Notice error>Team work could not be checked. Try Refresh team work.</Notice>}
-            {assignmentNotices && !!work?.some(isAssignment) &&
-              <p role="status">You have a recording assignment for this team.</p>}
-            <ul className="ledger-rows">{work?.slice(0, workExpanded ? undefined :
-                work.filter(isAssignment).length > 1 ? work.filter(isAssignment).length : 1)
-              .map((item) => (
-                <li key={workKey(item)}>
-                  <strong>{item.title}</strong> · {item.date}{item.hoop ? ` · ${shootingHoopLabel(item.hoop)}` : ""}
-                  <p>{isAssignment(item) && !item.session ? "Game created" : "Last team update"} <time dateTime={item.saved_at}>{new Date(item.saved_at).toLocaleString()}</time>.</p>
-                  <button type="button" onClick={() => void openWork(item)}>{workAction(item)}</button>
-                </li>
-              ))}</ul>
-            {!!work && work.length > 1 && <button type="button" aria-expanded={workExpanded}
-              onClick={() => setWorkExpanded(!workExpanded)}>{workExpanded ? "Show priority work" : "Show all work"}</button>}
+            {workIssue && <Notice error>Team work could not be checked. Tap Refresh to try again.</Notice>}
+            <ul className="game-assignment-list">{Array.from(gameWork, ([id, items]) => {
+              const first = items[0];
+              const date = new Date(first.date + "T12:00:00");
+              return <li key={id}><time dateTime={first.date}>
+                {date.toLocaleDateString("en-US", { month: "short" })}<b>{date.getDate()}</b>
+              </time><div><strong>vs. {first.title}</strong><small>{date.toLocaleDateString("en-US", { weekday: "long" })}</small></div>
+                <div className="actions">{items.map(item => <button key={workKey(item)} onClick={() => void openWork(item)}>
+                  {item.kind === "box" ? "Box score" : "Shot chart"}
+                </button>)}</div></li>;
+            })}</ul>
+            {otherWork.length > 0 && <details><summary>Other team work</summary>{otherWork.map(item =>
+              <button key={workKey(item)} onClick={() => void openWork(item)}>{item.title} · {workAction(item)}</button>)}</details>}
 
           </>}
         </section>
       ) : null}
-      {gameTools && !creatingGame && !chartGame && !(game && section === "Game stats") && (section === "Published results" || section === "Game stats") && (
-        <nav className="actions session-launch" aria-label="Game workspace">
-          {access.can_propose_stats && <button type="button" className="primary" onClick={() => {
-            if (!navigationGuard.current()) return;
-            setGame(null); setGameShortcut(null); setSection("Game stats"); setUnavailable([]); setCreatingGame(true);
-          }}><Icon name="plus" />Add game</button>}
-          <button type="button" onClick={() => {
-            if (!navigationGuard.current()) return;
-            setGameShortcut(null);
-            setSection(section === "Game stats" ? "Published results" : "Game stats");
-          }}>{section === "Game stats" ? "View results" : "Record stats"}</button>
-        </nav>
-      )}
       {section === "Settings" || section === "My profile" ? null : section === "Announcements" && access ? (
         <Announcements
           actor={actor}
