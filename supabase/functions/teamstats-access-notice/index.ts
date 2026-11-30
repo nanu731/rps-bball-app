@@ -99,7 +99,7 @@ export async function handle(
           Vary: "Origin",
         },
       });
-    const production = env.TEAMSTATS_JOIN_MAIL_ENABLED === "reviewed_production";
+    const production = env.TEAMSTATS_JOIN_MAIL_ENABLED?.trim() === "reviewed_production";
     if (
       (!production && env.TEAMSTATS_JOIN_MAIL_ENABLED !== "reviewed_nonproduction") ||
       env.TEAMSTATS_JOIN_MAIL_BUDGET !== "reviewed_zero_cost"
