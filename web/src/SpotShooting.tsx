@@ -156,6 +156,7 @@ export function SpotShooting({
     }
   };
   const [picked, setPicked] = useState<string[]>([]);
+  const [ranked, setRanked] = useState<string[] | null>(null);
   const [editingGroup, setEditingGroup] = useState(false);
   const [override, setSpot] = useState("");
   const [chart, setChart] = useState("");
@@ -185,11 +186,23 @@ export function SpotShooting({
   );
   const validSelection =
     picked.length > 0 && picked.every((player) => !otherStations.has(player));
-  const group = scoped
+  const members = scoped
     .filter((o) => o.template.id === member.id)
     .flatMap((o) => s.players.filter((p) => p.id === o.playerID));
   const phaseRecord = scoped.find((o) => o.template.id === phase.id);
   const turnRecord = scoped.find((o) => o.template.id === turn.id);
+  const savedOrder = turnRecord?.shooterOrder;
+  const group = Array.isArray(savedOrder)
+    ? [...members].sort((a,b) => {
+        const rank = (id: string) => savedOrder.includes(id) ? savedOrder.indexOf(id) : members.length;
+        return rank(a.id) - rank(b.id);
+      })
+    : members;
+  function turnAt(position: number, order = group.map(p => p.id)): Observation {
+    return {...observed(turn, null, hoop, {count:String(position)}, turnRecord?.id), shooterOrder:order};
+  }
+  const remaining = picked.filter(id => !ranked?.includes(id));
+  const lineup = [...(ranked ?? []), ...remaining];
   const round = Number(phaseRecord?.values.count ?? 0);
   const index = Number(turnRecord?.values.count ?? 0);
   const shooter = group[index];
@@ -211,6 +224,7 @@ export function SpotShooting({
       return onChange?.({ ...s, observations: [...s.observations, ...fresh] });
   }
   function reset() {
+    setRanked(null);
     setEditingGroup(false);
     setPicked([]);
     setSpot("");
@@ -233,13 +247,7 @@ export function SpotShooting({
       rows.push(...added.map((id) => observed(member, id, hoop, {})));
       if (nextIndex !== index)
         rows.push(
-          observed(
-            turn,
-            null,
-            hoop,
-            { count: String(nextIndex) },
-            turnRecord?.id,
-          ),
+          turnAt(nextIndex, order),
         );
       if (append(rows)) return;
       focusNewTurn.current = true;
@@ -247,7 +255,7 @@ export function SpotShooting({
       return;
     }
     if (append([
-      ...picked.map((p) => observed(member, p, hoop, {})),
+      ...lineup.map((p) => observed(member, p, hoop, {})),
       observed(phaseTemplate, null, hoop, { count: "1" }),
       observed(turn, null, hoop, { count: "0" }),
     ])) return;
@@ -271,10 +279,10 @@ export function SpotShooting({
   }
   function advance() {
     const problem = append(shooter
-      ? [observed(turn, null, hoop, { count: String(index + 1) }, turnRecord?.id)]
+      ? [turnAt(index + 1)]
       : [
           observed(phaseTemplate, null, hoop, { count: String(round + 1) }, phaseRecord?.id),
-          observed(turn, null, hoop, { count: "0" }, turnRecord?.id),
+          turnAt(0),
         ]);
     if (problem) return;
     focusAfterAdvance.current = !shooter || index + 1 === group.length;
@@ -435,12 +443,12 @@ export function SpotShooting({
       ) : !round || editingGroup ? (
         <div className="spot-setup">
           <div>
-            <fieldset>
+            {ranked === null && <fieldset>
               <legend>Who’s shooting at this hoop?</legend>
               <p>
                 {round
                   ? "New players join the end of the shooting order."
-                  : "Select players in shooting order."}
+                  : "Select the players at this hoop."}
               </p>
               <div className="spot-picker">
                 {s.players.map((p) => (
@@ -463,20 +471,24 @@ export function SpotShooting({
                     {otherStations.has(p.id)
                       ? " · " + otherStations.get(p.id)
                       : ""}
-                    {picked.includes(p.id)
-                      ? " · " + (picked.indexOf(p.id) + 1)
-                      : ""}
+
                   </label>
                 ))}
               </div>
-            </fieldset>
+            </fieldset>}
+            {ranked !== null && <fieldset>
+              <legend>{remaining.length <= 1 ? "Shooting order" : ranked.length === 0 ? "Who shoots first?" : ranked.length === 1 ? "Who shoots second?" : "Who shoots next?"}</legend>
+              <ol>{(remaining.length <= 1 ? lineup : ranked).map(id => <li key={id}>{s.players.find(p => p.id === id)?.name}</li>)}</ol>
+              {remaining.length > 1 && remaining.map(id => <button type="button" key={id} onClick={() => setRanked([...ranked,id])}>{s.players.find(p => p.id === id)?.name}</button>)}
+              <button type="button" onClick={() => setRanked(null)}>Back to players</button>
+            </fieldset>}
             <button
               type="button"
               className="primary"
-              disabled={!validSelection}
-              onClick={start}
+              disabled={!validSelection || (ranked !== null && remaining.length > 1)}
+              onClick={() => !round && picked.length > 1 && ranked === null ? setRanked([]) : start()}
             >
-              {round ? "Resume rotation" : "Start rotation 1"}
+              {round ? "Resume rotation" : picked.length > 1 && ranked === null ? "Set shooting order" : "Start rotation 1"}
             </button>
           </div>
           <aside>
@@ -536,6 +548,13 @@ export function SpotShooting({
                   {undoButton}
                   <button type="button" onClick={advance}>Next shooter</button>
                 </div>
+                {group[index+1] && (group.length > index+2
+                  ? <label>Up next <select value={group[index+1].id} onChange={e => {
+                      const selected = e.currentTarget.value;
+                      const order = [...group.slice(0,index+1).map(p => p.id), selected, ...group.slice(index+1).filter(p => p.id !== selected).map(p => p.id)];
+                      setMessage(append([turnAt(index, order)]) || "");
+                    }}>{group.slice(index+1).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+                  : <p>Up next: {group[index+1].name}</p>)}
                 <p className="turn-count">{turnShots.filter((a) => a.make).length} made · {turnShots.filter((a) => !a.make).length} missed</p>
               </div>
               <div className="drill-court">

@@ -1518,6 +1518,8 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
   await button("Record 12 minute shooting").click();
   await page.getByRole("checkbox", { name: /TEST ONLY Player A/ }).check();
   await page.getByRole("checkbox", { name: /TEST ONLY Player B/ }).check();
+  await button("Set shooting order").click();
+  await button("TEST ONLY Player A").click();
   await button("Start rotation 1").click();
   for (let i = 0; i < 40; i++)
     await button("Make for TEST ONLY Player A").click();

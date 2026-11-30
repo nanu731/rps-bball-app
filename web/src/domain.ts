@@ -116,6 +116,7 @@ export type Clock = {
   length: number;
 };
 export type Observation = {
+  shooterOrder?: string[];
   id: string;
   playerID: string | null;
   template: Template;

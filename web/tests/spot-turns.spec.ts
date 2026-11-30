@@ -22,6 +22,8 @@ test("shooters alternate spots, wait together and keep corrected run results", a
     other = "TEST ONLY Player B";
   await drill.getByRole("checkbox", { name: new RegExp(other) }).check();
   await drill.getByRole("checkbox", { name: new RegExp(a) }).check();
+  await b("Set shooting order").click();
+  await b(other).click();
   await b("Start rotation 1").click();
   await drill
     .getByRole("combobox", { name: "Hoop", exact: true })
