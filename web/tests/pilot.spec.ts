@@ -1284,6 +1284,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Edit Test Player", exact: true })
     .click();
+  await expect(page.locator(".roster-row").filter({hasText:"Test Player"}).locator(".roster-form")).toBeVisible();
   await expect(last).toHaveValue("Player");
   const png = await page.evaluate(() => {
     const canvas = document.createElement("canvas");

@@ -241,44 +241,7 @@ export function Roster({
       setBusy("");
     }
   }
-  return (
-    <section aria-labelledby="team-roster-heading">
-      <div className="section-heading">
-        <h2 id="team-roster-heading">Roster</h2>
-        {data?.can_edit && (
-          <button
-            type="button"
-            className="primary"
-            disabled={!!busy || !!draft || !!retiring}
-            onClick={() => edit()}
-          >
-            Add player
-          </button>
-        )}
-      </div>
-      {error && (
-        <Notice error>
-          {error}
-          <button type="button" disabled={!!busy} onClick={() => void reload()}>
-            Refresh roster
-          </button>
-        </Notice>
-      )}
-      {!data && !error && <PageSkeleton label="Loading roster" />}
-      {busy !== "Loading roster…" && (busy || message) && (
-        <p role="status" className={busy ? "muted" : "receipt"}>
-          {busy || message}
-        </p>
-      )}
-      {retiring && data?.can_edit && <div className="create-form">
-        <h3>Remove {retiring.display_name} from the current roster?</h3>
-        <p>The player will leave the current roster. Saved games and practices keep their original player records.</p>
-        <div className="actions">
-          <button type="button" className="primary" disabled={!!busy} onClick={() => void retirePlayer()}>Remove from current roster</button>
-          <button type="button" disabled={!!busy} onClick={() => setRetiring(null)}>Cancel</button>
-        </div>
-      </div>}
-      {draft && !retiring && data?.can_edit && (
+  const editor = draft && !retiring && data?.can_edit && (
         <form
           className="create-form roster-form"
           onSubmit={(event) => {
@@ -391,7 +354,45 @@ export function Roster({
             </div>
           </fieldset>
         </form>
+      );
+  return (
+    <section aria-labelledby="team-roster-heading">
+      <div className="section-heading">
+        <h2 id="team-roster-heading">Roster</h2>
+        {data?.can_edit && (
+          <button
+            type="button"
+            className="primary"
+            disabled={!!busy || !!draft || !!retiring}
+            onClick={() => edit()}
+          >
+            Add player
+          </button>
+        )}
+      </div>
+      {error && (
+        <Notice error>
+          {error}
+          <button type="button" disabled={!!busy} onClick={() => void reload()}>
+            Refresh roster
+          </button>
+        </Notice>
       )}
+      {!data && !error && <PageSkeleton label="Loading roster" />}
+      {busy !== "Loading roster…" && (busy || message) && (
+        <p role="status" className={busy ? "muted" : "receipt"}>
+          {busy || message}
+        </p>
+      )}
+      {retiring && data?.can_edit && <div className="create-form">
+        <h3>Remove {retiring.display_name} from the current roster?</h3>
+        <p>The player will leave the current roster. Saved games and practices keep their original player records.</p>
+        <div className="actions">
+          <button type="button" className="primary" disabled={!!busy} onClick={() => void retirePlayer()}>Remove from current roster</button>
+          <button type="button" disabled={!!busy} onClick={() => setRetiring(null)}>Cancel</button>
+        </div>
+      </div>}
+      {draft?.version === null && editor}
       {data &&
         (data.players.length === 0 ? (
           <Empty title="No players yet">
@@ -403,6 +404,7 @@ export function Roster({
           <ul className="ledger-rows roster-list">
             {data.players.map((player) => (
               <li className="roster-row" key={player.id}>
+                <span className="roster-number">#{player.number}</span>
                 {player.photo ? (
                   <img
                     className="roster-avatar"
@@ -416,7 +418,6 @@ export function Roster({
                   </span>
                 )}
                 <strong>{player.display_name}</strong>
-                <span className="roster-number">#{player.number}</span>
                 {player.id===ownPlayer && <button type="button" onClick={onPersonal}>My stats</button>}
                 {data.can_edit && (
                   <div className="actions"><button
@@ -428,6 +429,7 @@ export function Roster({
                     Edit
                   </button></div>
                 )}
+                {draft?.id === player.id && draft.version !== null && editor}
               </li>
             ))}
           </ul>

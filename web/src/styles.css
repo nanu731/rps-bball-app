@@ -1957,17 +1957,23 @@ button {
   padding: 0;
   list-style: none;
 }
-.roster-row {
+.roster-list .roster-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: 12px;
+  grid-template-columns: minmax(2.5rem, max-content) 36px minmax(0, 1fr) auto;
   align-items: center;
-  padding: 12px;
+  gap: 8px 12px;
+  min-height: 62px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--border);
 }
-.roster-row strong {
-  overflow-wrap: anywhere;
+.roster-row .roster-avatar { width: 36px; height: 36px; }
+.roster-row .roster-number { color: var(--text); font: bold 1.25rem var(--display); }
+.roster-row > button, .roster-row > .actions button { color: var(--accent); border-color: transparent; background: transparent; }
+.roster-row > .roster-form { grid-column: 1 / -1; width: 100%; margin: 0 0 6px; }
+@media (min-width: 720px) {
+  .roster-form .field-grid { grid-template-columns: 1fr 1fr minmax(90px, .5fr); }
 }
+.roster-row strong { overflow-wrap: anywhere; }
 .roster-avatar {
   width: 44px;
   height: 44px;
