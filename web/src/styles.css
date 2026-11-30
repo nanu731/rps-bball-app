@@ -2185,7 +2185,9 @@ button {
   padding: clamp(1rem, 3vw, 2rem);
 }
 .box-mast h3 { font: 700 clamp(1.6rem, 3vw, 2.6rem)/1.05 var(--display); margin: 0; }
-.box-opponent { margin: .5rem 0 .2rem; font-weight: 650; overflow-wrap: anywhere; }
+.box-mast:has(.box-label) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.box-label { margin: 0; font-size: .875rem; font-weight: 650; }
+.box-label + h3 { margin: .35rem 0 .4rem; overflow-wrap: anywhere; text-wrap: balance; }
 .box-mast time, .box-points span { font-size: .875rem; }
 .box-points { display: grid; text-align: right; }
 .box-points strong { font-size: clamp(2.4rem, 6vw, 4.4rem); line-height: 1; font-variant-numeric: tabular-nums; }

@@ -12,8 +12,8 @@ export function BoxScoreHeading({ points, matchup, player }: {
   return (
     <header className="box-mast">
       <div>
-        <h3>Box score</h3>
-        {matchup && <p className="box-opponent">vs. {matchup.opponent}</p>}
+        {matchup && <p className="box-label">Box score</p>}
+        <h3>{matchup ? `vs. ${matchup.opponent}` : "Box score"}</h3>
         {matchup && <time dateTime={matchup.date}>{matchup.date}</time>}
       </div>
       <div className="box-points">
