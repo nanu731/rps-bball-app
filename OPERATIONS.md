@@ -1,5 +1,17 @@
 # Operational diagnostics
 
+## Production releases and the public source copy
+
+The production Pages project `rps-teamstats` uses Direct Upload. A push to either GitHub repository does not release the site.
+
+For each approved production release:
+
+1. Fetch `main` directly from `https://github.com/nanu731/rps-bball-app.git`. Verify the approved full commit ID is on that branch. Stop if the repository, branch or commit differs.
+2. Build from a fresh checkout of that exact commit. Install from the committed web lockfile, supply only the intended browser configuration, run the release checks and upload the newly built assets with that full commit ID. Never reuse a prior build directory.
+3. Verify the production URL serves the uploaded assets and the canonical Pages deployment records the approved commit ID.
+
+The public repository `nanu731/rps-teamstats` is maintained separately. For an update, copy only reviewed source files into its own checkout. Review the entire outgoing diff locally before pushing any branch or opening a public PR. Check fixtures, images and metadata as well as text for student identities, contact information and credentials. Exclude team exports, backups, private documents and deployment workflows. After publishing, compare the public commit's file tree with the reviewed local tree. Keep production credentials exclusively in authorized private release tooling.
+
 ## Purpose and boundaries
 
 Content-free operation evidence helps distinguish denial, unavailable services,

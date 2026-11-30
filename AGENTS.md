@@ -8,6 +8,8 @@ Resolve its pending choices before dependent implementation. Earlier [PRD.md](do
 [PROJECT_CONTEXT.md](docs/archive/native/PROJECT_CONTEXT.md), [WORKFLOW.md](docs/archive/native/WORKFLOW.md) and [READINESS.md](docs/archive/native/READINESS.md) are historical native references,
 not active instructions or an automatic backlog for the web app.
 
+For hosted releases and public source updates, follow [Production releases and the public source copy](OPERATIONS.md#production-releases-and-the-public-source-copy).
+
 ## Execution and preservation
 
 Execute authorized work; use the smallest complete change and meaningful checks.
