@@ -882,8 +882,8 @@ export function Connected({
       </section>
     );
   const awaitingAccess = admission?.has_access === false;
-  const accountControls = (<>
-    {team && client && (
+  const accountControls = (profile: boolean) => (<>
+    {!profile && team && client && (
       <button
         type="button"
         disabled={pending}
@@ -898,8 +898,7 @@ export function Connected({
       </p>
     )}
     <div className="account-strip">
-      <strong>Account verified</strong>
-      <span>{user.email ?? "Verified account"}</span>
+      {!profile && <><strong>Account verified</strong><span>{user.email ?? "Verified account"}</span></>}
       {emailEnabled && <button type="button" disabled={pending} onClick={() => {
         setEmail(user.email ?? "");
         startReset();
@@ -970,7 +969,7 @@ export function Connected({
       )}
       {(!team || !admission?.has_access) && <details className="account-details" open={!team && !awaitingAccess}>
         <summary>Account and team · verified</summary>
-        {accountControls}
+        {accountControls(false)}
       </details>}
       {user && server && admission && !admission.has_access && (
         <PendingAccess
@@ -993,7 +992,7 @@ export function Connected({
           team={teams.find((t) => t.id === team)!}
           actor={user.id}
           theme={theme} setTheme={setTheme} openDrafts={openDrafts}
-          accountControls={accountControls}
+          accountControls={accountControls} email={user.email}
           applicant={admission.request}
           navigationGuard={navigationGuard}
         />
@@ -1005,9 +1004,10 @@ function SharedTeam({
   navigationGuard,
   server,
   team,
-  actor, theme, setTheme, openDrafts, accountControls, applicant,
+  actor, theme, setTheme, openDrafts, accountControls, email, applicant,
 }: HubPreferences & {
-  accountControls: React.ReactNode;
+  accountControls: (profile: boolean) => React.ReactNode;
+  email?: string;
   applicant: SignupStatus["request"];
   server: CoreServer;
   team: Team;
@@ -1635,17 +1635,19 @@ function SharedTeam({
         }} /> Show my assignments shortcut on Announcements</label>}
         {openDrafts && <button type="button" onClick={() => { if (navigationGuard.current()) openDrafts(); }}>Drafts on this device</button>}
       </section>}
-      {access && section === "My profile" && <section className="hub-utility">
+      {access && section === "My profile" && <section className="hub-utility personal-profile">
         <h1>My profile</h1>
+        <div className="profile-identity">
         {applicant && <h2>{applicant.first_name} {applicant.last_name}</h2>}
         {(access.is_owner || applicant?.confirmed_role) && <p className="profile-role">{access.is_owner ? "Team owner" : applicant?.confirmed_role}</p>}
+        <p className="muted">{email && <>{email} · </>}<span>Account verified</span></p></div>
         {!access.is_owner && <ProfileStatsShortcut key={access.access_revision} server={server} team={team.id} actor={actor}
           onOpen={openPersonalStats} onDenied={conceal} />}
-        {accountControls}
+        {accountControls(true)}
       </section>}
       {error && <Notice error>{error}</Notice>}
       {error && !access && <details className="account-details">
-        <summary>Account and team · verified</summary>{accountControls}
+        <summary>Account and team · verified</summary>{accountControls(false)}
       </details>}
       {error && !access && (
         <button type="button" disabled={busy} onClick={() => void load()}>

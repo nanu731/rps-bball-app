@@ -35,7 +35,7 @@ async function statsIdentity(server: CoreServer, team: string, actor: string) {
   return { ownPlayer: links[0]?.player_id.toLowerCase() ?? "", playerView: !staff.can_post };
 }
 
-const rosterLinkHelp = "Ask the team owner to connect your account to your name on the roster so you can see your stats.";
+const rosterLinkHelp = "Ask the team owner to link your account to your roster entry so you can see your stats.";
 
 export function ProfileStatsShortcut({ server, team, actor, onOpen, onDenied }: {
   server: CoreServer; team: string; actor: string; onOpen: () => void; onDenied: () => void;

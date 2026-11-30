@@ -2674,3 +2674,10 @@ thead button.stat-sort {
 .hub-utility:has(.game-options) .game-options { display:flex; flex-wrap:wrap; gap:4px; }
 .hub-utility .game-options label { min-height:44px; display:inline-flex; align-items:center; padding:6px 12px; border:1px solid var(--border); border-radius:6px; }
 .hub-utility .game-options label:has(:checked) { background:var(--fill); color:white; }
+
+.personal-profile { max-width:44rem; }
+.personal-profile .profile-identity { border-top:2px solid var(--text); padding:20px 0 16px; overflow-wrap:anywhere; }
+.profile-identity h2 { font:700 1.45rem var(--display); margin:0; }
+.profile-identity p { margin:3px 0; }
+.profile-identity .muted { margin-top:12px; }
+.personal-profile .account-strip { margin-top:28px; padding:16px 0; border-top:1px solid var(--border); display:flex; flex-wrap:wrap; gap:12px; }
