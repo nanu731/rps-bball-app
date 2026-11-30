@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { confirmAction } from "./Dialog.tsx";
 import type { ReactNode } from "react";
 import { count, validCount } from "./domain.ts";
 import teamLogo from "./rutgers-prep-helmet.png";
@@ -283,14 +284,15 @@ export function download(
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export type NavigationGuard = { current: () => boolean };
+export type NavigationGuard = { current: () => Promise<boolean> };
 export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean, warnOnReload = false) {
   useEffect(() => {
-    const check = () =>
-      !dirty ||
-      window.confirm(
-        "Leave without saving your changes?",
-      );
+    const check = async () => !dirty || confirmAction(
+      "Leave without saving?",
+      "Your latest changes have not been saved.",
+      "Leave without saving",
+      "Keep editing",
+    );
     guard.current = check;
     const beforeReload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -299,7 +301,7 @@ export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean, warnOnRe
     if (dirty && warnOnReload) window.addEventListener("beforeunload", beforeReload);
     return () => {
       if (warnOnReload) window.removeEventListener("beforeunload", beforeReload);
-      if (guard.current === check) guard.current = () => true;
+      if (guard.current === check) guard.current = async () => true;
     };
   }, [guard, dirty, warnOnReload]);
 }

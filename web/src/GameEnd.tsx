@@ -1,3 +1,4 @@
+import { DialogBack, ActionDialog } from "./Dialog.tsx";
 import { useEffect, useRef, useState } from "react";
 import { entryError, type Player } from "./domain.ts";
 import { type CoreServer, type Game, ServerError } from "./server.ts";
@@ -53,7 +54,6 @@ function GameEndPanel({
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const dialog = useRef<HTMLDialogElement>(null);
   const mounted = useRef(false),
     action = useRef(false),
     generation = useRef(0);
@@ -117,12 +117,6 @@ function GameEndPanel({
       document.removeEventListener("visibilitychange", load);
     };
   }, [server, team, id, refresh]);
-  const showDialog = !!review || receipt;
-  useEffect(() => {
-    const node = dialog.current;
-    if (showDialog && node && !node.open) node.showModal();
-    else if (!showDialog && node?.open) node.close();
-  }, [showDialog]);
   async function end(confirm: boolean) {
     if (!role || disabled || action.current) return;
     const epoch = server.epoch;
@@ -209,7 +203,7 @@ function GameEndPanel({
       {role && report && !report[role] && (
         <button
           type="button"
-          disabled={disabled || busy}
+          disabled={disabled} aria-disabled={busy || disabled}
           onClick={() => void end(false)}
         >
           End game
@@ -244,93 +238,72 @@ function GameEndPanel({
           </ol>
         </div>
       )}
-      <dialog
-        ref={dialog}
-        aria-label={review ? "Confirm end game" : "End game receipt"}
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-          else close();
-        }}
-      >
-        {review && role ? (
-          <>
-            <h3>Finish your {roleTitle[role].toLowerCase()}?</h3>
-            <p>Your saved version will be available in the coach report.</p>
-            {review.zero_player_ids.length > 0 && (
-              <p>
-                Confirm participation for each player with no recorded stats.
-              </p>
-            )}
-            {review.zero_player_ids.map((id) => (
-              <fieldset key={id} className="game-options participation-choice" disabled={busy}>
-                <legend>{review.game_roster.find(
-                  (p) => p.id.toLowerCase() === id.toLowerCase(),
-                )?.name ?? "Roster player"}</legend>
-                {(["played", "dnp"] as const).map((answer) => (
-                  <label key={answer}>
-                    <input type="radio" name={`participation-${id}`} value={answer}
-                      checked={choices[id] === answer}
-                      onChange={() => setChoices((current) => ({ ...current, [id]: answer }))} />
-                    {answer === "played" ? "Played" : "Did not play (DNP)"}
-                  </label>
-                ))}
-              </fieldset>
-            ))}
-            <div className="actions">
-              <button type="button" disabled={busy} onClick={close}>
-                Keep recording
-              </button>
-              <button
-                type="button"
-                className="primary"
-                disabled={
-                  busy ||
-                  disabled ||
-                  !review.zero_player_ids.every((id) => choices[id])
-                }
-                onClick={() => void end(true)}
-              >
-                Confirm end game
-              </button>
-            </div>
-          </>
-        ) : (
-          receipt &&
-          report && (
-            <>
-              <h3>
-                {report.status === "final"
-                  ? differences.length
-                    ? "Shooting differences found"
-                    : comparison?.comparedFields
-                      ? "Shooting entries agree"
-                      : "No comparable shooting entries"
-                  : "Your stats are finished"}
-              </h3>
-              <p>
-                {report.status === "final"
-                  ? differences.length
-                    ? "The report uses the shot chart for shooting and points."
-                    : "Both stations are finished."
-                  : "The partial report is available. The other station is still open."}
-              </p>
-              {differences.length > 0 && (
-                <ul>
-                  {differences.map((d) => (
-                    <li key={d.id + d.field}>
-                      {d.name} · {d.label} · Box {d.box ?? "unrecorded"} · Chart{" "}
-                      {d.chart}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <button type="button" onClick={close}>
-                View report
-              </button>
-            </>
-          )
-        )}
-      </dialog>
+      {review && role && (
+        <ActionDialog title="Confirm end game" onClose={() => { if (!busy) close(); }}>
+          <h3>Finish your {roleTitle[role].toLowerCase()}?</h3>
+          <p>Your saved version will be available in the coach report.</p>
+          {review.zero_player_ids.length > 0 && (
+            <p>
+              Confirm participation for each player with no recorded stats.
+            </p>
+          )}
+          {review.zero_player_ids.map((id) => (
+            <fieldset key={id} className="game-options participation-choice" disabled={busy}>
+              <legend>{review.game_roster.find(
+                (p) => p.id.toLowerCase() === id.toLowerCase(),
+              )?.name ?? "Roster player"}</legend>
+              {(["played", "dnp"] as const).map((answer) => (
+                <label key={answer}>
+                  <input type="radio" name={`participation-${id}`} value={answer}
+                    checked={choices[id] === answer}
+                    onChange={() => setChoices((current) => ({ ...current, [id]: answer }))} />
+                  {answer === "played" ? "Played" : "Did not play (DNP)"}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+          <div className="actions">
+            <DialogBack disabled={busy}>Keep recording</DialogBack>
+            <button
+              type="button"
+              className="primary"
+              disabled={
+                busy ||
+                disabled ||
+                !review.zero_player_ids.every((id) => choices[id])
+              }
+              onClick={() => void end(true)}
+            >
+              Confirm end game
+            </button>
+          </div>
+        </ActionDialog>
+      )}
+      {receipt && report && !review && (
+        <ActionDialog key={report.status} title={report.status === "final"
+          ? differences.length ? "Shooting differences found"
+            : comparison?.comparedFields ? "Shooting entries agree" : "No comparable shooting entries"
+          : "Your stats are finished"} onClose={close}>
+          <p>
+            {report.status === "final"
+              ? differences.length
+                ? "The report uses the shot chart for shooting and points."
+                : "Both stations are finished."
+              : "The partial report is available. The other station is still open."}
+          </p>
+          {differences.length > 0 && (
+            <ul>
+              {differences.map((d) => (
+                <li key={d.id + d.field}>
+                  {d.name} · {d.label} · Box {d.box ?? "unrecorded"} · Chart{" "}
+                  {d.chart}
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogBack>View report</DialogBack>
+        </ActionDialog>
+      )}
     </section>
   );
 }

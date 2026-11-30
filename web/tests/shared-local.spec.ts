@@ -144,7 +144,6 @@ test("lost administration reply reconciles the actual target before enabling ano
   await page
     .getByRole("combobox", { name: "Access to give or remove", exact: true })
     .selectOption("sessions.clock");
-  page.on("dialog", (d) => d.accept());
   let applied = 0;
   await page.route(
     "**/rpc/team_set_capability",
@@ -159,6 +158,7 @@ test("lost administration reply reconciles the actual target before enabling ano
   await page
     .getByRole("button", { name: "Allow selected access", exact: true })
     .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Allow access", exact: true }).click();
   await expect(
     page.getByText("This access change could not be confirmed.", {
       exact: false,
@@ -209,6 +209,7 @@ test("lost administration reply reconciles the actual target before enabling ano
   await page
     .getByRole("button", { name: "Remove selected access", exact: true })
     .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove access", exact: true }).click();
   await expect(page.getByText(/Team access updated/)).toBeVisible();
   expect(
     await page.evaluate(() =>
@@ -692,7 +693,6 @@ test("dirty working buffer is never relabeled accepted when server visibility fa
 test("committed save with a lost reply reconciles after remount without duplicate mutation", async ({
   page,
 }) => {
-  page.on("dialog", (d) => d.accept());
   await signed(page);
   const title = "TEST ONLY lost reply " + randomUUID().slice(0, 8);
   const session = await createShared(page, "practice", title);
@@ -723,6 +723,7 @@ test("committed save with a lost reply reconciles after remount without duplicat
     page.getByText(/We could not confirm whether this saved/),
   ).toBeVisible();
   await goToTeamPage(page, "Settings");
+  await page.getByRole("dialog", {name: "Leave without saving?"}).getByRole("button", {name:"Leave without saving"}).click();
   await page.getByRole("button", { name: "Drafts on this device", exact: true }).click();
   await page.getByRole("button", { name: "Team", exact: true }).click();
   await chooseSignedTeam(page, fixture.team);
@@ -856,13 +857,9 @@ test("dirty shared navigation keeps editing when recovery storage is unavailable
   await expect(
     page.getByText("Unsaved changes", { exact: true }),
   ).toBeVisible();
-  let prompts = 0;
-  page.on("dialog", async (d) => {
-    prompts++;
-    await d.dismiss();
-  });
+  const leave = page.getByRole("dialog", {name: "Leave without saving?"});
   await goToTeamPage(page, "My profile");
-  expect(prompts).toBe(1);
+  await leave.getByRole("button", {name: "Keep editing"}).click();
   await expect(
     page.getByRole("textbox", {
       name: "Practice instructions (optional)",
@@ -870,13 +867,13 @@ test("dirty shared navigation keeps editing when recovery storage is unavailable
     }),
   ).toHaveValue("TEST ONLY only-in-memory input");
   await goToTeamPage(page, "Games");
+  await leave.getByRole("button", {name: "Keep editing"}).click();
   await expect(
     page.getByRole("textbox", {
       name: "Practice instructions (optional)",
       exact: true,
     }),
   ).toHaveValue("TEST ONLY only-in-memory input");
-  expect(prompts).toBe(2);
 });
 
 test("actual SDK account switch and browser sign-out conceal the previous account workspace", async ({
@@ -1604,8 +1601,8 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   await recorder.getByRole("checkbox", { name: /Player A/ }).check();
   await recorder.getByRole("button", { name: "Start rotation 1" }).tap();
   await expect(recorder.getByText(/Hoop 1 is ready/)).toBeVisible();
-  recorder.once("dialog", dialog => dialog.accept());
   await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
+  await recorder.getByRole("dialog").getByRole("button", { name: "Leave practice recorder", exact: true }).tap();
   await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
   await recorder.getByRole("button", { name: new RegExp("Open assigned hoop 1.*" + title) }).tap();
   await expect(recorder.getByText("Recording station · Hoop 1", { exact: true })).toBeVisible();
@@ -1805,8 +1802,8 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await start("25 minute shooting", 2);
   await make.click();
   await miss.click();
-  page.once("dialog", dialog => dialog.accept());
   await back.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Leave practice recorder", exact: true }).click();
   await recordAtHoop("12 minute shooting", 1).click();
   await expect(page.getByText("25 minute shooting · Activity 2", { exact: true })).toBeVisible();
   await expect(page.getByText(/2 changes held on this tab/)).toBeVisible();
@@ -1945,7 +1942,6 @@ test("a date is enough to create a practice and the same date offers the saved p
   await page.getByLabel("Date", {exact: true}).fill(date);
   const create = page.waitForResponse(response => response.url().endsWith("/rpc/web_session_command") &&
     response.request().postDataJSON()?.p_action === "create_shared");
-  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", {name: "Create practice"}).click();
   const response = await create;
   expect(response.ok()).toBe(true);
@@ -2015,15 +2011,16 @@ test("signed manager keeps rejected corrections and restores a backed-up corrupt
   const downloaded = await started;
   expect(readFileSync((await downloaded.path())!, "utf8")).toBe(corrupt);
 
-  page.on("dialog", (dialog) => dialog.accept());
   const stateRPC = "**/rpc/web_session_state";
   await page.route(stateRPC, (route) => route.fulfill({ status: 503, json: { code: "503" } }), { times: 1 });
   const failedRead = page.waitForResponse((r) => r.url().endsWith("/rpc/web_session_state") && r.status() === 503);
   await useSaved.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Use saved hoop", exact: true }).click();
   await failedRead;
   await expect(useSaved).toBeEnabled();
   expect(await page.evaluate((name) => sessionStorage.getItem(name), key)).toBe(corrupt);
   await useSaved.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Use saved hoop", exact: true }).click();
   await expect(make).toBeEnabled();
   await expect(page.getByText("Team’s saved hoop loaded.", { exact: true })).toBeVisible();
   expect(await page.evaluate((name) => sessionStorage.getItem(name), key)).toBeNull();
@@ -2081,7 +2078,7 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   await second.getByRole("button", {name:/^Miss for /}).click();
   await expect(second.getByText(/1 change held on this tab/)).toBeVisible();
   await page.getByRole("button", {name:"End practice",exact:true}).click();
-  await expect(page.getByRole("region", {name:"Finish practice"})).toContainText("Hoop 2");
+  await expect(page.getByRole("dialog", {name:/End practice for/})).toContainText("Hoop 2");
   await page.getByRole("button", {name:"End with saved shots"}).click();
   await expect(page.getByRole("heading", {name:"Practice report", exact:true})).toBeVisible();
   await signed(player, "viewer");

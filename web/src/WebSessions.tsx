@@ -1,3 +1,4 @@
+import { confirmAction } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { GameEnd } from "./GameEnd.tsx";
 import type { GameSeats } from "./GameAssignments.tsx";
@@ -1211,12 +1212,15 @@ export function WebSessions({
                   <button
                     type="button"
                     disabled={busy || !!pending}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
                         dirty &&
-                        !window.confirm(
-                          "Download your unsaved entries first. Replace them with the last saved entries? Cancel to keep editing.",
-                        )
+                        !(await confirmAction(
+                          "Replace unsaved entries?",
+                          "Download a copy first to keep your unsaved entries. Reloading replaces them with the last saved entries.",
+                          "Reload saved entries",
+                          "Keep editing",
+                        ))
                       )
                         return;
                       void state(selected);

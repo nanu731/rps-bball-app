@@ -579,13 +579,13 @@ test("an owner can create an away playoff game and safely group it by season on 
       }
     }
     const move = seasons.getByRole("button", {name: `Move ${opponent} on ${date} to ${names[1]}`,exact:true});
-    let prompt = "";
-    page.once("dialog", async dialog => {prompt = dialog.message(); await dialog.dismiss();});
+    const dialog = page.getByRole("dialog", { name: "Move game to another season?" });
     await move.tap();
-    expect(prompt).toContain(`from ${names[0]} to ${names[1]}`);
+    await expect(dialog).toContainText(`from ${names[0]} to ${names[1]}`);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).tap();
     await expect(move).toBeEnabled();
-    page.once("dialog", dialog => dialog.accept());
     await move.tap();
+    await dialog.getByRole("button", { name: "Move game", exact: true }).tap();
     await expect(seasons.getByRole("listitem").filter({hasText:opponent})).toContainText("In this season");
   } finally { await page.close(); }
 });

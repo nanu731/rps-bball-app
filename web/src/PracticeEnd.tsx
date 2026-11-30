@@ -1,3 +1,4 @@
+import { DialogBack, ActionDialog } from "./Dialog.tsx";
 import { useRef, useState } from "react";
 import { entryError, type PlanItem } from "./domain.ts";
 import { parseShootingHoop, shootingHoopLabel } from "./practice-shooting.ts";
@@ -61,10 +62,7 @@ export function PracticeEnd({ server, team, practice, date, status, canEnd, disa
   const waiting = ended ? status?.pending_hoops ?? [] : review?.pending_hoops ?? [];
   if (!canEnd && !ended) return null;
   if (ended && !waiting.length) return null;
-  return <section aria-label={ended ? "Hoop saves" : "Finish practice"} className="practice-end">
-    {review && !ended && <h3>End practice for {date}?</h3>}
-    {review && !ended && !waiting.length && <p>The team will see the practice report.</p>}
-    {!!waiting.length && <div role="status">
+  const hoopStatus = !!waiting.length && <div role="status">
       <h3>Waiting for hoop saves</h3>
       <p>{ended ? "This report shows the shots saved so far. It updates as each hoop checks in." :
         "These hoops may have shots waiting to save on another iPad. You can wait or end practice with the saved shots."}</p>
@@ -75,13 +73,21 @@ export function PracticeEnd({ server, team, practice, date, status, canEnd, disa
           {ended && openStation && <button type="button" disabled={disabled} onClick={() => openStation(key)}>Open hoop</button>}
         </li>;
       })}</ul>
-    </div>}
+    </div>;
+  return <section aria-label={ended ? "Hoop saves" : "Finish practice"} className="practice-end">
+    {ended && hoopStatus}
     {error && <p role="alert">{error}</p>}
-    {!ended && canEnd && <div className="actions">
-      {review && <button type="button" disabled={busy} onClick={() => setReview(null)}>Keep practice open</button>}
-      <button type="button" className="primary" disabled={disabled || busy} onClick={() => void end(review ?? undefined)}>
-        {busy ? "Checking hoop saves…" : review ? (waiting.length ? "End with saved shots" : "Confirm end practice") : "End practice"}
-      </button>
-    </div>}
+    {!ended && canEnd && <button type="button" className="primary" disabled={disabled} aria-disabled={busy || disabled} onClick={() => void end()}>
+      {busy && !review ? "Checking hoop saves…" : "End practice"}
+    </button>}
+    {review && !ended && <ActionDialog title={`End practice for ${date}?`} onClose={() => { if (!busy) setReview(null); }}>
+      {hoopStatus || <p>The team will see the practice report.</p>}
+      <div className="actions">
+        <DialogBack disabled={busy}>Keep practice open</DialogBack>
+        <button type="button" className="primary" disabled={disabled || busy} onClick={() => void end(review)}>
+          {busy ? "Ending practice…" : waiting.length ? "End with saved shots" : "Confirm end practice"}
+        </button>
+      </div>
+    </ActionDialog>}
   </section>;
 }

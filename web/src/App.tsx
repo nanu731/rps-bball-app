@@ -1,3 +1,4 @@
+import { confirmAction } from "./Dialog.tsx";
 import {
   canStartChartBox,
   chartShooting,
@@ -48,7 +49,7 @@ export default function App() {
       const saved = readPreference("teamstats-appearance");
       return saved === "light" || saved === "dark" ? saved : "system";
     });
-  const sharedGuard = useRef(() => true);
+  const sharedGuard = useRef(async () => true);
   const busyRef = useRef(false),
     file = useRef<HTMLInputElement>(null),
     dock = useRef<HTMLDivElement>(null),
@@ -240,7 +241,7 @@ export default function App() {
       );
       return;
     }
-    if (screen === "Shared team" && !sharedGuard.current()) return;
+    if (screen === "Shared team" && !(await sharedGuard.current())) return;
     const nextMode = !demo;
     if (nextMode && localStorage.getItem(DEMO) === null) {
       try {
@@ -330,9 +331,9 @@ export default function App() {
       <header className="brand-header">
         <a
           href="#"
-          onClick={(e) => {
+          onClick={async (e) => {
             e.preventDefault();
-            if (screen === "Shared team" && !sharedGuard.current()) return;
+            if (screen === "Shared team" && !(await sharedGuard.current())) return;
             setSelected(null);
             setScreen(
               tabletPreview
@@ -393,11 +394,11 @@ export default function App() {
                   type="button"
                   key={name}
                   aria-current={screen === name ? "page" : undefined}
-                  onClick={() => {
+                  onClick={async () => {
                     if (
                       screen === "Shared team" &&
                       name !== screen &&
-                      !sharedGuard.current()
+                      !(await sharedGuard.current())
                     )
                       return;
                     setScreen(name);
@@ -490,11 +491,14 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         if (
                           !dirty ||
-                          window.confirm(
-                            "Download a backup of your unsaved entries first. Replace them with the last saved drafts?",
+                          await confirmAction(
+                            "Replace unsaved entries?",
+                            "Download a backup first to keep a copy of your unsaved entries. Reloading replaces them with the last saved drafts.",
+                            "Reload saved drafts",
+                            "Keep editing",
                           )
                         )
                           load();

@@ -1,10 +1,11 @@
+import { DialogBack, ActionDialog } from "./Dialog.tsx";
 import { PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { approvalDeadline, type Access, applicantDetails, CoreServer, type SignupStatus } from "./server.ts";
 import { entryError } from "./domain.ts";
 import { Empty, Notice } from "./ui.tsx";
-import { rememberPreference } from "./team-tools.ts";
+import { readPreference, rememberPreference } from "./team-tools.ts";
 export type ApplicantDraft = {
   first_name: string;
   last_name: string;
@@ -191,8 +192,17 @@ export function PendingAccess({
     };
   }, [server, user.id, status.request?.status]);
   const request = status.request;
+  const receiptKey = preference + ":received:" + request?.id;
+  const [dismissed, setDismissed] = useState("");
+  const closeReceipt = () => { rememberPreference(receiptKey, "seen"); setDismissed(receiptKey); };
   return (
     <section className="pending-access">
+      {request?.status === "pending" && dismissed !== receiptKey && readPreference(receiptKey) !== "seen" &&
+        <ActionDialog icon="✓" title="Team access request received" onClose={closeReceipt}>
+          <p>Your request for <strong>{request.requested_role}</strong> access is with the team owner.</p>
+          <p>Sign in with this same email to check your approval status.</p>
+          <div className="actions"><DialogBack className="primary">Got it</DialogBack></div>
+        </ActionDialog>}
       <div className="section-heading">
         <h2>
           {request?.status === "pending"
@@ -331,7 +341,7 @@ export function OwnerApplications({
     [links, setLinks] = useState<Record<string, string>>({}),
     [roles, setRoles] = useState<Record<string, string>>({}),
     [confirmed, setConfirmed] = useState<Record<string, boolean>>({}),
-    [declining, setDeclining] = useState<ApplicantReview | null>(null),
+    [decision, setDecision] = useState<{ id: string; revision: number; approve: boolean } | null>(null),
     [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({}),
     [noticeMessage, setNoticeMessage] = useState("");
   const active = useRef(true),
@@ -386,7 +396,7 @@ export function OwnerApplications({
   useEffect(() => {
     active.current = true;
     setConfirmed({});
-    setDeclining(null);
+    setDecision(null);
     void load();
     return () => {
       active.current = false;
@@ -585,17 +595,28 @@ export function OwnerApplications({
                   type="button"
                   className="primary"
                   disabled={!confirmed[row.id] || !row.current_verified_email}
-                  onClick={() => void review(row, true)}
+                  onClick={() => setDecision({ id: row.id, revision: row.revision, approve: true })}
                 >
                   Approve selected role
                 </button>
-                {declining?.id === row.id && declining.revision === row.revision ? <div role="group" aria-label="Confirm decline">
-                  <p>Decline {row.first_name} {row.last_name}’s request for {row.requested_role} access ({row.verified_email})?</p>
-                  <button type="button" onClick={() => setDeclining(null)}>Keep pending</button>
-                  <button type="button" onClick={() => { setDeclining(null); void review(row, false); }}>Decline this request</button>
-                </div> : <button type="button" onClick={() => setDeclining(row)}>
+                <button type="button" onClick={() => setDecision({ id: row.id, revision: row.revision, approve: false })}>
                   Decline request
-                </button>}
+                </button>
+                {decision?.id === row.id && decision.revision === row.revision && <ActionDialog
+                  title={`${decision.approve ? "Approve" : "Decline"} ${row.first_name} ${row.last_name}?`}
+                  onClose={() => setDecision(null)}>
+                  <p>{row.current_verified_email ?? row.verified_email} · Requested {row.requested_role} access.</p>
+                  {decision.approve && <p>Grant {roles[row.id] ?? row.requested_role} access
+                    {(roles[row.id] ?? row.requested_role) === "player" && links[row.id] &&
+                      ` and link this account to ${roster.find(p => p.id === links[row.id])?.name ?? "the selected player"}`}.</p>}
+                  <div className="actions">
+                    <DialogBack>Keep pending</DialogBack>
+                    <button type="button" className="primary" disabled={busy || locked || !!error || (decision.approve && (!confirmed[row.id] || !row.current_verified_email))}
+                      onClick={() => { setDecision(null); void review(row, decision.approve); }}>
+                      {decision.approve ? "Confirm approval" : "Decline this request"}
+                    </button>
+                  </div>
+                </ActionDialog>}
               </div>
             </fieldset>
           ) : (

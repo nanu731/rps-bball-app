@@ -156,6 +156,7 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
   await row
     .getByRole("button", { name: "Approve selected role", exact: true })
     .click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Confirm approval" }).click();
   await expect(row).toContainText("Confirmed role: player");
   await page
     .getByRole("button", { name: "Check approval status", exact: true })

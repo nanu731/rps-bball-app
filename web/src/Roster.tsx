@@ -1,3 +1,4 @@
+import { DialogBack, ActionDialog } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useRef, useState } from "react";
 import { entryError, id } from "./domain.ts";
@@ -298,7 +299,7 @@ export function Roster({
       setBusy("");
     }
   }
-  const editor = draft && !retiring && data?.can_edit && (
+  const editor = draft && data?.can_edit && (
         <form
           className="create-form roster-form"
           onSubmit={(event) => {
@@ -395,14 +396,16 @@ export function Roster({
               <button type="submit" className="primary">
                 {busy === "Saving player…" ? busy : duplicate ? "Save player anyway" : "Save player"}
               </button>
-              {discarding && changed ? <div role="group" aria-label="Discard unsaved roster edits">
-                <p>Discard your unsaved changes to this player?</p>
-                <button type="button" onClick={() => setDiscarding(false)}>Keep editing</button>
-                <button type="button" onClick={() => { setDraft(null); setError(""); }}>Discard changes</button>
-              </div> : <button type="button" onClick={() => {
+              <button type="button" onClick={() => {
                 if (changed) setDiscarding(true);
                 else { setDraft(null); setError(""); }
-              }}>Cancel</button>}
+              }}>Cancel</button>
+              {discarding && changed && <ActionDialog icon="↶" title="Discard unsaved roster edits?" body={`Changes to ${[draft.first, draft.last].filter(Boolean).join(" ") || "this player"} will be lost.`} onClose={() => setDiscarding(false)}>
+                <div className="actions">
+                  <DialogBack>Keep editing</DialogBack>
+                  <button type="button" className="primary" onClick={() => { setDiscarding(false); setDraft(null); setError(""); }}>Discard changes</button>
+                </div>
+              </ActionDialog>}
               {draft.version !== null && <button type="button" className="quiet-action" onClick={() => {
                 const player = data.players.find(player => player.id === draft.id);
                 if (player) { setRetiring(player); setError(""); setMessage(""); }
@@ -440,14 +443,15 @@ export function Roster({
           {busy || message}
         </p>
       )}
-      {retiring && data?.can_edit && <div className="create-form">
-        <h3>Remove {retiring.display_name} from the current roster?</h3>
-        <p>The player will leave the current roster. Saved games and practices keep their original player records.</p>
+      {retiring && data?.can_edit && <ActionDialog title={`Remove ${retiring.display_name} from the current roster?`}
+        body="The player will leave the current roster. Saved games and practices keep their original player records."
+        onClose={() => { if (!busy) setRetiring(null); }}>
+        {error && <Notice error>{error}</Notice>}
         <div className="actions">
           <button type="button" className="primary" disabled={!!busy} onClick={() => void retirePlayer()}>Remove from current roster</button>
-          <button type="button" disabled={!!busy} onClick={() => setRetiring(null)}>Cancel</button>
+          <DialogBack disabled={!!busy}>Cancel</DialogBack>
         </div>
-      </div>}
+      </ActionDialog>}
       {draft?.version === null && editor}
       {data &&
         (data.players.length === 0 ? (

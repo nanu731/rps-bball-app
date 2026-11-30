@@ -1,3 +1,4 @@
+import { confirmAction } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { StatsCsvExport } from "./StatsCsvExport.tsx";
 import { GameFinishReport } from "./GameFinishReport.tsx";
@@ -1047,8 +1048,12 @@ export function GameSeasons({server, team, access, games, onDenied}: {
             <span><strong>{game.opponent}</strong> · {game.date}</span>
             {previous === selectedSeason.id ? <span>In this season</span> : <button type="button"
               aria-label={`${previous ? "Move" : "Add"} ${game.opponent} on ${game.date} to ${selectedSeason.name}`}
-              disabled={busy || uncertain || !loaded} onClick={() => {
-                if (previous && !window.confirm(`Move ${game.opponent} on ${game.date} from ${previousName ?? "its current season"} to ${selectedSeason.name}?`)) return;
+              disabled={busy || uncertain || !loaded} onClick={async () => {
+                if (previous && !(await confirmAction(
+                  "Move game to another season?",
+                  `Move ${game.opponent} on ${game.date} from ${previousName ?? "its current season"} to ${selectedSeason.name}.`,
+                  "Move game",
+                ))) return;
                 void command("team_assign_season_game", {
                   p_game_id: game.id, p_season_id: selectedSeason.id, p_expected_season_id: previous,
                 });

@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import { goToTeamPage, openTeamMenu, teamSections } from "./team-navigation";
 
-for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed list", "lost reply", "stalled first load"] as const) {
-  const role = view === "delayed list" || view === "lost reply" || view === "stalled first load" ? "owner" : view;
+for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed list", "lost reply", "lost reply after reload", "stalled first load"] as const) {
+  const role = view === "delayed list" || view.startsWith("lost reply") || view === "stalled first load" ? "owner" : view;
   test(view === role ? `${role} opens the single team and sees role-appropriate actions` : `Owner approval recovers from a ${view}`, async ({
     page,
   }) => {
@@ -78,7 +78,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       if (name === "web_review_join_request") {
         decisions++;
         approved = true;
-        if (view === "lost reply") return route.abort("failed");
+        if (view.startsWith("lost reply")) return route.abort("failed");
         return route.fulfill({json: {id:"request", status:"approved", confirmed_role:"manager"}, headers});
       }
       if ((approved || view === "stalled first load") && name === "web_list_join_requests" && holdList) {
@@ -204,14 +204,32 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
         expect(decisions).toBe(0);
         return;
       }
+      const decline = row.getByRole("button", {name:"Decline request"});
+      await decline.click();
+      const declineDialog = page.getByRole("dialog", {name:"Decline Test Manager?"});
+      await expect(declineDialog).toContainText("Requested manager access");
+      await page.keyboard.press("Escape");
+      await expect(decline).toBeFocused();
+      expect(decisions).toBe(0);
       await row.getByRole("checkbox").check();
       await row.getByRole("button", {name:"Approve selected role"}).click();
+      const decision = page.getByRole("dialog", {name:"Approve Test Manager?"});
+      await expect(decision).toContainText("Grant manager access");
+      expect(decisions).toBe(0);
+      await decision.getByRole("button", {name:"Confirm approval"}).click();
       const receipt = page.getByText("Test Manager approved as manager.", {exact:true});
-      if (view === "lost reply") {
-        await expect(page.getByText(/Decision not yet confirmed for Test Manager/)).toBeVisible();
-        await page.reload();
-        await expect(page.getByRole("heading", {name:"Verified signup requests"})).toBeVisible();
-        await page.getByRole("button", {name:"Check approval status",exact:true}).click();
+      if (view.startsWith("lost reply")) {
+        const recovery = page.getByRole("dialog", {name:"Decision not yet confirmed"});
+        await expect(recovery).toContainText("Test Manager");
+        if (view === "lost reply after reload") {
+          await recovery.getByRole("button", {name:"Check later"}).click();
+          await expect(page.getByText(/Decision not yet confirmed for Test Manager/)).toBeVisible();
+          await page.reload();
+          await expect(page.getByRole("heading", {name:"Verified signup requests"})).toBeVisible();
+          await page.getByRole("button", {name:"Check approval status",exact:true}).click();
+        } else {
+          await recovery.getByRole("button", {name:"Check approval status",exact:true}).click();
+        }
         await expect(receipt).toBeVisible();
         await expect(row).toContainText("Confirmed role: manager");
         expect(decisions).toBe(1);
@@ -244,11 +262,9 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await page.getByText("Advanced permissions", {exact:true}).click();
       const capability = page.getByLabel("Access to give or remove");
       await capability.selectOption("stats.record");
-      page.once("dialog", async dialog => {
-        expect(dialog.message()).toContain("Apply manager permissions to Account member-a?");
-        await dialog.dismiss();
-      });
       await page.getByRole("button", {name:"Apply role permissions"}).click();
+      const permissionDialog = page.getByRole("dialog", { name: "Apply manager permissions to Account member-a?" });
+      await permissionDialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await member.selectOption("member-b");
       await expect(roleChoice).toHaveValue("");
       await expect(capability).toHaveValue("");
@@ -352,7 +368,17 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await expect(page.getByLabel("First name")).toBeVisible();
       await expect(page.getByLabel("Last name")).toBeVisible();
       await expect(page.getByLabel("Jersey number")).toBeVisible();
-      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+      await page.getByLabel("First name").fill("Sample");
+      await cancel.click();
+      const discard = page.getByRole("dialog", { name: "Discard unsaved roster edits?" });
+      await expect(discard).toContainText("Sample");
+      await page.keyboard.press("Escape");
+      await expect(cancel).toBeFocused();
+      await expect(page.getByLabel("First name")).toHaveValue("Sample");
+      await cancel.click();
+      await discard.getByRole("button", { name: "Discard changes" }).click();
+      await expect(page.getByLabel("First name")).toHaveCount(0);
     }
     await goToTeamPage(page, "Announcements");
     const feed = page.getByRole("region", {
@@ -381,8 +407,12 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
     }
     await compose.click();
     await feed.getByLabel("Title", { exact: true }).fill("Discard this draft");
-    await feed.getByRole("button", { name: "Cancel", exact: true }).click();
     await goToTeamPage(page, "Roster");
+    const leave = page.getByRole("dialog", {name:"Leave without saving?"});
+    await leave.getByRole("button", {name:"Keep editing"}).click();
+    await expect(feed.getByLabel("Title", {exact:true})).toHaveValue("Discard this draft");
+    await goToTeamPage(page, "Roster");
+    await leave.getByRole("button", {name:"Leave without saving"}).click();
     await goToTeamPage(page, "Announcements");
     await compose.click();
     await feed
@@ -406,7 +436,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
     await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toBeVisible();
     await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Manage announcement", { exact: true }).click();
     await feed.getByRole("button", { name: "Pin", exact: true }).click();
-    await feed.getByRole("button", { name: "Confirm pin" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm pin" }).click();
     await expect(feed.getByText("Announcement pinned.")).toBeVisible();
     if (role === "manager") {
       posts.push({ id: "test-latest", title: "Newest synthetic announcement", message: "Test-only update.",
@@ -417,7 +447,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
     }
     await feed.locator("article").filter({ hasText: "Synthetic post body." }).getByText("Manage announcement", { exact: true }).click();
     await feed.getByRole("button", { name: "Remove from team feed", exact: true }).click();
-    await feed.getByRole("button", { name: "Confirm removal" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm removal" }).click();
     await expect(feed.getByRole("heading", { name: "Corrected synthetic announcement" })).toHaveCount(0);
     expect(posts).toHaveLength(role === "manager" ? 2 : 1);
     // A coach or manager may retain a roster link from a previous role.

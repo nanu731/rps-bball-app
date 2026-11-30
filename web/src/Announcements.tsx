@@ -1,3 +1,4 @@
+import { DialogBack, ActionDialog } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useRef, useState } from "react";
 import { id } from "./domain.ts";
@@ -149,6 +150,14 @@ export function Announcements({
     setEditing({ post, action, operation: id() });
   }
 
+  function cancelChange() {
+    setEditing(null);
+    setTitle("");
+    setMessage("");
+    setRemindOn("");
+    setIssue("");
+  }
+
   async function saveChange() {
     if (!editing || writing.current) return;
     const { post, action, operation } = editing;
@@ -228,7 +237,7 @@ export function Announcements({
             setSeen(updated);
             rememberPreference(key + ":read", updated.join(","));
           }}>Mark as read</button>}
-          {p.can_edit && !composing && !editing && <details>
+          {p.can_edit && !composing && editing?.action !== "edit" && !unconfirmed && <details>
             <summary>Manage announcement</summary>
             <button type="button" onClick={() => beginChange(p, "edit")}>Edit announcement</button>
             <button type="button" onClick={() => beginChange(p, p.pinned ? "unpin" : "pin")}>{p.pinned ? "Unpin" : "Pin"}</button>
@@ -257,7 +266,7 @@ export function Announcements({
         </div>
       </header>
       {loading && !feed && <PageSkeleton label="Loading announcements" />}
-      {issue && <p role="alert">{issue}</p>}
+      {issue && (!editing || editing.action === "edit" || unconfirmed) && <p role="alert">{issue}</p>}
       {receipt && <p role="status">{receipt}</p>}
       {feed && (
         <>
@@ -347,25 +356,33 @@ export function Announcements({
               </div>
             </div>
           )}
-          {editing && <form ref={changeForm} tabIndex={-1} className="create-form" onSubmit={(e) => { e.preventDefault(); void saveChange(); }}>
-            <h3>{editing.action === "edit" ? "Edit announcement" : editing.action === "withdraw" ? "Remove this announcement?" :
-              `${editing.action[0].toUpperCase()}${editing.action.slice(1)} ${editing.post.title}?`}</h3>
+          {editing && editing.action !== "edit" && unconfirmed &&
+            <button type="button" disabled={saving} onClick={() => void saveChange()}>Check announcement change</button>}
+          {editing && editing.action !== "edit" && !unconfirmed && <ActionDialog
+            title={editing.action === "withdraw" ? `Remove ${editing.post.title}?` : `${editing.action === "pin" ? "Pin" : "Unpin"} ${editing.post.title}?`}
+            onClose={() => { if (!saving) cancelChange(); }}>
+            <p>{editing.post.message}</p>
             {editing.action === "withdraw" && <p>This announcement will leave the team feed.</p>}
+            {issue && <p role="alert">{issue}</p>}
+            <div className="actions">
+              <DialogBack disabled={saving}>Cancel</DialogBack>
+              <button type="button" className="primary" disabled={saving} onClick={() => void saveChange()}>
+                {editing.action === "withdraw" ? "Confirm removal" : "Confirm " + editing.action}
+              </button>
+            </div>
+          </ActionDialog>}
+          {editing?.action === "edit" && <form ref={changeForm} tabIndex={-1} className="create-form" onSubmit={(e) => { e.preventDefault(); void saveChange(); }}>
+            <h3>Edit announcement</h3>
             <fieldset className="entry-fields" disabled={saving}>
-              {editing.action === "edit" && <>
                 <label className="field">Title<input maxLength={120} required readOnly={unconfirmed}
                   value={title} onChange={(e) => setTitle(e.target.value)} /></label>
                 <label className="field">Message<textarea maxLength={3000} required readOnly={unconfirmed}
                   value={message} onChange={(e) => setMessage(e.target.value)} /></label>
                 <label className="field">Reminder date (optional)<input type="date" readOnly={unconfirmed}
                   value={remindOn} onChange={(e) => setRemindOn(e.target.value)} /></label>
-              </>}
               <div className="actions">
-                <button className="primary">{unconfirmed ? "Check announcement change" : editing.action === "edit" ?
-                  "Save announcement" : editing.action === "withdraw" ? "Confirm removal" : "Confirm " + editing.action}</button>
-                {!unconfirmed && <button type="button" onClick={() => {
-                  setEditing(null); setTitle(""); setMessage(""); setRemindOn(""); setIssue("");
-                }}>Cancel</button>}
+                <button className="primary">{unconfirmed ? "Check announcement change" : "Save announcement"}</button>
+                {!unconfirmed && <button type="button" onClick={cancelChange}>Cancel</button>}
               </div>
             </fieldset>
           </form>}

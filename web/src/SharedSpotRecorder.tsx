@@ -1,3 +1,4 @@
+import { confirmAction } from "./Dialog.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
   emptyLedger,
@@ -187,8 +188,13 @@ export function SharedSpotRecorder({
   const closedForNewHoops = practiceEnded && confirmed.length === 0;
   const cannotEdit = !deviceID || needsDevice || busy || batch?.sent || batch?.finish || anotherRecorder || waitingForClaim ||
     (shareOnSave && (!finishStatus || closedForNewHoops));
-  function backToPractice() {
-    if (!batch || window.confirm("Leave with changes waiting to save? Keep this tab open. Return here and save them so the team can see them.")) back();
+  async function backToPractice() {
+    if (!batch || await confirmAction(
+      "Leave with changes waiting to save?",
+      "Keep this tab open. Return here to save your changes so the team can see them.",
+      "Leave practice recorder",
+      "Keep recording",
+    )) back();
   }
   const known = new Set(session.observations.map((o) => o.id));
   const local = batch?.rows.filter((o) => !known.has(o.id)) ?? [];
@@ -241,9 +247,12 @@ export function SharedSpotRecorder({
     return " Continuing to " + shootingHoopLabel(resume.key) + ".";
   }
   async function useSavedHoop() {
-    if (gate.current || !window.confirm(
-      "Clear the entries on this tab after the team’s saved hoop loads?",
-    )) return;
+    if (gate.current || !(await confirmAction(
+      "Use the team’s saved hoop?",
+      "Once the team’s saved hoop loads, the entries on this tab will be cleared.",
+      "Use saved hoop",
+      "Keep local entries",
+    ))) return;
     gate.current = true;
     setBusy(true);
     try {
@@ -366,11 +375,11 @@ export function SharedSpotRecorder({
       gate.current ||
       batch ||
       !confirmed.length ||
-      !window.confirm(
-        "Take over " +
-          key +
-          "? Ask the other manager to save their shots first. Only you will be able to save new entries at this hoop.",
-      )
+      !(await confirmAction(
+        `Take over ${key}?`,
+        "Ask the other manager to save their shots first. Only you will be able to save new entries at this hoop.",
+        "Take over hoop",
+      ))
     )
       return;
     setBusy(true);

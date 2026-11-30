@@ -39,6 +39,9 @@ test("verification resend is cooled down and email correction starts a separate 
   await expect(page.getByText(/After you tap Create account, check your inbox or spam folder/)).toBeVisible();
   const submit = form.getByRole("button", { name: "Create account", exact: true });
   await submit.click();
+  await expect(page.getByRole("dialog")).toContainText("spam folder");
+  await page.getByRole("button", {name:"Got it"}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText(firstAddress, { exact: true })).toBeVisible();
   const receipt = "Verification email requested. Check your inbox or spam folder for the link. Keep using this email address.";
   await expect(page.getByRole("status")).toContainText(receipt);
@@ -67,6 +70,9 @@ test("verification resend is cooled down and email correction starts a separate 
   await form.getByLabel("Email", { exact: true }).fill(intended);
   await fillPasswords();
   await submit.click();
+  await expect(page.getByRole("dialog")).toContainText("spam folder");
+  await page.getByRole("button", {name:"Got it"}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText(intended, { exact: true })).toBeVisible();
   await expect(page.getByRole("status")).toContainText(receipt);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -118,6 +124,8 @@ test("a returning signed applicant sees server-confirmed approval without return
     return route.fulfill({ json: replies[path], headers });
   });
   await page.goto("/");
+  await page.getByRole("dialog").getByRole("button",{name:"Got it"}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Team access request received" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry owner notification" })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /Show my approval notice/ })).toHaveCount(0);
@@ -219,6 +227,8 @@ test("a throttled password reset gives a next step and survives refresh", async 
   expect(requests).toBe(1);
   await page.clock.fastForward(61_000);
   await send.click();
+  await page.getByRole("dialog").getByRole("button",{name:"Got it"}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText("If this email has an account");
   expect(requests).toBe(2);
 });

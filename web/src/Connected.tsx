@@ -1,3 +1,5 @@
+import { DialogBack, ActionDialog as ReceiptDialog } from "./Dialog.tsx";
+import { confirmAction } from "./Dialog.tsx";
 import { PageMemory, PageSkeleton } from "./PageMemory.tsx";
 import { OpponentShootingEntry } from "./OpponentShootingEntry.tsx";
 import { encodeOpponentBox } from "./server.ts";
@@ -152,6 +154,7 @@ export function Connected({
       const saved = Number(readPreference(resetWaitKey));
       return saved > Date.now() && saved <= Date.now() + resetWaitMs ? saved : 0;
     }),
+    [emailPopup, setEmailPopup] = useState(false),
     [verificationSent, setVerificationSent] = useState(false),
     [resendUntil, setResendUntil] = useState(0),
     [expiredLink, setExpiredLink] = useState(() =>
@@ -383,9 +386,9 @@ export function Connected({
   };
   useEffect(() => {
     if (!server || !user) return;
-    const follow = () => {
+    const follow = async () => {
       const target = readTeamLink(location.hash);
-      if (target && target.team !== team && navigationGuard.current()) void verify(true);
+      if (target && target.team !== team && await navigationGuard.current()) void verify(true);
     };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
@@ -433,7 +436,7 @@ export function Connected({
     setMessage("");
     try {
       if (action === "out") {
-        if (!navigationGuard.current()) return;
+        if (!(await navigationGuard.current())) return;
         forgetRecovery(url);
         generation.current++;
         server!.epoch++;
@@ -486,6 +489,7 @@ export function Connected({
         if (!data.session) {
           const retryAt = Date.now() + resetWaitMs;
           saveSignupReceipt(url, { email: email.trim(), retryAt });
+          setEmailPopup(true);
           setVerificationSent(true);
           setResendUntil(retryAt);
           setMessage(signupReceipt);
@@ -517,6 +521,7 @@ export function Connected({
           throw Error("Too many reset requests. Wait at least a minute before trying again. If you already requested a link, check your inbox and spam folder.");
         if (error)
           throw Error("We couldn’t request a reset email. Check your connection and try again. If it keeps happening, contact the team owner.");
+        setEmailPopup(true);
         setAuthMode("resetSent");
         setMessage(
           "If this email has an account, open the newest reset link in the same browser you used here. Then choose and save a new password.",
@@ -614,6 +619,11 @@ export function Connected({
   if (!client || !user || recovering || authMode.startsWith("reset"))
     return (
       <section className="sign-in-page" aria-label="TeamStats account access">
+        {emailPopup && ((authMode === "signup" && verificationSent) || authMode === "resetSent") && <ReceiptDialog icon="✉" title="Check your email" onClose={() => setEmailPopup(false)}>
+          <p>{authMode === "signup" ? <>Verification link requested for <strong>{email.trim()}</strong>.</> : "If this address has an account, check your inbox or spam folder for the reset link."}</p>
+          {authMode === "signup" && <p>Open the link in your inbox or spam folder to send your team access request. Keep using this email address.</p>}
+          <div className="actions"><DialogBack className="primary">Got it</DialogBack></div>
+        </ReceiptDialog>}
         <div className="sign-in-form">
           <h1>
             {authMode === "signup"
@@ -952,11 +962,12 @@ export function Connected({
         Team
         <select
           value={team}
-          onChange={(e) => {
-            if (navigationGuard.current()) {
+          onChange={async (e) => {
+            const nextTeam = e.target.value;
+            if (await navigationGuard.current()) {
               if (readTeamLink(location.hash)) history.replaceState(null, "", location.pathname + location.search);
-              setTeam(e.target.value);
-              if (user) rememberPreference(`teamstats-team:${url}:${user.id}`, e.target.value);
+              setTeam(nextTeam);
+              if (user) rememberPreference(`teamstats-team:${url}:${user.id}`, nextTeam);
             }
           }}
         >
@@ -1060,6 +1071,7 @@ function SharedTeam({
     }
   });
   const pendingReview = adminAttempt?.name === "web_review_join_request" || adminAttempt?.name === "web_approve_linked_player";
+  const [showDecisionRecovery, setShowDecisionRecovery] = useState(false);
   const [reviewCheck, setReviewCheck] = useState(0);
   const [adminChecked, setAdminChecked] = useState(false);
   const [access, setAccess] = useState<Access | null>(null),
@@ -1165,7 +1177,7 @@ function SharedTeam({
     return [item.kind, item.target, item.reason, item.hoop, chartSeat ? null : item.session].join(":");
   }
   async function openWork(selectedWork: TeamWork) {
-    if (!navigationGuard.current()) return;
+    if (!(await navigationGuard.current())) return;
     setWorkIssue(false);
     try {
       const current = await loadWork();
@@ -1339,8 +1351,8 @@ function SharedTeam({
     const focus = () => {
       void load();
     };
-    const link = () => {
-      if (readTeamLink(location.hash)?.team === team.id && navigationGuard.current()) void load();
+    const link = async () => {
+      if (readTeamLink(location.hash)?.team === team.id && await navigationGuard.current()) void load();
     };
     window.addEventListener("focus", focus);
     window.addEventListener("hashchange", link);
@@ -1459,8 +1471,10 @@ function SharedTeam({
       );
       return true;
     } catch (e) {
-      if (e instanceof ServerError && e.uncertain) setAdminLocked(true);
-      else {
+      if (e instanceof ServerError && e.uncertain) {
+        setAdminLocked(true);
+        if (person) setShowDecisionRecovery(true);
+      } else {
         sessionStorage.removeItem(adminKey);
         setAdminAttempt(null);
       }
@@ -1639,9 +1653,9 @@ function SharedTeam({
   useLayoutEffect(() => {
     window.scrollTo(0, scrollPositions.current.get(section) ?? 0);
   }, [section]);
-  const navigate = (next: string) => {
+  const navigate = async (next: string) => {
     if (section !== next) {
-      if (!navigationGuard.current()) return;
+      if (!(await navigationGuard.current())) return;
       setChartGame(null);
       setShowSeasons(false);
       setCreatingGame(false);
@@ -1700,7 +1714,7 @@ function SharedTeam({
           setAssignmentNotices(event.target.checked);
           rememberPreference(assignmentKey, event.target.checked ? "on" : "off");
         }} /> Show my assignments shortcut on Announcements</label>}
-        {openDrafts && <button type="button" onClick={() => { if (navigationGuard.current()) openDrafts(); }}>Drafts on this device</button>}
+        {openDrafts && <button type="button" onClick={async () => { if (await navigationGuard.current()) openDrafts(); }}>Drafts on this device</button>}
       </section>}
       {access && section === "My profile" && <section className="hub-utility personal-profile">
         <h1>My profile</h1>
@@ -1743,10 +1757,23 @@ function SharedTeam({
             setShowRequests(!showRequests);
           }}>Signup requests</button>}
           {access.is_owner && pendingReview && adminLocked && (
-            <Notice>
-              <p>Decision not yet confirmed{adminAttempt?.person ? " for " + adminAttempt.person : ""}. Check its saved status.</p>
-              <button type="button" disabled={busy} onClick={() => void reconcileAdmin()}>Check approval status</button>
-            </Notice>
+            <>
+              <Notice>
+                <p>Decision not yet confirmed{adminAttempt?.person ? " for " + adminAttempt.person : ""}. Check its saved status.</p>
+                <button type="button" disabled={busy} onClick={() => void reconcileAdmin()}>Check approval status</button>
+              </Notice>
+              {showDecisionRecovery && <ReceiptDialog title="Decision not yet confirmed"
+                body={`Check whether the decision${adminAttempt?.person ? " for " + adminAttempt.person : ""} was saved.`}
+                onClose={() => setShowDecisionRecovery(false)}>
+                <div className="actions">
+                  <DialogBack>Check later</DialogBack>
+                  <button type="button" className="primary" disabled={busy} onClick={() => {
+                    setShowDecisionRecovery(false);
+                    void reconcileAdmin();
+                  }}>Check approval status</button>
+                </div>
+              </ReceiptDialog>}
+            </>
           )}
           {access.is_owner && (showRequests || manage) && <div hidden={!showRequests}>
             <OwnerApplications
@@ -1861,10 +1888,12 @@ function SharedTeam({
                   <button
                     type="button"
                     disabled={busy || adminLocked || !activeAdminTarget || !adminRole}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
-                          `Apply ${adminRole} permissions to ${targetLabel}? Existing permission history is retained.`,
+                        await confirmAction(
+                          `Apply ${adminRole} permissions to ${targetLabel}?`,
+                          "Existing permission history will be kept.",
+                          "Apply permissions",
                         )
                       )
                         void adminCommand("team_apply_staff_preset", {
@@ -1901,10 +1930,12 @@ function SharedTeam({
                     disabled={
                       busy || adminLocked || !activeAdminTarget || !rosterLabel
                     }
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
-                          `Link ${targetLabel} to ${rosterLabel}?`,
+                        await confirmAction(
+                          "Link player account?",
+                          `Link ${targetLabel} to the roster player ${rosterLabel}.`,
+                          "Link account",
                         )
                       )
                         void adminCommand("team_link_player_account", {
@@ -1949,10 +1980,12 @@ function SharedTeam({
                   <button
                     type="button"
                     disabled={busy || adminLocked || !activeAdminTarget || !adminCap}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
-                          `Allow “${capabilityLabel(adminCap)}” for ${targetLabel}?`,
+                        await confirmAction(
+                          "Allow access?",
+                          `Give ${targetLabel} the “${capabilityLabel(adminCap)}” permission.`,
+                          "Allow access",
                         )
                       )
                         void adminCommand("team_set_capability", {
@@ -1967,10 +2000,12 @@ function SharedTeam({
                   <button
                     type="button"
                     disabled={busy || adminLocked || !activeAdminTarget || !adminCap}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
-                          `Remove “${capabilityLabel(adminCap)}” from ${targetLabel}?`,
+                        await confirmAction(
+                          "Remove access?",
+                          `Remove the “${capabilityLabel(adminCap)}” permission from ${targetLabel}.`,
+                          "Remove access",
                         )
                       )
                         void adminCommand("team_set_capability", {
@@ -2036,12 +2071,12 @@ function SharedTeam({
         <button onClick={() => navigate("Game stats")}>View my assignments</button>}
       {gameTools && !creatingGame && !chartGame && !(game && section === "Game stats") && (section === "Published results" || section === "Game stats") && (
         <header className="games-page-heading"><h1>Games</h1><nav className="actions" aria-label="Game workspace">
-          {access.can_propose_stats && <button type="button" className="primary" onClick={() => {
-            if (!navigationGuard.current()) return;
+          {access.can_propose_stats && <button type="button" className="primary" onClick={async () => {
+            if (!(await navigationGuard.current())) return;
             setGame(null); setGameShortcut(null); setSection("Game stats"); setUnavailable([]); setCreatingGame(true);
           }}><Icon name="plus" />Add game</button>}
-          <button type="button" onClick={() => {
-            if (!navigationGuard.current()) return;
+          <button type="button" onClick={async () => {
+            if (!(await navigationGuard.current())) return;
             setGameShortcut(null);
             setSection(section === "Game stats" ? "Published results" : "Game stats");
           }}>{section === "Game stats" ? "View results" : "Record stats"}</button>
@@ -2053,8 +2088,8 @@ function SharedTeam({
           {retained ? <>
             <h2>Check an unconfirmed save</h2>
             <p>Check the saved version before recording again.</p>
-            <button type="button" onClick={() => {
-              if (!navigationGuard.current()) return;
+            <button type="button" onClick={async () => {
+              if (!(await navigationGuard.current())) return;
               if (!retained.session && retained.game) {
                 setGameShortcut(null);
                 setGame(retained.game);
@@ -2168,8 +2203,8 @@ function SharedTeam({
               ))}
             </div>
           ) : null}
-          onBackToGame={() => {
-            if (!navigationGuard.current()) return;
+          onBackToGame={async () => {
+            if (!(await navigationGuard.current())) return;
             setChartGame(null);
             setSection(gameTools ? "Game stats" : "Published results");
           }}
@@ -2179,8 +2214,8 @@ function SharedTeam({
           <button
             type="button"
             className="back"
-            onClick={() => {
-              if (navigationGuard.current()) setGame(null);
+            onClick={async () => {
+              if (await navigationGuard.current()) setGame(null);
             }}
           >
             {gameShortcut === "review" ? "Back to game reviews" : "Back to team games"}
@@ -2195,8 +2230,8 @@ function SharedTeam({
             roster={game.game_roster?.filter(player => player.available) ?? roster}
             onRosterChange={(updated) => { setGame(updated); setGames(list => list.map(g => g.id === updated.id ? updated : g)); }}
             rosterHistory={revisions}
-            onOpenCharts={() => {
-              if (!navigationGuard.current()) return;
+            onOpenCharts={async () => {
+              if (!(await navigationGuard.current())) return;
               setChartShortcut("");
               setChartGame(game);
             }}
@@ -2212,9 +2247,13 @@ function SharedTeam({
                 <h2>Add game</h2>
                 <form
                   className="create-form"
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    if (!duplicateGame || window.confirm(`Create a second game against ${duplicateGame.opponent} on ${date}?`)) void create();
+                    if (!duplicateGame || await confirmAction(
+                      "Create a second game?",
+                      `A game against ${duplicateGame.opponent} already exists on ${date}.`,
+                      "Create second game",
+                    )) void create();
                   }}
                 >
                   <div className="field-grid">
@@ -2869,14 +2908,22 @@ function SharedGame({
     const update = inline ? begin : undefined;
     if (version.status === "submitted" && canReview) return (
       <button type="button" className={inline ? "primary" : undefined} disabled={busy || uncertain}
-        onClick={() => {
-          if (window.confirm("Approve these saved stats and publish them to the team? Earlier published results will be kept."))
+        onClick={async () => {
+          if (await confirmAction(
+            "Approve and publish these stats?",
+            "The team will see these saved stats. Earlier published results will be kept.",
+            "Approve and publish",
+          ))
             void mutate<Version>("stats_review", { ...args, p_approve: true, p_reason: "" }, update);
         }}>Approve &amp; publish</button>
     );
     if (inline && author && canPublish && !canReview && ["completed", "submitted"].includes(version.status)) return (
-      <button type="button" className="primary" disabled={busy || uncertain} onClick={() => {
-        if (window.confirm("Your access lets you publish without another reviewer. Publish these saved stats to the team?"))
+      <button type="button" className="primary" disabled={busy || uncertain} onClick={async () => {
+        if (await confirmAction(
+          "Publish these saved stats?",
+          "Your access lets you publish to the team without another reviewer.",
+          "Publish stats",
+        ))
           void mutate<Version>("stats_publish", args, begin);
       }}>Publish my saved stats</button>
     );
@@ -2900,9 +2947,9 @@ function SharedGame({
       </div>
       {rostered && <>
         {access.can_propose_stats && <GameAssignments server={server} team={game.team_id} game={game.id} actor={actor}
-          onOpenBox={() => {
+          onOpenBox={async () => {
             if (editing && kind === "box_scores" && boxEpoch === seats?.box.revision) setView("Draft entry");
-            else if (navigationGuard.current()) void openWorking("box_scores");
+            else if (await navigationGuard.current()) void openWorking("box_scores");
           }} onOpenChart={onOpenCharts} onChange={setSeats}/>}
         {access.can_propose_stats && <GameRosterAdd server={server} game={game} onChange={onRosterChange}/>}
         <GameEnd server={server} team={game.team_id} game={game} role={boxAllowed ? "box" : null}
@@ -3340,10 +3387,12 @@ function SharedGame({
                       <button
                         type="button"
                         disabled={busy || uncertain}
-                        onClick={() => {
+                        onClick={async () => {
                           if (
-                            window.confirm(
-                              "Your access lets you publish without another reviewer. Publish these saved stats to the team?",
+                            await confirmAction(
+                              "Publish these saved stats?",
+                              "Your access lets you publish to the team without another reviewer.",
+                              "Publish stats",
                             )
                           )
                             void mutate("stats_publish", {
@@ -3469,10 +3518,12 @@ function SharedGame({
                   <button
                     type="button"
                     disabled={busy || uncertain}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
-                          "Allow a new correction draft? Published history will be kept.",
+                        await confirmAction(
+                          "Allow a correction draft?",
+                          "Published history will be kept.",
+                          "Allow correction",
                         )
                       )
                         void mutate("stats_review_edit", {

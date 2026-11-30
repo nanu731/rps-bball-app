@@ -267,6 +267,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   await applicant
     .getByRole("button", { name: "Approve selected role", exact: true })
     .click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Confirm approval" }).click();
   await expect(applicant).toContainText("Confirmed role: player");
   await page
     .getByRole("button", { name: "Check approval status", exact: true })
