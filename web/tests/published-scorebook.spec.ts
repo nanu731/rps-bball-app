@@ -278,12 +278,13 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.getByLabel("Games included")).toHaveValue("season:"+season.id);
   await expect(stats.locator(".stats-heading p").filter({hasText:/#03 TEST ONLY athlete/})).toBeVisible();
   await expect(stats.getByText("No game stats recorded yet.")).toBeVisible();
-  await expect(stats.getByText(/Ask the team owner to connect/)).toHaveCount(0);
+  const rosterLinkGuidance = "Ask the team owner to link your account to your roster entry so you can see your stats.";
+  await expect(stats.getByText(rosterLinkGuidance, { exact: true })).toHaveCount(0);
   await expect(stats.getByRole("heading",{name:"Recent games"})).toHaveCount(0);
   linkedPlayer = "";
   failRosterLookup = true;
   await goToTeamPage(page, "My profile");
-  const guidance = page.getByText(/Ask the team owner to connect/);
+  const guidance = page.getByText(rosterLinkGuidance, { exact: true });
   const retry = page.getByRole("button", {name:"Try again", exact:true});
   await expect(retry).toBeVisible();
   await expect(guidance).toHaveCount(0);
@@ -300,7 +301,7 @@ test("the printed scorebook contains only the selected published game or season"
   await stats.getByLabel("Practice date").selectOption("all");
   await expect(stats.getByText("17 made · 11 missed · 28 attempts")).toBeVisible();
   await stats.getByRole("button",{name:"My stats"}).click();
-  await expect(stats.getByText(/Ask the team owner to connect/)).toBeVisible();
+  await expect(stats.getByText(rosterLinkGuidance, { exact: true })).toBeVisible();
   await expect(categories).toHaveCount(0);
   await expect(stats.getByRole("table")).toHaveCount(0);
   await stats.getByRole("button",{name:"Team stats"}).click();
