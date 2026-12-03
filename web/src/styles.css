@@ -2284,6 +2284,7 @@ button {
 .game-box tfoot { font-weight: bold; }
 .box-switch {
   display: flex;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--border);
   margin-bottom: .5rem;
 }
