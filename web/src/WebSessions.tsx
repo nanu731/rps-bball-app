@@ -1,3 +1,4 @@
+import { practiceTallies, type ShootingTally } from "./practice-tallies.ts";
 import { rosterLabels } from "./domain.ts";
 import { confirmAction } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
@@ -7,7 +8,7 @@ import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
 import { PracticeEnd } from "./PracticeEnd.tsx";
 import { SharedSpotRecorder, type PracticeFinishStatus } from "./SharedSpotRecorder.tsx";
-import { parseShootingHoop, type ShootingOccurrence } from "./practice-shooting.ts";
+import { parseShootingHoop, shootingOccurrence, type ShootingOccurrence } from "./practice-shooting.ts";
 import { PracticePlans } from "./PracticePlans.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Session, Ledger } from "./domain.ts";
@@ -72,6 +73,7 @@ async function practiceKey(team: string, date: string, ended: string[]) {
 }
 type Document = { schema: 1; session: Omit<Session, "manual" | "clock"> };
 type Reply = {
+  tallies?: ShootingTally[];
   session: WebRow;
   document: Document | null;
   server_time: string;
@@ -330,6 +332,13 @@ export function WebSessions({
       });
       if (error) throw new ServerError(error.code);
       const r = data as Reply;
+      if (r?.session.id === sessionID && r.session.team_id === team && r.session.accepted_snapshot_id &&
+          r.document?.session.kind === "practice" && r.document.session.plan.some(row => {
+            const drill = shootingOccurrence(row);
+            return drill?.format === 25 && !drill.version;
+          })) {
+        r.tallies = await practiceTallies(server, team, {session_id:sessionID});
+      }
       if (gen !== generation.current) {
         if (requireReadback)
           throw Error(
@@ -973,6 +982,7 @@ export function WebSessions({
         actor={actor}
         claims={reply?.spot_hoops}
         finishStatus={finishStatus}
+        tallies={reply?.tallies}
         canManage={can("sessions.manage")}
         shareOnSave={shareOnSave}
         revision={current!.revision}
@@ -1297,7 +1307,7 @@ export function WebSessions({
                     <>
                       {ended && endPractice}
                       <fieldset className="entry-fields" disabled={busy || !!pending}>
-                        <Practice key={scope} shared ended={ended}
+                        <Practice key={scope} shared ended={ended} tallies={reply?.tallies}
                           session={displayed} onChange={s => change(recordedLabels(s))} templates={templates}
                           canEditPlan={canManagePractice && !ended} canRecord={!!canUseHoop && !ended}
                           tab={ended ? "Results" : "Plan"} provenance={entriesLabel}

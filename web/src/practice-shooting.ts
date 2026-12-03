@@ -1,12 +1,24 @@
 import { longShootingDrill, spotShootingDrill, type PlanItem } from "./domain.ts";
 
-export type ShootingOccurrence = { id: string; format: 12 | 25 };
+export type ShootingOccurrence = { id: string; format: 12 | 25; version?: 2 };
 
 const midrange = [
   ["Right elbow", "Right short corner"],
   ["Left elbow", "Right elbow"],
   ["Left short corner", "Left elbow"],
 ];
+const perimeter = ["Left corner three", "Left wing three", "Top of key three", "Right wing three", "Right corner three"];
+const legacyLong = {
+  title: longShootingDrill.name,
+  rotations: [...midrange,
+    ["Right corner three", "Right elbow three"],
+    ["Right elbow three", "Top of key three"],
+    ["Top of key three", "Left elbow three"],
+    ["Left elbow three", "Left corner three"],
+  ],
+  starts: ["Right elbow", "Right elbow", "Left elbow", "Right corner three",
+    "Right elbow three", "Top of key three", "Left elbow three"],
+};
 export const shootingFormats = {
   12: {
     title: spotShootingDrill.name,
@@ -15,28 +27,26 @@ export const shootingFormats = {
   },
   25: {
     title: longShootingDrill.name,
-    rotations: [...midrange,
-      ["Right corner three", "Right elbow three"],
-      ["Right elbow three", "Top of key three"],
-      ["Top of key three", "Left elbow three"],
-      ["Left elbow three", "Left corner three"],
-    ],
-    starts: ["Right elbow", "Right elbow", "Left elbow", "Right corner three",
-      "Right elbow three", "Top of key three", "Left elbow three"],
+    rotations: [...midrange, ...perimeter.map(spot => [spot])],
+    starts: ["Right elbow", "Right elbow", "Left elbow", ...perimeter],
   },
 };
 
+export function shootingProtocol(drill?: ShootingOccurrence) {
+  return drill?.format === 25 && !drill.version ? legacyLong : shootingFormats[drill?.format ?? 12];
+}
+
 export function shootingOccurrence(row: Pick<PlanItem, "id" | "template">): ShootingOccurrence | undefined {
   if (row.template?.id === spotShootingDrill.id) return { id: row.id, format: 12 };
-  if (row.template?.id === longShootingDrill.id) return { id: row.id, format: 25 };
+  if (row.template?.id === longShootingDrill.id) return { id: row.id, format: 25, ...(row.template.version === 2 ? { version: 2 as const } : {}) };
 }
 
 export function parseShootingHoop(note: string) {
   const key = note.split(" · ", 1)[0];
-  const match = /^(Hoop [1-9]\d?)(?: \/ Run ([1-9]\d{0,15})| \/ Drill ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) \/ (12|25))?$/.exec(key);
+  const match = /^(Hoop [1-9]\d?)(?: \/ Run ([1-9]\d{0,15})| \/ Drill ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) \/ (12|25|25v2))?$/.exec(key);
   if (!match) return undefined;
   const drill: ShootingOccurrence | undefined = match[3]
-    ? { id: match[3], format: match[4] === "25" ? 25 : 12 }
+    ? { id: match[3], format: match[4] === "12" ? 12 : 25, ...(match[4] === "25v2" ? { version: 2 as const } : {}) }
     : undefined;
   const run = Number(match[2] ?? 1);
   if (!Number.isSafeInteger(run)) return undefined;
@@ -44,7 +54,7 @@ export function parseShootingHoop(note: string) {
 }
 
 export function shootingHoop(hoop: string, run: number, drill?: ShootingOccurrence) {
-  return drill ? `${hoop} / Drill ${drill.id} / ${drill.format}` : run === 1 ? hoop : `${hoop} / Run ${run}`;
+  return drill ? `${hoop} / Drill ${drill.id} / ${drill.format}${drill.version === 2 ? "v2" : ""}` : run === 1 ? hoop : `${hoop} / Run ${run}`;
 }
 
 export function shootingHoopLabel(key: string) {
@@ -54,7 +64,7 @@ export function shootingHoopLabel(key: string) {
 
 export function isShootingFinished(note: string, count: string | undefined) {
   const parsed = parseShootingHoop(note);
-  return !!parsed && Number(count) === shootingFormats[parsed.drill?.format ?? 12].rotations.length + 1;
+  return !!parsed && Number(count) === shootingProtocol(parsed.drill).rotations.length + 1;
 }
 
 

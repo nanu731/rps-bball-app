@@ -22,9 +22,9 @@ Coaches and managers can tap **Add practice**, check the date, optionally give i
 ## Record a shooting drill at your hoop
 
 1. Tap **Record at a hoop** on the drill you’re tracking. Choose the hoop and select players in shooting order. Tap **Start rotation 1** while online and wait for the recorder to be ready.
-2. Tap **Make** or **Miss** once per shot. The next spot changes automatically. Tap the spot if the shooter breaks the pattern. Use **Undo** for an accidental tap.
+2. Tap **Make** or **Miss** once per shot. In a two-spot rotation the next spot alternates automatically. Tap the actual spot if the shooter breaks the pattern. Use **Undo** for an accidental tap.
 3. On the coach’s call, tap **Next shooter**, then **Next rotation** when everyone at your hoop has had a turn. For a shorter group, wait for the gym to change rotations together.
-4. **Save hoop to practice** shares your current shots. **Finish this hoop** on the last rotation saves and confirms the station. If your group stops early, use **Save and finish this hoop**. Use the same iPad and recording tab until the app confirms the save. If Wi-Fi drops, keep that tab open and reconnect to send its held shots.
+4. **Save hoop to practice** shares your current shots. **Finish this hoop** on the last rotation saves and confirms the station. If your group stops early, use **Save and finish this hoop**. Use the same iPhone and recording tab until the app confirms the save. If Wi-Fi drops, keep that tab open and reconnect to send its held shots.
 
 | Rotation | Shooting spots, facing the basket |
 |---|---|
@@ -32,12 +32,13 @@ Coaches and managers can tap **Add practice**, check the date, optionally give i
 | 2 | Alternate elbows. Select the actual starting elbow before the first attempt. |
 | 3 | Start at the left elbow. Alternate with the left short corner. |
 | 4 · 12 minute | Shoot threes from the top of the key. This is the last rotation. |
-| 4 · 25 minute | Right corner three ↔ right elbow three. |
-| 5 · 25 minute | Right elbow three ↔ top of the key three. |
-| 6 · 25 minute | Top of the key three ↔ left elbow three. |
-| 7 · 25 minute | Left elbow three ↔ left corner three. |
+| 4 · 25 minute | Left corner three. |
+| 5 · 25 minute | Left wing three. |
+| 6 · 25 minute | Top of the key three. |
+| 7 · 25 minute | Right wing three. |
+| 8 · 25 minute | Right corner three. This is the last rotation. |
 
-An **elbow three** is a perimeter shot on the same side as the elbow. The elbow shots in rotations 1–3 are inside the arc.
+Each shooter stays at one spot for the entire turn in rotations 4–8.
 
 ## End practice
 

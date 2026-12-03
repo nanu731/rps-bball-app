@@ -3,7 +3,8 @@ import type { Observation, Session, Template } from "./domain.ts";
 import { currentObservations, id } from "./domain.ts";
 import "./spot-shooting.css";
 import { orderedShootingLocations, shootingPercent, SpotChart, SpotLocationCourt } from "./SpotChart.tsx";
-import { parseShootingHoop, shootingFormats, shootingHoop, shootingHoopLabel, type ShootingOccurrence } from "./practice-shooting.ts";
+import { chartTallies, shotCounts, type ShootingTally } from "./practice-tallies.ts";
+import { parseShootingHoop, shootingProtocol, shootingHoop, shootingHoopLabel, type ShootingOccurrence } from "./practice-shooting.ts";
 
 // Fixed template identities keep the built-in drill distinct from coach-named drills in existing practice snapshots.
 const member: Template = {
@@ -69,7 +70,7 @@ export function readShots(records: Observation[], history: Observation[]) {
         return [];
       const [hoop, rotation, spot, estimate] = o.note.split(" · ");
       const scope = parseShootingHoop(hoop);
-      if (!scope || !shootingFormats[scope.drill?.format ?? 12].rotations[Number(rotation) - 1]?.includes(spot)) return [];
+      if (!scope || !shootingProtocol(scope.drill).rotations[Number(rotation) - 1]?.includes(spot)) return [];
       return [
         {
           id: o.id,
@@ -99,7 +100,9 @@ export function SpotShooting({
   playerFilter = "all",
   hoopKey,
   hoopConfirmed = false,
+  phoneSaveStatus,
   embeddedResults = false,
+  tallies = [],
   startRun = 1,
   occurrence,
 }: {
@@ -108,7 +111,9 @@ export function SpotShooting({
   playerFilter?: string;
   hoopKey?: string;
   hoopConfirmed?: boolean;
+  phoneSaveStatus?: string;
   embeddedResults?: boolean;
+  tallies?: ShootingTally[];
   startRun?: number;
   occurrence?: ShootingOccurrence;
 }) {
@@ -118,9 +123,13 @@ export function SpotShooting({
   const drill = explicitHoop?.drill ?? occurrence;
   const run = explicitHoop?.run ?? selectedRun;
   const format = drill?.format ?? 12;
-  const { title, rotations, starts } = shootingFormats[format];
+  const { title, rotations, starts } = shootingProtocol(drill);
   const lastRotation = rotations.length;
-  const phaseTemplate = format === 25 ? { ...phase, version: 2, definition: "Rotations 1 to 7; 8 means the group finished." } : phase;
+  const phaseTemplate = format === 25 ? {
+    ...phase,
+    version: drill?.version === 2 ? 3 : 2,
+    definition: `Rotations 1 to ${lastRotation}; ${lastRotation + 1} means the group finished.`,
+  } : phase;
   const hoop = hoopKey ?? shootingHoop(localHoop, run, drill);
   const records = currentObservations(s.observations).filter(isSpotObservation);
   const inRun = (note: string) => {
@@ -291,9 +300,8 @@ export function SpotShooting({
   }
   const finished = round === lastRotation + 1;
   const results = !onChange || finished || hoopConfirmed;
-  const scopeShots = onChange
-    ? hoopShots
-    : shots.filter((a) => inRun(a.hoop));
+  const scopeShots = [...(onChange ? hoopShots : shots.filter(a => inRun(a.hoop))),
+    ...chartTallies(tallies.filter(t => t.session_id === s.id && (onChange ? t.hoop === hoop : inRun(t.hoop))))];
   const participants = new Set(
     records
       .filter(
@@ -309,10 +317,10 @@ export function SpotShooting({
       participants.has(p.id) &&
       (playerFilter === "all" || playerFilter === p.id),
   );
-  const scopeMade = scopeShots.filter((shot) => shot.make).length;
+  const {made: scopeMade, attempts: scopeTotal} = shotCounts(scopeShots);
   const teamChart = chart === "team" && !onChange && playerFilter === "all";
   const chartPlayer = resultPlayers.find((p) => p.id === chart);
-  if (!onChange && !records.some((o) => inRun(o.note))) return null;
+  if (!onChange && !scopeTotal && !records.some((o) => inRun(o.note))) return null;
   if (onChange && !s.players.length)
     return (
       <p>Include players in this practice before starting the shooting drill.</p>
@@ -404,7 +412,7 @@ export function SpotShooting({
             </h3>}
             {!onChange && playerFilter === "all" && (
               <div className="section-heading">
-                <p><strong>Team</strong><small>{scopeMade}/{scopeShots.length} made · {shootingPercent(scopeMade, scopeShots.length)}</small></p>
+                <p><strong>Team</strong><small>{scopeMade}/{scopeTotal} made · {shootingPercent(scopeMade, scopeTotal)}</small></p>
                 {scopeShots.length > 0 && <button type="button" ref={button => restoreChartFocus("team", button)} onClick={() => setChart("team")}>View team shot chart</button>}
               </div>
             )}
@@ -413,8 +421,7 @@ export function SpotShooting({
             ) : (
               <div className="ledger-rows">
                 {resultPlayers.map((p) => {
-                  const taken = scopeShots.filter((a) => a.playerID === p.id),
-                    made = taken.filter((a) => a.make).length;
+                  const {made, attempts} = shotCounts(scopeShots.filter(a => a.playerID === p.id));
                   return (
                     <div className="section-heading" key={p.id}>
                       <div>
@@ -422,7 +429,7 @@ export function SpotShooting({
                           #{p.number} {p.name}
                         </strong>
                         <small>
-                          {made}/{taken.length} made · {shootingPercent(made, taken.length)}
+                          {made}/{attempts} made · {shootingPercent(made, attempts)}
                         </small>
                       </div>
                       <button
@@ -544,17 +551,18 @@ export function SpotShooting({
                   <button type="button" aria-label={"Miss for " + shooter.name} onClick={() => score(false)}>Miss</button>
                 </div>
                 {lastAttemptStatus}
+                {phoneSaveStatus && <p className="phone-save-status" role="status">{phoneSaveStatus}</p>}
                 <div className="turn-controls">
                   {undoButton}
                   <button type="button" onClick={advance}>Next shooter</button>
                 </div>
                 {group[index+1] && (group.length > index+2
-                  ? <label>Up next <select value={group[index+1].id} onChange={e => {
+                  ? <label className="drill-up-next">Up next <select value={group[index+1].id} onChange={e => {
                       const selected = e.currentTarget.value;
                       const order = [...group.slice(0,index+1).map(p => p.id), selected, ...group.slice(index+1).filter(p => p.id !== selected).map(p => p.id)];
                       setMessage(append([turnAt(index, order)]) || "");
                     }}>{group.slice(index+1).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-                  : <p>Up next: {group[index+1].name}</p>)}
+                  : <p className="drill-up-next">Up next: {group[index+1].name}</p>)}
                 <p className="turn-count">{turnShots.filter((a) => a.make).length} made · {turnShots.filter((a) => !a.make).length} missed</p>
               </div>
               <div className="drill-court">
@@ -606,7 +614,7 @@ export function SpotShooting({
           shots={hoopShots}
           hoop={hoop}
           round={round}
-          format={format}
+          drill={drill}
           append={append}
           shared={!!hoopKey}
         />
@@ -620,7 +628,7 @@ function Corrections({
   shots,
   hoop,
   round,
-  format,
+  drill,
   append,
   shared,
 }: {
@@ -629,11 +637,11 @@ function Corrections({
   shots: Shot[];
   hoop: string;
   round: number;
-  format: ShootingOccurrence["format"];
+  drill?: ShootingOccurrence;
   append: (items: Observation[]) => string | void;
   shared: boolean;
 }) {
-  const { rotations, starts } = shootingFormats[format];
+  const { rotations, starts } = shootingProtocol(drill);
   const [player, setPlayer] = useState(players[0]?.id ?? "");
   const [rotation, setRotation] = useState(Math.min(round, rotations.length));
   const [shotID, setShotID] = useState("");

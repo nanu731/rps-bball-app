@@ -1,3 +1,4 @@
+import type { ShootingTally } from "./practice-tallies.ts";
 import { confirmAction } from "./Dialog.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -17,15 +18,21 @@ export type PracticeFinishStatus = {
   ended_at: string | null;
   revision: number;
   pending_hoops: string[];
+  acknowledged_hoops?: string[];
+  acknowledgeable_hoops?: Record<string, {count: number; version: string}>;
   legacy_hoops?: string[];
   confirmed_hoops: string[];
   hoop_versions: Record<string, string>;
 };
 
+const MAX_ROWS_PER_SAVE = 100;
+const CHECKPOINT_ROWS = 20;
+
 type Batch = {
   hoop: string;
   expected: number;
   rows: Observation[];
+  following?: Observation[];
   operation: string;
   sent: boolean;
   shareOnSave?: boolean;
@@ -40,6 +47,7 @@ export function SharedSpotRecorder({
   canManage,
   shareOnSave,
   finishStatus,
+  tallies,
   claims,
   actor,
   revision,
@@ -54,6 +62,7 @@ export function SharedSpotRecorder({
   team: string;
   canManage: boolean;
   shareOnSave: boolean;
+  tallies?: ShootingTally[];
   finishStatus?: PracticeFinishStatus | null;
   claims?: Record<string, boolean>;
   actor: string;
@@ -94,8 +103,9 @@ export function SharedSpotRecorder({
         (value.finish !== undefined && typeof value.finish !== "boolean") ||
         (value.hoopVersion !== undefined && typeof value.hoopVersion !== "string") ||
         !Array.isArray(value.rows) ||
-        !value.rows.length || value.rows.length > 100 ||
-        value.rows.some(
+        !value.rows.length || (value.sent && value.rows.length > MAX_ROWS_PER_SAVE) ||
+        (value.following !== undefined && (!value.sent || !Array.isArray(value.following))) ||
+        [...value.rows, ...(value.following ?? [])].some(
           (row) =>
             !row ||
             !row.template ||
@@ -116,7 +126,7 @@ export function SharedSpotRecorder({
             ...session,
             observations: [
               ...session.observations,
-              ...value.rows.filter((o) => !known.has(o.id)),
+              ...[...value.rows, ...(value.following ?? [])].filter((o) => !known.has(o.id)),
             ],
           },
         ],
@@ -126,6 +136,10 @@ export function SharedSpotRecorder({
       return { hoop: "", expected: 0, rows: [], operation: "", sent: true };
     }
   });
+  const latestBatch = useRef(batch);
+  const retriedOperation = useRef("");
+  const savingOperation = useRef("");
+  const [interruptedOperation, setInterruptedOperation] = useState("");
   const hasHeldChanges = !!batch;
   useEffect(() => {
     if (!hasHeldChanges) return;
@@ -187,7 +201,11 @@ export function SharedSpotRecorder({
   }, [needsDevice, needsAdoption, deviceID, server, team, session.id, key, epoch, binding, retryDevice]);
   const practiceEnded = !!finishStatus?.ended_at;
   const closedForNewHoops = practiceEnded && confirmed.length === 0;
-  const cannotEdit = !deviceID || needsDevice || busy || batch?.sent || batch?.finish || anotherRecorder || waitingForClaim ||
+  // Keep the sent payload immutable: a retry uses its original operation and rows.
+  const recordingDuringSave = batch?.sent && owned && !!confirmed.length && !batch.finish && !resume &&
+    (savingOperation.current === batch.operation || interruptedOperation === batch.operation) &&
+    !batch.following?.some(row => row.template.id.endsWith("daa02") && isShootingFinished(row.note, row.values.count));
+  const cannotEdit = !deviceID || needsDevice || ((busy || batch?.sent) && !recordingDuringSave) || batch?.finish || anotherRecorder || waitingForClaim ||
     (shareOnSave && (!finishStatus || closedForNewHoops));
   async function backToPractice() {
     if (!batch || await confirmAction(
@@ -198,7 +216,7 @@ export function SharedSpotRecorder({
     )) back();
   }
   const known = new Set(session.observations.map((o) => o.id));
-  const local = batch?.rows.filter((o) => !known.has(o.id)) ?? [];
+  const local = [...(batch?.rows ?? []), ...(batch?.following ?? [])].filter(o => !known.has(o.id));
   const displayed = {
     ...session,
     observations: [...session.observations, ...local],
@@ -206,16 +224,23 @@ export function SharedSpotRecorder({
   function keep(value: Batch | null) {
     if (value) sessionStorage.setItem(storageKey, JSON.stringify(value));
     else sessionStorage.removeItem(storageKey);
+    latestBatch.current = value;
     setBatch(value);
   }
   function record(next: Session): string | void {
-    if (gate.current || cannotEdit || signedOff || practiceEnded)
+    if ((gate.current && !recordingDuringSave) || cannotEdit || signedOff || practiceEnded)
       return "Check the hoop’s save or assignment before recording more changes.";
     const added = next.observations.slice(displayed.observations.length);
     if (!added.length) return;
     try {
       if (shareOnSave && !confirmed.length && !navigator.onLine)
         throw Error("Connect to the internet to start this hoop. Once it is ready, you can record offline.");
+      if (recordingDuringSave && latestBatch.current?.sent) {
+        const current = latestBatch.current;
+        const following = [...(current.following ?? []), ...added];
+        keep({...current, following});
+        return;
+      }
       const sharedBatch = batch ? batch.shareOnSave === true : shareOnSave;
       const finishing = sharedBatch && added.some(row => row.template.id.endsWith("daa02") && isShootingFinished(row.note, row.values.count));
       const pending: Batch = {
@@ -228,10 +253,9 @@ export function SharedSpotRecorder({
         sent: false,
         rows: [...(batch?.rows ?? []), ...added],
       };
-      if (pending.rows.length > 100) throw Error("This hoop has 100 held entries. Save them before recording more.");
       keep(pending);
       setNotice(navigator.onLine ? "" : "Offline. Entries held for this account on this tab.");
-      if (navigator.onLine && ((!batch && !confirmed.length) || finishing)) void save(pending);
+      if (navigator.onLine && ((!batch && !confirmed.length) || finishing || pending.rows.length >= CHECKPOINT_ROWS)) void save(pending);
     } catch (e) {
       const message = entryError(e);
       setNotice(message, true);
@@ -301,14 +325,25 @@ export function SharedSpotRecorder({
   async function save(pending: Batch) {
     if (gate.current || !deviceID || (needsDevice && !pending.sent)) return;
     gate.current = true;
+    savingOperation.current = pending.operation;
     setBusy(true);
+    let nextBatch: Batch | null = null;
+    setInterruptedOperation("");
     try {
       if (!navigator.onLine) {
         setNotice("Offline. Entries are held here. Reconnect and check this hoop before sending.");
         return;
       }
+      // The server accepts 100 rows per command. Freeze this payload before any
+      // network call so subsequent taps and retries cannot change its meaning.
+      const recovering = pending.sent;
+      if (!recovering) {
+        pending = { ...pending, sent: true, rows: pending.rows.slice(0, MAX_ROWS_PER_SAVE),
+          following: pending.rows.slice(MAX_ROWS_PER_SAVE) };
+        keep(pending);
+      }
       type Receipt = { operation_id: string; session: { id: string; updated_at?: string }; count: number };
-      let receipt = pending.sent ? await server.command<Receipt | null>(team, "web_session_receipt", {
+      let receipt = recovering ? await server.command<Receipt | null>(team, "web_session_receipt", {
         p_operation_id: pending.operation,
       }) : null;
       if (!receipt) {
@@ -324,7 +359,7 @@ export function SharedSpotRecorder({
             (pending.hoopVersion && pending.hoopVersion !== state.practice_finish?.hoop_versions[pending.hoop]) ||
             (pending.expected === 0 ? owner === false : owner !== true))
           throw Error("This hoop changed or is no longer yours. Entries remain on this tab for recovery.");
-        keep({ ...pending, sent: true });
+        keep({ ...pending, following: latestBatch.current?.following, sent: true });
         receipt = await server.command<Receipt>(team, "web_save_practice_station", {
           p_session_id: session.id, p_hoop: pending.hoop, p_expected_count: pending.expected,
           p_observations: pending.rows, p_command_id: pending.operation, p_device_id: deviceID, p_share: pending.shareOnSave === true,
@@ -336,9 +371,18 @@ export function SharedSpotRecorder({
         receipt.count !== pending.expected + pending.rows.length
       )
         throw Error("Save could not be confirmed. Try saving again.");
-      if (pending.finish)
+      if (pending.finish && !latestBatch.current?.following?.length)
         await changeSignoff(false, pending.hoop, receipt.count, pending.hoopVersion ?? finishStatus?.hoop_versions[pending.hoop]);
       await refresh();
+      const following = latestBatch.current?.following ?? [];
+      if (following.length) {
+        const remaining: Batch = {hoop: pending.hoop, expected: receipt.count, rows: following, operation: id(), sent: false,
+          shareOnSave: pending.shareOnSave, hoopVersion: pending.hoopVersion,
+          finish: pending.finish || (pending.shareOnSave && following.some(row => row.template.id.endsWith("daa02") && isShootingFinished(row.note, row.values.count)))};
+        keep(remaining);
+        nextBatch = remaining;
+        return;
+      }
       keep(null);
       const savedAt = receipt.session.updated_at ? Date.parse(receipt.session.updated_at) : NaN;
       const when = Number.isFinite(savedAt) ? " · " + new Date(savedAt).toLocaleTimeString() : "";
@@ -348,6 +392,7 @@ export function SharedSpotRecorder({
         : stationLabel + (pending.shareOnSave ? " saved to practice" : " saved to staff draft") + when + ".";
       setNotice(saved + continueToRequested());
     } catch (e) {
+      if (e instanceof ServerError && ["network", "timeout", ""].includes(e.code)) setInterruptedOperation(pending.operation);
       if (e instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(e.code)) {
         try { await refresh(); } catch { /* The practice loader handles denied access. */ }
       }
@@ -366,10 +411,28 @@ export function SharedSpotRecorder({
         setNotice("Shared hoop recording is unavailable. Your entries are kept in this tab. Retry saving once recording is available.", true);
       } else setNotice(entryError(e), true);
     } finally {
+      savingOperation.current = "";
       gate.current = false;
       setBusy(false);
+      if (nextBatch && navigator.onLine) void save(nextBatch);
     }
   }
+  useEffect(() => {
+    function resumeSave() {
+      const pending = latestBatch.current;
+      if (pending?.operation && !gate.current && !anotherRecorder && !needsDevice) void save(pending);
+    }
+    window.addEventListener("online", resumeSave);
+    // One retry for a lost reply. The same operation id retrieves its receipt.
+    const retry = interruptedOperation && interruptedOperation !== retriedOperation.current && navigator.onLine ? window.setTimeout(() => {
+      retriedOperation.current = interruptedOperation;
+      resumeSave();
+    }, 2000) : undefined;
+    return () => {
+      window.removeEventListener("online", resumeSave);
+      window.clearTimeout(retry);
+    };
+  }, [interruptedOperation, anotherRecorder, needsDevice, session.id, key, server, team, deviceID, resume, epoch, refresh]);
   async function takeOver() {
     if (
       !canManage ||
@@ -459,6 +522,29 @@ export function SharedSpotRecorder({
       o.note === shootingHoop(hoop, latest, drill) && isShootingFinished(o.note, o.values.count),
   );
   const stationStarted = displayed.observations.some((o) => isSpotObservation(o) && o.note === key);
+  const resultsOnly = signedOff || (practiceEnded && stationStarted);
+  const accepted = finishStatus?.acknowledged_hoops?.includes(key);
+  const recovery = practiceEnded && !batch && (anotherRecorder || (needsDevice && deviceError)) && finishStatus?.acknowledgeable_hoops?.[key];
+  async function useSavedShots() {
+    if (!recovery || gate.current || !(await confirmAction("Use saved shots for report?",
+      "The report will use the shots already saved. Any pending shots from the original tab can still arrive and update the report.", "Use saved shots", "Cancel")) || gate.current) return;
+    gate.current = true;
+    setBusy(true);
+    try {
+      const status = await server.command<PracticeFinishStatus>(team, "web_acknowledge_practice_hoop", {
+        p_session_id: session.id, p_hoop: key, p_expected_count: recovery.count, p_expected_version: recovery.version,
+      });
+      if (!status.acknowledged_hoops?.includes(key)) throw Error("Refresh to check the saved hoop totals.");
+      await refresh();
+      setNotice("Saved shots included in the report.");
+    } catch (error) {
+      setNotice(entryError(error), true);
+      await refresh().catch(() => {});
+    } finally {
+      gate.current = false;
+      setBusy(false);
+    }
+  }
   return (
     <section className="shared-shooting">
       <button type="button" className="back" disabled={busy} onClick={backToPractice}>
@@ -476,7 +562,7 @@ export function SharedSpotRecorder({
         Check {stationLabel} before opening {shootingHoopLabel(resume.key)}.
         Your held changes stay with {stationLabel}.
       </p>}
-      <details className="station-setup" open={!stationStarted || anotherRecorder || Boolean(batch?.sent)}>
+      <details className="station-setup" open={!stationStarted || anotherRecorder || Boolean(batch?.sent && !busy)}>
         <summary>Recording station · {stationLabel}</summary>
         <fieldset className="entry-fields" disabled={!!batch || busy}>
           <label>
@@ -544,7 +630,7 @@ export function SharedSpotRecorder({
           </details>
         )}
       </details>
-      {anotherRecorder && (
+      {anotherRecorder && !practiceEnded && (
         <p>
           Another manager is recording at this hoop.
           {canManage
@@ -553,26 +639,32 @@ export function SharedSpotRecorder({
         </p>
       )}
       <fieldset
-        disabled={cannotEdit}
+        disabled={cannotEdit && !resultsOnly}
         className="entry-fields"
       >
         <SpotShooting
           key={key}
           hoopKey={key}
           session={displayed}
+          tallies={tallies}
           onChange={record}
-          hoopConfirmed={signedOff || (practiceEnded && stationStarted)}
+          phoneSaveStatus={failed && !busy ? notice : batch
+            ? busy ? "Saving to team…" : navigator.onLine ? "On this phone · waiting to save" : "Offline · keep this tab open"
+            : confirmed.length ? "Saved to team" : undefined}
+          hoopConfirmed={resultsOnly}
         />
       </fieldset>
       {shareOnSave && !finishStatus && <p role="status">Hoop status unavailable. <button type="button" disabled={busy} onClick={() => void refresh().catch(e => setNotice(entryError(e), true))}>Check hoop status</button></p>}
       {!deviceID && <p role="alert">Turn on browser storage to record safely on this iPad.</p>}
-      {needsDevice && <p role="status">{needsAdoption
+      {needsDevice && (!practiceEnded || batch) && <p role="status">{needsAdoption
         ? <>This hoop started in an older version. Save shots on the original iPad before choosing this one. <button type="button" onClick={() => setAdopt(binding)}>Use this iPad</button></>
         : deviceError
           ? <>{deviceError} <button type="button" onClick={() => setRetryDevice(n => n + 1)}>Check again</button></>
           : "Checking this iPad’s hoop…"}
       </p>}
-      {practiceEnded && !signedOff && <p role="status">{closedForNewHoops
+      {recovery && <button className="primary" type="button" disabled={busy} onClick={() => void useSavedShots()}>Use saved shots for report</button>}
+      {accepted && <p role="status">The report includes this hoop’s saved shots. Any late shots will update it.</p>}
+      {practiceEnded && !signedOff && !accepted && !recovery && <p role="status">{closedForNewHoops
         ? "Practice has ended. Only hoops that started during practice can finish saving."
         : "Practice has ended. Confirm this hoop’s saved shots for the report."}</p>}
       <div className="capture-save capture-recovery">
@@ -581,9 +673,9 @@ export function SharedSpotRecorder({
           batch?.sent ? "Confirm the last save before recording more shots." :
           confirmed.length ? `Last confirmed hoop activity ${new Date(confirmed.at(-1)!.at).toLocaleString()}.` : "")}
       </p>
-        {batch && <p>{shootingHoopLabel(batch.hoop)} · {batch.rows.length} {batch.rows.length === 1 ? "change" : "changes"} held on this tab.</p>}
+        {batch && <p>{shootingHoopLabel(batch.hoop)} · {batch.rows.length + (batch.following?.length ?? 0)} {batch.rows.length + (batch.following?.length ?? 0) === 1 ? "change" : "changes"} held on this tab.</p>}
       {batch && shareOnSave && <p>The report includes these changes once this hoop saves.</p>}
-      {(!signedOff || batch) && <button
+      {(!practiceEnded || batch) && (!signedOff || batch) && <button
         type="button"
         className="primary"
         aria-disabled={!batch || busy || !deviceID || (needsDevice && !batch.sent)}
@@ -591,7 +683,7 @@ export function SharedSpotRecorder({
       >
         {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
       </button>}
-      {finishStatus && claims?.[key] && (!batch || batch.shareOnSave) && (!practiceEnded || !signedOff) && (
+      {!recovery && !(accepted && needsDevice && !batch) && finishStatus && claims?.[key] && (!batch || batch.shareOnSave) && (!practiceEnded || !signedOff) && (
         <details key={signedOff ? "correct" : "finish"} open={(!!finishStatus.ended_at && !signedOff) || undefined}>
           <summary>{signedOff ? "Correct this hoop" : finishStatus.ended_at ? "Finish this hoop for the report" : "Finished before the last rotation?"}</summary>
           <button type="button" disabled={!deviceID || needsDevice || busy || !!batch?.sent} onClick={() => void confirmOrReopen(signedOff)}>

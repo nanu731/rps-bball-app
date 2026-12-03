@@ -151,7 +151,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
         web_seasons: [],
         web_season_games: [],
         team_player_accounts: hasRosterLink ? [{player_id:"sample-player"}] : [],
-        web_sessions: [],
+        web_sessions: [], web_practice_shooting_tallies: [],
         web_team_work: [],
       };
       if (name === "web_sessions" && new URL(request.url()).searchParams.get("kind") === "eq.practice" && role !== "reviewer") {

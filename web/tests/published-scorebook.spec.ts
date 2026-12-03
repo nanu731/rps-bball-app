@@ -66,6 +66,8 @@ test("the printed scorebook contains only the selected published game or season"
         { id: player, display_name: "TEST ONLY player", jersey_number: "02", version: 1, archived_at: null },
         { id: "test-current-athlete", display_name: "TEST ONLY athlete with no published row", jersey_number: "03", version: 1, archived_at: null },
       ],
+      web_practice_shooting_tallies: [{session_id:"practice-b", occurrence_id:longRun.split(" ")[1], player_id:player,
+        hoop:"Hoop 1 / " + longRun, spot:"Left wing three", makes:13, misses:10}],
       roster_entry_revisions: [], web_sessions: [], team_player_accounts: linkedPlayer ? [{ player_id: linkedPlayer }] : [], web_team_work: [],
       web_seasons: seasons, web_season_games: [{ game_id: game.id, season_id: season.id }],
       web_results: { games: [game], charts: [{ id: "test-chart", game_id: game.id, title: "TEST ONLY chart",
@@ -210,7 +212,17 @@ test("the printed scorebook contains only the selected published game or season"
   const categories = stats.getByRole("navigation", { name: "Stats category" });
   const practices = categories.getByRole("button", { name: "Practice shot charts" });
   await practices.click();
-  await expect(stats.getByText("2 made · 1 missed · 3 attempts")).toBeVisible();
+  await expect(stats.getByText("15 made · 11 missed · 26 attempts")).toBeVisible();
+  const wing = stats.getByRole("row", {name:/Left wing three/});
+  await expect(wing).toContainText("13/23");
+  await expect(wing).toContainText("56.5%");
+  const wingCourt = stats.locator("svg g").filter({has:page.locator("text", {hasText:"Left wing three"})}).first();
+  await expect(wingCourt.locator("g > circle")).toHaveCount(13);
+  await expect(wingCourt.locator("g > path")).toHaveCount(6);
+  await stats.getByRole("button",{name:"More marks"}).click();
+  await expect(wingCourt.locator("g > path")).toHaveCount(4);
+  await expect(wingCourt.locator("g > circle")).toHaveCount(0);
+  await expect(wing).toContainText("13/23");
   const topOfKey = stats.getByRole("row", { name: /Top of key three/ });
   await expect(topOfKey).toContainText("1 estimated");
   await expect(topOfKey.getByRole("cell", { name: "1/2", exact: true })).toBeVisible();
@@ -221,7 +233,7 @@ test("the printed scorebook contains only the selected published game or season"
   await stats.getByLabel("Practice date").selectOption("2037-01-01");
   await expect(stats.getByText("No practice shooting attempts for this selection.")).toBeVisible();
   await stats.getByRole("combobox", { name: "Drill", exact: true }).selectOption("25");
-  await expect(stats.getByText("1 made · 0 missed · 1 attempt")).toBeVisible();
+  await expect(stats.getByText("14 made · 10 missed · 24 attempts")).toBeVisible();
   await categories.getByRole("button", { name: "Game stats" }).click();
   await expect(stats.locator("tfoot td").first()).toHaveText("8");
   mismatchedSnapshot = true;
@@ -230,17 +242,17 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.getByRole("table")).toHaveCount(0);
   mismatchedSnapshot = false;
   await stats.getByRole("button", { name: "Retry practice stats" }).click();
-  await expect(stats.getByText("1 made · 0 missed · 1 attempt")).toBeVisible();
+  await expect(stats.getByText("14 made · 10 missed · 24 attempts")).toBeVisible();
   await stats.getByRole("combobox", { name: "Drill", exact: true }).selectOption("all");
   await stats.getByLabel("Practice date").selectOption("all");
-  await expect(stats.getByText("2 made · 1 missed · 3 attempts")).toBeVisible();
+  await expect(stats.getByText("15 made · 11 missed · 26 attempts")).toBeVisible();
   await stats.getByRole("button",{name:"Team stats",exact:true}).click();
-  await expect(stats.getByText("4 made · 1 missed · 5 attempts")).toBeVisible();
+  await expect(stats.getByText("17 made · 11 missed · 28 attempts")).toBeVisible();
   await stats.getByRole("combobox", { name: "Player", exact: true }).selectOption(player);
-  await expect(stats.getByText("2 made · 1 missed · 3 attempts")).toBeVisible();
+  await expect(stats.getByText("15 made · 11 missed · 26 attempts")).toBeVisible();
   await stats.getByRole("combobox", { name: "Drill", exact: true }).selectOption("25");
   await stats.getByLabel("Practice date").selectOption("2037-01-01");
-  await expect(stats.getByText("1 made · 0 missed · 1 attempt")).toBeVisible();
+  await expect(stats.getByText("14 made · 10 missed · 24 attempts")).toBeVisible();
   await stats.getByLabel("Practice date").selectOption("2036-12-01");
   await expect(stats.getByText("No practice shooting attempts for this selection.")).toBeVisible();
   await categories.getByRole("button", { name: "Game stats" }).click();
@@ -286,7 +298,7 @@ test("the printed scorebook contains only the selected published game or season"
   await stats.getByRole("combobox", {name:"Player", exact:true}).selectOption("");
   await stats.getByRole("combobox", {name:"Drill", exact:true}).selectOption("all");
   await stats.getByLabel("Practice date").selectOption("all");
-  await expect(stats.getByText("4 made · 1 missed · 5 attempts")).toBeVisible();
+  await expect(stats.getByText("17 made · 11 missed · 28 attempts")).toBeVisible();
   await stats.getByRole("button",{name:"My stats"}).click();
   await expect(stats.getByText(/Ask the team owner to connect/)).toBeVisible();
   await expect(categories).toHaveCount(0);

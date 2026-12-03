@@ -285,3 +285,45 @@
   .field-goal-station > .court { width: 100%; border: 0; }
   .field-goal-station > .court-commit { border: 0; padding: .55rem; min-width: 0; }
 }
+
+.phone-save-status { display: none; }
+@media (max-width: 600px) {
+  .shared-shooting:has(.drill-station) .station-heading { display: none; }
+  .shared-shooting .drill-title h2 { font-size: 1.65rem; }
+  .shared-shooting .drill-shooters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "shooter shooter"
+      "count count"
+      "spot spot"
+      "actions actions"
+      "last undo"
+      "status status"
+      "upnext advance";
+    align-items: center;
+    gap: .4rem .6rem;
+  }
+  .shared-shooting .drill-shooter-heading { grid-area: shooter; }
+  .shared-shooting .drill-shooter-heading h3 { font-size: 2rem; }
+  .shared-shooting .turn-count { grid-area: count; margin: 0; }
+  .shared-shooting .next-spot { grid-area: spot; margin: .75rem 0 0; }
+  .shared-shooting .next-spot strong { display: block; color: var(--accent); font-size: 1.35rem; }
+  .shared-shooting .spot-actions { grid-area: actions; margin-block: .25rem; }
+  .shared-shooting .spot-actions button { min-height: 72px; }
+  .shared-shooting .drill-station .drill-last { grid-area: last; border: 0; }
+  .shared-shooting .turn-controls { display: contents; }
+  .shared-shooting .turn-controls > :first-child { grid-area: undo; justify-self: end; }
+  .shared-shooting .turn-controls > :last-child { grid-area: advance; }
+  .shared-shooting .phone-save-status {
+    display: block;
+    grid-area: status;
+    margin: 0 0 .3rem;
+    padding-bottom: .5rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: .9rem;
+  }
+  .shared-shooting .drill-up-next { grid-area: upnext; margin: 0; min-width: 0; }
+  .shared-shooting .drill-up-next select { max-width: 100%; }
+}

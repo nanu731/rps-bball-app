@@ -1,3 +1,4 @@
+import type { ShootingTally } from "./practice-tallies.ts";
 import { parseShootingHoop, shootingFormats, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
 import { PracticeDay } from "./PracticeDay.tsx";
 import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
@@ -17,6 +18,7 @@ import {
 } from "./domain.ts";
 import { Count, Empty, Notice, Scroller } from "./ui.tsx";
 type PracticeProps = {
+  tallies?: ShootingTally[];
   session: Session;
   onChange: (s: Session) => void;
   templates: Template[];

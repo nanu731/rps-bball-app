@@ -59,7 +59,7 @@ export function PracticeEnd({ server, team, practice, date, status, canEnd, disa
   }
 
   const ended = Boolean(status?.ended_at);
-  const waiting = ended ? status?.pending_hoops ?? [] : review?.pending_hoops ?? [];
+  const waiting = ended ? status?.pending_hoops.filter(key => !status.acknowledged_hoops?.includes(key)) ?? [] : review?.pending_hoops ?? [];
   if (!canEnd && !ended) return null;
   if (ended && !waiting.length) return null;
   const hoopStatus = !!waiting.length && <div role="status">

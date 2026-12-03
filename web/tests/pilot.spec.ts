@@ -1422,6 +1422,17 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(timeline.getByText("Walk-through added to the plan.")).toBeVisible();
   await expect(nextActivity).toBeFocused();
   expect(activityRequests).toBe(1);
+  const walkthrough = timeline.getByRole("listitem").filter({hasText:"Walk-through"});
+  await walkthrough.getByText("Activity options", {exact:true}).click();
+  await walkthrough.getByRole("button", {name:"Remove activity", exact:true}).click();
+  const removal = page.getByRole("dialog", {name:"Remove activity?"});
+  await removal.getByRole("button", {name:"Keep activity"}).click();
+  await expect(walkthrough).toBeVisible();
+  await walkthrough.getByRole("button", {name:"Remove activity", exact:true}).click();
+  await removal.getByRole("button", {name:"Remove activity", exact:true}).click();
+  await expect(timeline.getByRole("status")).toHaveText("Walk-through removed from the plan.");
+  await expect(walkthrough).toHaveCount(0);
+  await expect(timeline.getByRole("listitem").filter({hasText:"Scrimmage"}).getByText("Remove activity")).toHaveCount(0);
   recordedByThisUser = false; // A different manager claimed the station before it reopened.
   await page
     .getByRole("button", { name: "Back to practices", exact: true })

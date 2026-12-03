@@ -1,3 +1,4 @@
+import { shotCounts, type ChartShot } from "./practice-tallies.ts";
 import { useState } from "react";
 import { Scroller } from "./ui.tsx";
 
@@ -13,6 +14,8 @@ const zones = [
   { spot: "Right short corner", x: 468, y: 72 },
   { spot: "Left corner three", x: 53, y: 72 },
   { spot: "Left elbow three", x: 102, y: 293 },
+  { spot: "Left wing three", x: 155, y: 354 },
+  { spot: "Right wing three", x: 485, y: 354 },
   { spot: "Top of key three", x: 320, y: 372 },
   { spot: "Right elbow three", x: 538, y: 293 },
   { spot: "Right corner three", x: 587, y: 72 },
@@ -29,6 +32,20 @@ for (const radius of [18, 36]) {
     const angle = (2 * Math.PI * i) / count;
     slots.push({ x: radius * Math.cos(angle), y: radius * Math.sin(angle) });
   }
+}
+
+// A scorer’s tally supplies counts at a spot. Draw only the marks on the visible sheet.
+function marksOnSheet(shots: ChartShot[], sheet: number) {
+  const marks: ChartShot[] = [];
+  const first = sheet * slots.length, last = first + slots.length;
+  let start = 0;
+  for (const shot of shots) {
+    const end = start + (shot.count ?? 1);
+    for (let i = Math.max(start, first); i < Math.min(end, last); i++) marks.push(shot);
+    if (end >= last) break;
+    start = end;
+  }
+  return marks;
 }
 
 function CourtLines() {
@@ -80,17 +97,17 @@ export function SpotChart({
 }: {
   name: string;
   locations: string[];
-  shots: { spot: string; make: boolean; estimated?: boolean }[];
+  shots: ChartShot[];
 }) {
   const [sheet, setSheet] = useState(0);
   const compact = locations.length > 5;
-  const results = zones.filter((zone) => locations.includes(zone.spot)).map((zone) => ({
+  const results = zones.filter((zone) => (locations.includes(zone.spot) || shots.some(s => s.spot === zone.spot))).map((zone) => ({
     ...zone,
     attempts: shots.filter((s) => s.spot === zone.spot),
   }));
   const sheets = Math.max(
     1,
-    ...results.map((z) => Math.ceil(z.attempts.length / slots.length)),
+    ...results.map((z) => Math.ceil(shotCounts(z.attempts).attempts / slots.length)),
   );
   const current = Math.min(sheet, sheets - 1);
   return (
@@ -129,9 +146,7 @@ export function SpotChart({
                 stroke="var(--muted)"
                 strokeWidth="1.8"
               />
-              {attempts
-                .slice(current * slots.length, (current + 1) * slots.length)
-                .map((s, i) => (
+              {marksOnSheet(attempts, current).map((s, i) => (
                   <g
                     key={i}
                     transform={`scale(${compact ? 0.7 : 1}) translate(${slots[i].x} ${slots[i].y})`}
@@ -195,7 +210,7 @@ export function SpotChart({
           </thead>
           <tbody>
             {results.map((z) => {
-              const makes = z.attempts.filter((s) => s.make).length;
+              const {made, attempts} = shotCounts(z.attempts);
               return (
                 <tr key={z.spot}>
                   <th scope="row">
@@ -206,8 +221,8 @@ export function SpotChart({
                       </small>
                     )}
                   </th>
-                  <td>{makes}/{z.attempts.length}</td>
-                  <td>{shootingPercent(makes, z.attempts.length)}</td>
+                  <td>{made}/{attempts}</td>
+                  <td>{shootingPercent(made, attempts)}</td>
                 </tr>
               );
             })}

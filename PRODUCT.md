@@ -64,7 +64,7 @@ evidence of completed authentication, uploads, permissions or season views.
 
 Existing source, backend contracts and TESTING.md record native/local/hosted checks
 with scoped limitations. PRD.md and native planning ledgers are historical reference.
-They do not prove browser, handwriting or courtside acceptance. PROJECT_DIRECTION.md defines the four- and seven-rotation shooting protocols. Each run belongs to its dated practice, including repeats. After staff save, all approved members can view its totals and player shot charts.
+They do not prove browser, handwriting or courtside acceptance. PROJECT_DIRECTION.md defines the four- and eight-rotation shooting protocols for new practices. Each run belongs to its dated practice, including repeats. After staff save, all approved members can view its totals and player shot charts.
 
 ## Product principles
 

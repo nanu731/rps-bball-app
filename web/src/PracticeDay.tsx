@@ -1,3 +1,4 @@
+import type { ShootingTally } from "./practice-tallies.ts";
 import { useRef, useState, type ReactNode } from "react";
 import {
   currentObservations, entryError, id, longShootingDrill,
@@ -11,10 +12,12 @@ import { isSpotObservation, readShots, SpotShooting } from "./SpotShooting.tsx";
 import { practiceActivities, type PracticeActivity as Activity } from "./practice-report.ts";
 import "./practice-day.css";
 import { Notice } from "./ui.tsx";
+import { confirmAction } from "./Dialog.tsx";
 
 export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAddActivity, onSavePractice,
-  onOpenHoop, hoopNeedsSave, children }: {
+  onOpenHoop, hoopNeedsSave, children, tallies }: {
   session: Session;
+  tallies?: ShootingTally[];
   ended?: boolean;
   onAddPlannedActivity?: (row: PlanItem) => Promise<boolean>;
   onAddActivity?: (name: string, planItemID?: string) => Promise<boolean>;
@@ -123,7 +126,7 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
       <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : item.key)}>
         {open ? "Close shooting results" : "View shooting results"}
       </button>
-      {open && <SpotShooting embeddedResults key={item.key} session={session}
+      {open && <SpotShooting tallies={tallies} embeddedResults key={item.key} session={session}
         startRun={item.run.run} occurrence={item.run.drill} />}
     </>;
   }
@@ -191,6 +194,12 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
                     [plan[index], plan[index + offset]] = [plan[index + offset], plan[index]];
                     void action(() => onSavePractice({ ...session, plan }), "Plan order updated.");
                   }}>{offset < 0 ? "Move earlier" : "Move later"}</button>)}
+                {!started.has(row.id) && !lastLog.has(row.id) && <button type="button"
+                  disabled={busy || hoopNeedsSave} onClick={async () => {
+                    if (await confirmAction("Remove activity?", `Remove ${label} from this practice plan?`, "Remove activity", "Keep activity"))
+                      void action(() => onSavePractice({ ...session, plan: session.plan.filter(p => p.id !== row.id) }),
+                        label + " removed from the plan.");
+                  }}>Remove activity</button>}
               </div>
               {editForm(row.id, () => onSavePractice({ ...session, plan: session.plan.map(p =>
                 p.id === row.id ? { ...p, name: editedName.trim() } : p) }))}
@@ -209,7 +218,7 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
         return <li key={item.key} className="observation">
           <strong>{item.name}{ended && (labels.get(item.name) ?? 0) > 1 ? " · " + number : ""}</strong>
           {ended && item.run
-            ? <SpotShooting embeddedResults session={session} startRun={item.run.run} occurrence={item.run.drill} />
+            ? <SpotShooting tallies={tallies} embeddedResults session={session} startRun={item.run.run} occurrence={item.run.drill} />
             : results(item)}
           {!item.run && (item.done && session.plan.some(p => p.id === item.key && shootingOccurrence(p))) &&
             <small>No attempts recorded.</small>}

@@ -1786,12 +1786,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
     await page.getByRole("button", { name: "Next shooter", exact: true }).click();
     await page.getByRole("button", { name: last ? "Finish this hoop" : "Next rotation", exact: true }).click();
   };
-  const perimeterRounds = [
-    ["Right corner three", "Right elbow three"],
-    ["Right elbow three", "Top of key three"],
-    ["Top of key three", "Left elbow three"],
-    ["Left elbow three", "Left corner three"],
-  ];
+  const perimeterRounds = ["Left corner three", "Left wing three", "Top of key three", "Right wing three", "Right corner three"];
   await expect(recordAtHoop("25 minute shooting", 2)).toHaveText("Record at a hoop");
   const repeatControl = recordAtHoop("25 minute shooting", 3);
   await repeatControl.focus();
@@ -1815,8 +1810,8 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   const held = await rpc("owner", "web_session_state", args);
   const attempted = (row: { values: { attempts?: string } }) => row.values.attempts === "1";
   expect(held.document.session.observations.filter(attempted).map((row: { note: string }) => row.note)).toEqual([
-    `Hoop 1 / Drill ${long.id} / 25 · 1 · Right elbow`,
-    `Hoop 1 / Drill ${long.id} / 25 · 1 · Right short corner`,
+    `Hoop 1 / Drill ${long.id} / 25v2 · 1 · Right elbow`,
+    `Hoop 1 / Drill ${long.id} / 25v2 · 1 · Right short corner`,
   ]);
   await back.click();
   await recordAtHoop("25 minute shooting", 2).click();
@@ -1826,20 +1821,13 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await expect(nextRotation).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(make).toBeFocused();
-  for (let index = 1; index < 7; index++) {
-    const pair = perimeterRounds[index - 3];
-    if (pair) {
-      const [right, left] = pair;
-      await expect(spots.getByRole("button")).toHaveText([left, right]);
-      const buttons = await spots.getByRole("button").all();
-      const [leftBounds, rightBounds] = await Promise.all(buttons.map((button) => button.boundingBox()));
-      expect(leftBounds!.x + leftBounds!.width).toBeLessThanOrEqual(rightBounds!.x);
-      await expect(spots.getByRole("button", { name: right, exact: true })).toHaveAttribute("aria-pressed", "true");
-    }
+  for (let index = 1; index < 8; index++) {
+    const location = perimeterRounds[index - 3];
+    if (location) await expect(spots).toHaveText(location + " · 3PT");
     await make.click();
-    if (pair) await expect(spots.getByRole("button", { name: pair[1], exact: true })).toHaveAttribute("aria-pressed", "true");
+    if (location) await expect(spots).toHaveText(location + " · 3PT");
     await miss.click();
-    await finishTurn(index === 6);
+    await finishTurn(index === 7);
   }
   await expect(page.getByText("This hoop’s shots are confirmed for the practice report.", { exact: true })).toBeVisible();
   await back.click();
@@ -1851,7 +1839,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await page.getByRole("checkbox", { name: new RegExp(secondPlayer.name) }).check();
   await page.getByRole("button", { name: "Start rotation 1", exact: true }).click();
   await page.getByRole("button", { name: "Make for " + secondPlayer.name, exact: true }).click();
-  for (let index = 0; index < 7; index++) await finishTurn(index === 6);
+  for (let index = 0; index < 8; index++) await finishTurn(index === 7);
   await expect(page.getByText("This hoop’s shots are confirmed for the practice report.", { exact: true })).toBeVisible();
   await back.click();
 
@@ -1866,8 +1854,8 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
 
   const saved = await rpc("owner", "web_session_state", args);
   const shots = saved.document.session.observations.filter(attempted);
-  expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 1 / Drill " + long.id + " / 25 · "))).toHaveLength(14);
-  expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 2 / Drill " + long.id + " / 25 · "))).toHaveLength(1);
+  expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 1 / Drill " + long.id + " / 25v2 · "))).toHaveLength(16);
+  expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 2 / Drill " + long.id + " / 25v2 · "))).toHaveLength(1);
   expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 1 / Drill " + short.id + " / 12 · "))).toHaveLength(4);
 
   await expect(page.getByRole("button", {name:"Copy plan to a new practice"})).toHaveCount(0);
@@ -1877,7 +1865,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await signed(viewer, "viewer");
   await openShared(viewer, title);
   for (const [name, teamTotal, playerTotal, chartLocation] of [
-    ["25 minute shooting", "8/15 made · 53.3%", "7/14 made · 50%", "Left corner three"],
+    ["25 minute shooting", "9/17 made · 52.9%", "8/16 made · 50%", "Left corner three"],
     ["12 minute shooting", "4/4 made · 100%", "4/4 made · 100%", "Top of the key"],
   ]) {
     await viewer.locator(".practice-day li").filter({ has: viewer.getByText(name, {exact:true}) }).getByRole("button", { name: "View shooting results" }).first().click();
@@ -2075,6 +2063,9 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   await manager.getByRole("button", {name:"Save and finish this hoop"}).click();
   await expect(manager.getByText("This hoop’s shots are confirmed for the practice report.")).toBeVisible();
   await station(second, "owner", 2);
+  await second.getByRole("button", {name:/^Make for /}).click();
+  await second.getByRole("button", {name:"Save hoop to practice"}).click();
+  await expect(second.getByText(/1 change held on this tab/)).toHaveCount(0);
   await second.context().setOffline(true);
   await second.getByRole("button", {name:/^Miss for /}).click();
   await expect(second.getByText(/1 change held on this tab/)).toBeVisible();
@@ -2097,18 +2088,21 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   await signed(otherDevice, "owner");
   await openShared(otherDevice, title);
   await otherDevice.getByRole("button", {name:"Open hoop"}).click();
-  await expect(otherDevice.getByText(/Another iPad is recording this hoop/)).toBeVisible();
-  await expect(otherDevice.getByRole("button", {name:"Save and finish this hoop"})).toBeDisabled();
+  await otherDevice.getByRole("button", {name:/^View shot chart for /}).first().click();
+  await expect(otherDevice.getByRole("table", {name:"All attempts by shooting spot"})).toBeVisible();
+  await otherDevice.getByRole("button", {name:"Back to totals"}).click();
+  await otherDevice.getByRole("button", {name:"Use saved shots for report"}).click();
+  await otherDevice.getByRole("dialog").getByRole("button", {name:"Use saved shots"}).click();
+  await expect(player.getByText("Waiting for hoop saves")).toHaveCount(0, {timeout:15000});
   await otherDevice.close();
-  await expect(player.getByRole("region", {name:"Hoop saves"})).toContainText("Hoop 2");
   await second.context().setOffline(false);
   const finish = second.getByRole("button", {name:"Save and finish this hoop"});
   await expect(finish).toBeVisible({timeout:15000});
   await finish.click();
-  await expect(report).toContainText("1/2 made · 50%", {timeout:15000});
+  await expect(report).toContainText("2/3 made · 66.7%", {timeout:15000});
   await expect(player.getByText("Waiting for hoop saves")).toHaveCount(0);
   await report.getByRole("button", {name:"View team shot chart"}).click();
-  await expect(report.getByRole("table", {name:"All attempts by shooting spot"})).toContainText("50%");
+  await expect(report.getByRole("table", {name:"All attempts by shooting spot"})).toContainText("66.7%");
   await report.getByRole("button", {name:"Back to totals"}).click();
   await report.getByRole("button", {name:/View shot chart for /}).first().click();
   await expect(report.getByRole("table", {name:"All attempts by shooting spot"})).toBeVisible();
@@ -2160,4 +2154,38 @@ test("two staff marking the same activity can keep logging and correct the activ
   await expect(report).toContainText("Cooldown");
   await expect(report.getByRole("button", {name:/shot chart/})).toHaveCount(0);
   await manager.close();
+});
+
+test("claimed hoop accepts phone taps through a delayed automatic save", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({width:390,height:844});
+  await signed(page, "coach");
+  const practice = await createShared(page, "practice", "TEST ONLY phone hoop " + randomUUID().slice(0,8));
+  await page.getByRole("button",{name:"Add 25 minute shooting",exact:true}).click();
+  await page.getByRole("button",{name:"Record at a hoop",exact:true}).click();
+  await page.getByRole("checkbox").first().check();
+  await page.getByRole("button",{name:"Start rotation 1",exact:true}).click();
+  const make = page.getByRole("button",{name:/^Make for /});
+  await expect(make).toBeEnabled();
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => {release = resolve;});
+  let saving = false;
+  await page.route("**/rpc/web_save_practice_station", async route => {
+    saving = true;
+    await delayed;
+    await route.continue();
+  });
+  try {
+    for (let i=0; i<20; i++) await make.click();
+    await expect.poll(() => saving).toBe(true);
+    await expect(make).toBeEnabled();
+    await page.getByRole("button",{name:/^Miss for /}).click();
+    await page.getByRole("button",{name:"Undo",exact:true}).click();
+  } finally { release(); }
+  await expect(page.getByRole("button",{name:"Save hoop to practice",exact:true})).toHaveAttribute("aria-disabled","true");
+  await expect.poll(async () => {
+    const state = await rpc("owner","web_session_state",{p_team_id:fixture.team,p_session_id:practice});
+    const rows = state.document.session.observations as {id:string, supersedes?:string,withdrawn?:boolean,values:{made?:string}}[];
+    return rows.filter(r=>r.values.made !== undefined && !r.withdrawn && !rows.some(q=>q.supersedes===r.id)).map(r=>r.values.made);
+  }).toEqual(Array(20).fill("1"));
 });

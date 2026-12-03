@@ -90,8 +90,8 @@ export const longShootingDrill: Template = {
   name: "25 minute shooting",
   kind: "note",
   definition:
-    "Use the first three midrange rotations, then alternate between adjacent three-point spots from right corner to left corner while facing the hoop. Each player shoots for one minute per rotation.",
-  version: 1,
+    "Use the first three midrange rotations, then shoot threes from one spot per rotation: left corner, left wing, top of key, right wing, right corner. Each player shoots for one minute per rotation.",
+  version: 2,
 };
 export const completedActivity: Template = {
   id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa05",

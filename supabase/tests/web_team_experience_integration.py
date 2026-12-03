@@ -342,11 +342,14 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
                  4: ('turn', 'count', "Position in the hoop's shooting order.")}
         name, field, definition = names[kind]
         long_rotation = kind == 2 and hoop.endswith(' / 25')
-        if long_rotation:
+        fixed_rotation = kind == 2 and hoop.endswith(' / 25v2')
+        if fixed_rotation:
+            definition = 'Rotations 1 to 8; 9 means the group finished.'
+        elif long_rotation:
             definition = 'Rotations 1 to 7; 8 means the group finished.'
         return dict(id=uid(), playerID=player_id, at=at, note=hoop+suffix, values=values or {},
                     template=dict(id='92b0e320-f0e6-44c9-bd56-f9b5e27daa0'+str(kind),
-                                  name='Spot shooting '+name, kind=field, definition=definition, version=2 if long_rotation else 1),
+                                  name='Spot shooting '+name, kind=field, definition=definition, version=3 if fixed_rotation else 2 if long_rotation else 1),
                     **extra)
 
     def attempt(hoop, shooter, made='0', suffix=' · 1 · Right elbow', **extra):
@@ -533,6 +536,7 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     plan = deepcopy(doc)
     plan['session'].update(id=practice, title='TEST ONLY planned shooting',
                            plan=[plan_row(short_id, 12), plan_row(long_id, 25), plan_row(repeat_id, 25)])
+    plan['session']['plan'][-1]['template']['version'] = 2
     command(coach, 'create', 0, plan)
 
     def start_group(hoop, player_id):
@@ -546,7 +550,7 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     long_hoop = f'Hoop 1 / Drill {long_id} / 25'
     partner = f'Hoop 2 / Drill {long_id} / 25'
     short_hoop = f'Hoop 1 / Drill {short_id} / 12'
-    repeat_hoop = f'Hoop 1 / Drill {repeat_id} / 25'
+    repeat_hoop = f'Hoop 1 / Drill {repeat_id} / 25v2'
     wrong_hoop = f'Hoop 1 / Drill {short_id} / 25'
     denied('wrong format for saved drill row', '22023', lambda: save(coach, wrong_hoop, 0, start_group(wrong_hoop, roster)))
     missing = f'Hoop 3 / Drill {uid()} / 25'
@@ -590,7 +594,12 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
 
     capture_rounds(manager, partner, second, paired, long_rotations)
     capture_rounds(coach, short_hoop, roster, short, short_rotations)
-    capture_rounds(manager, repeat_hoop, roster, repeated, long_rotations)
+    fixed_rotations = midrange + [(spot,) for spot in ('Left corner three', 'Left wing three', 'Top of key three', 'Right wing three', 'Right corner three')]
+    denied('old key cannot start a second station for a fixed-location plan', '22023',
+           lambda: save(manager, repeat_hoop[:-2], 0, start_group(repeat_hoop[:-2], roster)))
+    denied('old perimeter location rejected for new rotations', '22023',
+           lambda: save(manager, repeat_hoop, len(repeated), [attempt(repeat_hoop, roster, suffix=' · 4 · Right corner three')]))
+    capture_rounds(manager, repeat_hoop, roster, repeated, fixed_rotations)
     first = capture_rounds(coach, long_hoop, roster, first, long_rotations, end=4)
     assert first[-2]['values']['count'] == '5'
     denied('long round five is active and blocks publication', 'PT409',
@@ -601,7 +610,7 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     published = command(manager, 'review', result['session']['revision'], arg={'approve':True})
     assert state(viewer)['document_snapshot_id'] == published['session']['accepted_snapshot_id']
     accepted_rows = records(state(viewer))
-    for hoop, rotation_set in [(long_hoop, long_rotations), (partner, long_rotations), (short_hoop, short_rotations), (repeat_hoop, long_rotations)]:
+    for hoop, rotation_set in [(long_hoop, long_rotations), (partner, long_rotations), (short_hoop, short_rotations), (repeat_hoop, fixed_rotations)]:
         assert [row['note'] for row in accepted_rows if row['note'].startswith(hoop+' · ')] == [
             f'{hoop} · {number} · {spot}' for number, spots in enumerate(rotation_set, 1) for spot in spots
         ]
@@ -613,7 +622,7 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     assert save(coach, long_hoop, 0, start_group(long_hoop, roster), session=copy_id)['count'] == 3
     assert len(records(state(viewer))) == len(accepted_rows)
     assert records(rpc(owner,'web_session_state',p_team_id=team,p_session_id=legacy_practice)) == records(legacy_snapshot)
-    print('PASS planned 12/25 minute occurrences, seven rotations, isolated copy and accepted player readback', flush=True)
+    print('PASS planned 12/25 minute occurrences, seven and eight rotations, isolated copy and accepted player readback', flush=True)
     # A manager corrects a previously published plan without replacing its hoop history.
     before=state(manager)
     edited=deepcopy(before['document'])
@@ -678,6 +687,14 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
                       p_observations=[attempt(other_hoop,second)],p_command_id=uid()))
     denied('cannot take a station from an iPad with unsaved work','PT409',
            lambda:take_over(owner,other_hoop,state(owner)['session']['revision']))
+    def accept_saved(actor, count=3, version=other_token):
+        return rpc(actor,'web_acknowledge_practice_hoop',**base,p_hoop=other_hoop,p_expected_count=count,p_expected_version=version)
+    denied('cannot acknowledge a running practice','PT409',lambda:accept_saved(owner))
+    def tally(actor, values):
+        return rpc(actor,'web_save_practice_shooting_tallies',**base,p_hoop=other_hoop,p_tallies=values)
+    first_tally=dict(player_id=second,spot='Left wing three',makes=3,misses=2)
+    corner=dict(player_id=second,spot='Left corner three',makes=2,misses=1)
+    denied('a live practice cannot receive historical tallies','PT409',lambda:tally(owner,[first_tally]))
     active = state(viewer)['practice_finish']
     assert active['hoop_versions']=={} and active['pending_hoops']==[other_hoop] and not active['ended_at']
     latest = active['revision']
@@ -687,6 +704,20 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     ended = finish(owner,latest,True,'{'+other_hoop+'}')
     assert ended['ended_at'] and state(viewer)['practice_finish']['ended_at']==ended['ended_at']
     assert finish(owner,latest,True,'{'+other_hoop+'}')['ended_at']==ended['ended_at']
+    before_tallies=records(state(viewer))
+    denied('manager cannot add historical tallies','42501',lambda:tally(manager,[first_tally]))
+    denied('player cannot add historical tallies','42501',lambda:tally(viewer,[first_tally]))
+    denied('a member of another hoop cannot receive this tally','22023',lambda:tally(owner,[first_tally|dict(player_id=roster)]))
+    assert tally(owner,[first_tally])==1 and tally(owner,[first_tally])==0
+    denied('a conflicting batch must roll back atomically','PT409',lambda:tally(owner,[corner,first_tally|dict(makes=9)]))
+    assert tally(owner,[corner])==1 and tally(owner,[corner,first_tally])==0
+    assert records(state(viewer))==before_tallies
+    def read_tally_count(actor):
+        claims=sql(f"select jsonb_build_object('sub','{actor}','session_id',id,'exp',4102444800,'role','authenticated') from auth.sessions where user_id='{actor}' limit 1")
+        return int(sql(f"begin;set local role authenticated;set local request.jwt.claims='{claims}';select count(spot) from public.web_practice_shooting_tallies where session_id='{practice}';commit;"))
+    assert read_tally_count(viewer)==2 and read_tally_count(outsider)==0
+    assert sql("select not has_function_privilege('authenticated','team_private.web_append_practice_tallies(uuid,uuid,text,jsonb,uuid)','EXECUTE') and not has_table_privilege('authenticated','public.web_practice_shooting_tallies','INSERT,UPDATE,DELETE')")=='t'
+    print('PASS historical shooting totals are owner-only, atomic and idempotent; accepted readers see two tallies with original events intact',flush=True)
     stale=state(coach)
     denied('a stale plan save cannot change a completed report','PT409',
            lambda:command(coach,'save_shared',stale['session']['revision'],stale['document'],{'assignment_revision':1}))
@@ -696,8 +727,28 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
            lambda:shared_save(manager,long_hoop,4,[attempt(long_hoop,roster)]))
     denied('cannot start an unclaimed hoop after practice ends','PT409',
            lambda:shared_save(coach,'Hoop 3',0,start_group('Hoop 3',second)))
+    assert state(viewer)['practice_finish']['acknowledgeable_hoops']=={}
+    assert state(manager)['practice_finish']['acknowledgeable_hoops']=={}
+    assert state(owner)['practice_finish']['acknowledgeable_hoops'][other_hoop]==dict(count=3,version=other_token)
+    denied('unrelated manager cannot acknowledge saved entries','42501',lambda:accept_saved(manager))
+    denied('player cannot acknowledge saved entries','42501',lambda:accept_saved(viewer))
+    denied('stale count cannot be acknowledged','PT409',lambda:accept_saved(owner,2))
+    denied('stale epoch cannot be acknowledged','PT409',lambda:accept_saved(owner,3,uid()))
+    before_records=records(state(viewer))
+    saved_status=accept_saved(coach)
+    assert saved_status['acknowledged_hoops']==[other_hoop] and saved_status['pending_hoops']==[other_hoop]
+    assert accept_saved(owner)['acknowledged_hoops']==[other_hoop] and state(viewer)['practice_finish']['acknowledged_hoops']==[other_hoop]
+    assert records(state(viewer))==before_records and state(coach)['practice_finish']['hoop_versions'][other_hoop]==other_token
+    denied('report acknowledgement never releases the original device','PT409',lambda:shared_save(coach,other_hoop,3,[attempt(other_hoop,second)],device=other_ipad))
     delayed = attempt(other_hoop,second,'1')
-    shared_save(coach,other_hoop,3,[delayed])
+    late_args=dict(**base,p_hoop=other_hoop,p_expected_count=3,p_observations=[delayed],p_command_id=uid(),p_device_id=devices[coach],p_share=True)
+    late_receipt=rpc(coach,'web_save_practice_station',**late_args)
+    assert rpc(coach,'web_save_practice_station',**late_args)==late_receipt
+    assert sum(o['id']==delayed['id'] for o in records(state(viewer)))==1
+    assert state(viewer)['practice_finish']['acknowledged_hoops']==[]
+    assert state(owner)['practice_finish']['acknowledgeable_hoops'][other_hoop]==dict(count=4,version=other_token)
+    assert accept_saved(owner,4)['acknowledged_hoops']==[other_hoop]
+
     assert records(state(viewer))[-1]['id']==delayed['id'] and state(viewer)['practice_finish']['pending_hoops']==[other_hoop]
     assert not signoff(coach,other_hoop,4,other_token)['pending_hoops']
     assert state(viewer)['practice_finish']['confirmed_hoops']==sorted([long_hoop,other_hoop])

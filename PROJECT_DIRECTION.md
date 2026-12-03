@@ -73,14 +73,15 @@ The owner confirms that three testers could onboard independently, school email 
   | 1 | Right elbow → right short corner | Right elbow → right short corner |
   | 2 | Elbow to elbow | Elbow to elbow |
   | 3 | Left elbow → left short corner | Left elbow → left short corner |
-  | 4 | Top of the key three | Right corner three → right elbow three |
-  | 5 | | Right elbow three → top of the key three |
-  | 6 | | Top of the key three → left elbow three |
-  | 7 | | Left elbow three → left corner three |
+  | 4 | Top of the key three | Left corner three |
+  | 5 | | Left wing three |
+  | 6 | | Top of the key three |
+  | 7 | | Right wing three |
+  | 8 | | Right corner three |
 
-  The longer drill’s perimeter sequence is shown starting on the right,
-  facing the hoop. The elbow threes are on the perimeter, distinct from the
-  two-point elbows. In paired rotations the arrow indicates alternation.
+  Directions face the hoop. New 25 minute drills use a single fixed location
+  for each perimeter rotation. Existing seven-rotation runs retain their saved
+  protocol. In paired rotations the arrow indicates alternation.
   Arrange controls left to right by physical court position independently of
   which spot starts. Keep end-of-drill totals and
   offer a separate shot chart for each player. O means make, X means miss.

@@ -1,10 +1,11 @@
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useState } from "react";
 import { currentObservations, entryError, type Observation, type Player } from "./domain.ts";
-import { shootingFormats } from "./practice-shooting.ts";
+import { parseShootingHoop, shootingFormats, shootingProtocol } from "./practice-shooting.ts";
 import { CoreServer, ServerError } from "./server.ts";
 import { SpotChart } from "./SpotChart.tsx";
 import { readShots } from "./SpotShooting.tsx";
+import { chartTallies, practiceTallies, shotCounts, type ChartShot } from "./practice-tallies.ts";
 import { Notice } from "./ui.tsx";
 
 type PracticeRow = {
@@ -22,7 +23,7 @@ type PracticeRow = {
     observations: Observation[];
   };
 };
-type Attempt = ReturnType<typeof readShots>[number] & { date: string };
+type Attempt = ChartShot & { date: string; playerID: string; hoop: string; format: number };
 
 export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
   server: CoreServer; team: string; player?: string; roster: Player[]; onDenied: () => void;
@@ -40,19 +41,19 @@ export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
       setError("");
       await server.access(team);
       // Join the accepted pointer so a reopened practice still shows the last team save.
-      const rows = await server.rows<PracticeRow>("web_sessions",
+      const [rows, tallies] = await Promise.all([server.rows<PracticeRow>("web_sessions",
         "id,team_id,kind,accepted_snapshot_id," +
         "saved:web_session_snapshots!web_sessions_team_id_id_accepted_snapshot_id_fkey!inner(" +
         "id,team_id,session_id,practice_id:document->session->>id,kind:document->session->>kind," +
         "date:document->session->>date,observations:document->session->observations)",
-        { team_id: team, kind: "practice" });
+        { team_id: team, kind: "practice" }), practiceTallies(server, team, player ? {player_id:player} : {})]);
       const shots = rows.flatMap(({ id, team_id, kind, accepted_snapshot_id, saved }) => {
         if (!saved || team_id !== team || kind !== "practice" || saved.team_id !== team ||
             saved.session_id !== id || saved.practice_id !== id || saved.kind !== "practice" ||
             !accepted_snapshot_id || saved.id !== accepted_snapshot_id || !Array.isArray(saved.observations)) {
           throw Error("These saved practice results could not be matched to this team.");
         }
-        return readShots(currentObservations(saved.observations), saved.observations)
+        return [...readShots(currentObservations(saved.observations), saved.observations), ...chartTallies(tallies.filter(r => r.session_id === id))]
           .filter((shot) => !player || shot.playerID.toLowerCase() === player)
           .map((shot) => ({ ...shot, playerID: shot.playerID.toLowerCase(), date: saved.date }));
       });
@@ -79,10 +80,9 @@ export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
     && (date === "all" || shot.date === date));
   // The two protocols use different saved labels for the same top-of-key three.
   const chartSpot = (spot: string) => spot === "Top of the key" ? "Top of key three" : spot;
-  const locations = [...new Set(Object.entries(shootingFormats)
-    .filter(([key]) => format === "all" || format === key)
-    .flatMap(([, drill]) => drill.rotations.flat().map(chartSpot)))];
-  const made = filtered.filter((shot) => shot.make).length;
+  const protocols = new Set(filtered.map(shot => shootingProtocol(parseShootingHoop(shot.hoop)?.drill)));
+  const locations = [...new Set([...protocols].flatMap(drill => drill.rotations.flat().map(chartSpot)))];
+  const {made, attempts: total} = shotCounts(filtered);
   return <section aria-label="Practice shooting">
     <div className="field-grid stats-filters">
       {!player && <label className="field">Player
@@ -106,7 +106,7 @@ export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
       </label>
     </div>
     {filtered.length ? <>
-      <p>{made} made · {filtered.length - made} missed · {filtered.length} {filtered.length === 1 ? "attempt" : "attempts"}</p>
+      <p>{made} made · {total - made} missed · {total} {total === 1 ? "attempt" : "attempts"}</p>
       <SpotChart key={[shooter, format, date].join(":")} name={name} locations={locations}
         shots={filtered.map(shot => ({ ...shot, spot: chartSpot(shot.spot) }))} />
     </> : <p>No practice shooting attempts for this selection.</p>}
