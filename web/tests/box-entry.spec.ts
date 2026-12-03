@@ -420,3 +420,157 @@ test("Quick entry leaves a conflicting legacy total for deliberate correction", 
   await expect(button(page, "Edit shooting totals")).toBeVisible();
   await expect(button(page, "Save in this browser")).toBeDisabled();
 });
+
+test("an attempt total cannot turn a new miss into inferred earlier baskets", async ({
+  page,
+}) => {
+  const fixture = demoLedger();
+  const game = fixture.sessions.find((session) => session.kind === "game")!;
+  game.manual.box[game.players[0].id] = { points: "0", twosMissed: "1" };
+  await page.addInitScript(
+    (ledger) =>
+      localStorage.setItem("teamstats.web.demo.v1", JSON.stringify(ledger)),
+    fixture,
+  );
+  await openBox(page);
+  await page.getByLabel("Twos attempted", { exact: true }).fill("3");
+  await button(page, "Quick entry").click();
+  const score = page.getByLabel("Entered team points", { exact: true });
+  await expect(score).toHaveText("0");
+  await expect(button(page, "Record 2P make")).toBeDisabled({ timeout: 1200 });
+  await expect(button(page, "Record 2P miss")).toBeDisabled();
+  await page.getByLabel("Twos: How many were made?").fill("2");
+  await button(page, "Set makes").click();
+  await expect(score).toHaveText("4");
+  await button(page, "Record 2P miss").click();
+  await expect(score).toHaveText("4");
+  await expect(
+    page.getByRole("img", { name: "Team points from 4 to 4" }),
+  ).toBeVisible();
+});
+
+for (const pointsNeutral of [true, false]) {
+  test(`Undo restores the prior tape after a ${pointsNeutral ? "points-neutral" : "points-changing"} repair`, async ({
+    page,
+  }) => {
+    const fixture = demoLedger();
+    const game = fixture.sessions.find((session) => session.kind === "game")!;
+    game.manual.box[game.players[1].id] = pointsNeutral
+      ? { points: "2", twosMade: "1" }
+      : { twosAttempts: "3" };
+    await page.addInitScript(
+      (ledger) =>
+        localStorage.setItem("teamstats.web.demo.v1", JSON.stringify(ledger)),
+      fixture,
+    );
+    await openBox(page);
+    await button(page, "Quick entry").click();
+    await button(page, "Record 3P make").click();
+    const tape = page.getByRole("list", { name: "Running score" });
+    const firstPlay = tape.getByRole("listitem", {
+      name: `TEST ONLY Player A, 3P make, running total ${pointsNeutral ? 5 : 3}`,
+    });
+    await expect(firstPlay).toBeVisible();
+    await page.getByRole("button", { name: /^#1 TEST ONLY Player B/ }).click();
+    await page
+      .getByLabel(
+        pointsNeutral
+          ? "Twos: How many were attempted?"
+          : "Twos: How many were made?",
+      )
+      .fill("1");
+    await button(page, pointsNeutral ? "Set attempts" : "Set makes").click();
+    await expect(firstPlay).toHaveCount(pointsNeutral ? 1 : 0, {
+      timeout: 1200,
+    });
+    await button(
+      page,
+      "Undo Twos totals updated for TEST ONLY Player B",
+    ).click();
+    await expect(firstPlay).toBeVisible({ timeout: 1200 });
+    await button(page, "Undo 3P make for TEST ONLY Player A").click();
+    await expect(tape.getByRole("listitem")).toHaveCount(0);
+  });
+}
+
+test("Quick entry starts at known makes when no points were saved", async ({
+  page,
+}) => {
+  const fixture = demoLedger();
+  const game = fixture.sessions.find((session) => session.kind === "game")!;
+  game.manual.box[game.players[0].id] = { twosMade: "1", twosMissed: "0" };
+  await page.addInitScript(
+    (ledger) =>
+      localStorage.setItem("teamstats.web.demo.v1", JSON.stringify(ledger)),
+    fixture,
+  );
+  await openBox(page);
+  await button(page, "Quick entry").click();
+  const score = page.getByLabel("Entered team points", { exact: true });
+  const tape = page.getByRole("list", { name: "Running score" });
+  await expect(score).toHaveText("2", { timeout: 1200 });
+  await expect(tape.getByRole("listitem")).toHaveCount(0);
+  await button(page, "Record 3P make").click();
+  await expect(
+    page.getByRole("img", { name: "Team points from 2 to 5" }),
+  ).toBeVisible();
+  await expect(
+    tape.getByRole("listitem", {
+      name: "TEST ONLY Player A, 3P make, running total 5",
+    }),
+  ).toBeVisible();
+});
+
+test("both marker-free Quick entry lists explicitly expose list semantics", async ({
+  page,
+}) => {
+  await openBox(page);
+  await button(page, "Record 2P make").click();
+  await button(page, "Record 2P miss").click();
+  for (const name of ["Running score", "Recent quick entries"]) {
+    const list = page.getByRole("list", { name });
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list).toHaveAttribute("role", "list", { timeout: 1200 });
+    await expect(list).toHaveCSS("list-style-type", "none");
+  }
+});
+
+test("a changed game roster starts a new running total with the rows that can be saved", async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(
+    !baseURL?.startsWith("http://127.0.0.1"),
+    "Local synthetic roster refresh fixture",
+  );
+  await page.route("**/quick-roster-fixture", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<main></main><script type="module">
+      import Refresh from "/@react-refresh";
+      Refresh.injectIntoGlobalHook(window); window.$RefreshReg$=()=>{}; window.$RefreshSig$=()=>type=>type;
+      window.__vite_plugin_react_preamble_installed__=true;
+      await import("/tests/box-entry-fixture.tsx");
+    </script>`,
+    }),
+  );
+  await page.goto("/quick-roster-fixture");
+  await button(page, "Quick entry").click();
+  await button(page, "Record 3P make").click();
+  const score = page.getByLabel("Entered team points", { exact: true });
+  const tape = page.getByRole("list", { name: "Running score" });
+  await expect(tape.getByRole("listitem")).toHaveCount(1);
+  await expect(score).toHaveText("5");
+  await button(page, "Make second player unavailable").click();
+  await expect(score).toHaveText("3");
+  await expect(page.getByLabel("Box score points to save")).toHaveText("3");
+  await expect(tape.getByRole("listitem")).toHaveCount(0, { timeout: 1200 });
+  await expect(button(page, "Undo")).toBeDisabled();
+  await button(page, "Restore second player").click();
+  await expect(score).toHaveText("5");
+  await expect(tape.getByRole("listitem")).toHaveCount(0);
+  await button(page, "Record FT make").click();
+  await expect(
+    page.getByRole("img", { name: "Team points from 5 to 6" }),
+  ).toBeVisible();
+});

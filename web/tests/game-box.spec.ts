@@ -119,3 +119,34 @@ test("court entry updates the same player's box score once and Undo reverses it"
   await expect(row.getByRole("cell").nth(2)).toHaveAccessibleName("1");
   await expect(row.getByRole("cell").first()).toHaveAccessibleName("–");
 });
+
+test("a newly saved court basket preserves Undo for an unsaved box-score assist", async ({
+  page,
+}) => {
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await b("My drafts").click();
+  await b("Try sample demo").click();
+  await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
+  await b("Free throw made").click();
+  await b("Record box score").click();
+  const total = page.getByLabel("Entered team points", { exact: true });
+  await expect(total).toHaveText("1");
+  await b("Record Assists: Not entered").click();
+  const assistUndo = b("Undo Assists for TEST ONLY Player A");
+  await expect(assistUndo).toBeEnabled();
+  await b("Court").click();
+  await b("Free throw made").click();
+  await b("Record box score").click();
+  await expect(total).toHaveText("2");
+  await expect(assistUndo).toBeEnabled({ timeout: 1200 });
+  await expect(
+    page.getByRole("img", { name: "Team points from 1 to 1" }),
+  ).toHaveCount(0);
+  await assistUndo.click();
+  await expect(b("Record Assists: Not entered")).toBeVisible();
+  await expect(total).toHaveText("2");
+  await expect(
+    page.getByRole("img", { name: "Team points from 2 to 2" }),
+  ).toBeVisible();
+});

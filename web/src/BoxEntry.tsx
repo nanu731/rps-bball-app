@@ -98,8 +98,9 @@ function quickShot(
     const attempted = count(values[shot.attempted] ?? "");
     if (attempted !== null) {
       const derivedMisses = enteredBoxMisses(values, shot);
-      if (m === null && x === null && attempted > 0) return null;
-      m ??= attempted - (x ?? 0);
+      // Resolve prior makes separately so the new shot changes points only by its own value.
+      if (m === null && attempted > (x ?? 0)) return null;
+      m ??= 0;
       x ??= derivedMisses ?? 0;
     }
     // A first recorded shot has a known outcome. A legacy partial total does not.
@@ -151,11 +152,14 @@ function boxSignature(box: Manual["box"]) {
 }
 
 function enteredPoints(values: Values) {
-  // An explicit historical total carries the unentered shot categories.
   const check = scoring(values).kind;
-  return check === "discrepancy" || check === "invalid"
-    ? null
-    : boxFigures([values]).PTS;
+  if (check === "discrepancy" || check === "invalid") return null;
+
+  const savedTotal = boxFigures([values]).PTS;
+  if (savedTotal !== null) return savedTotal;
+  // Incomplete historical makes still provide a subtotal when points were omitted.
+  const subtotal = points(values)?.value;
+  return subtotal && validCount(subtotal) ? Number(subtotal) : null;
 }
 
 function teamScore(rows: Values[]) {
@@ -196,17 +200,19 @@ type QuickPlay = {
   from: number | null;
   to: number | null;
   awarded: number;
+  startsNewTape?: boolean;
 };
 
 type QuickOutcome = {
   awarded?: number;
   detail?: string;
-  replaceTotals?: boolean;
+  correctsTotals?: boolean;
 };
 
 type QuickHistory = {
   box: string;
-  court: Record<string, Values> | undefined;
+  roster: string;
+  courtTotal: number | null | undefined;
   plays: QuickPlay[];
   latest: QuickPlay & { undone?: true };
 };
@@ -393,7 +399,7 @@ function QuickShootingPad({
                 shot={shot}
                 onApply={(next) =>
                   onRecord(next, `${shot.label} totals updated`, {
-                    replaceTotals: true,
+                    correctsTotals: true,
                   })
                 }
               />
@@ -412,12 +418,14 @@ function QuickLastEntry({
   history,
   players,
   saveStatus,
+  showTransition,
   undo,
   compact = false,
 }: {
   history: QuickHistory | null;
   players: Player[];
   saveStatus: string;
+  showTransition: boolean;
   undo: () => void;
   compact?: boolean;
 }) {
@@ -449,7 +457,7 @@ function QuickLastEntry({
               {!last.undone && last.detail && (
                 <small className="quick-outcome">{last.detail}</small>
               )}
-              {last.from !== null && last.to !== null && (
+              {showTransition && last.from !== null && last.to !== null && (
                 <div
                   className="quick-change"
                   role="img"
@@ -492,9 +500,11 @@ function QuickLastEntry({
 function QuickRunningScore({
   history,
   players,
+  showTape,
 }: {
   history: QuickHistory | null;
   players: Player[];
+  showTape: boolean;
 }) {
   const player = (play: QuickPlay) => players.find((p) => p.id === play.player);
   const name = (play: QuickPlay) => player(play)?.name ?? "Player";
@@ -502,15 +512,22 @@ function QuickRunningScore({
     `${name(play)} · ${play.description}`;
   const plays = history?.plays ?? [];
   const latest = history?.latest;
-  const scoringPlays = plays
-    .filter(
-      (play) =>
-        play.awarded > 0 &&
-        play.from !== null &&
-        play.to !== null &&
-        play.to - play.from === play.awarded,
-    )
-    .slice(-5);
+  const tapeStart = plays.reduce(
+    (start, play, index) => (play.startsNewTape ? index + 1 : start),
+    0,
+  );
+  const scoringPlays = showTape
+    ? plays
+        .slice(tapeStart)
+        .filter(
+          (play) =>
+            play.awarded > 0 &&
+            play.from !== null &&
+            play.to !== null &&
+            play.to - play.from === play.awarded,
+        )
+        .slice(-5)
+    : [];
   const earlierPlays = (latest?.undone ? plays : plays.slice(0, -1))
     .slice(-3)
     .reverse();
@@ -521,7 +538,7 @@ function QuickRunningScore({
         {!scoringPlays.length && (
           <p className="muted">Makes recorded here will appear in order.</p>
         )}
-        <ol aria-label="Running score">
+        <ol role="list" aria-label="Running score">
           {scoringPlays.map((play, i) => (
             <li
               key={i}
@@ -540,7 +557,11 @@ function QuickRunningScore({
         </ol>
       </section>
       {earlierPlays.length > 0 && (
-        <ul className="quick-earlier" aria-label="Recent quick entries">
+        <ul
+          className="quick-earlier"
+          role="list"
+          aria-label="Recent quick entries"
+        >
           {earlierPlays.map((play, i) => (
             <li key={i}>{description(play)}</li>
           ))}
@@ -614,21 +635,22 @@ export function BoxEntry({
   const [history, setHistory] = useState<QuickHistory | null>(null);
   const player = players.find((p) => p.id === selected) ?? players[0];
   const values = player ? (manual.box[player.id] ?? {}) : {};
+  const roster = JSON.stringify(players.map((p) => p.id).sort());
   const currentHistory =
     history &&
-    history.box === boxSignature(manual.box) &&
-    ((!history.court && !courtShooting) ||
-      (history.court &&
-        courtShooting &&
-        boxSignature(history.court) === boxSignature(courtShooting))) &&
-    history.plays.every((play) => players.some((p) => p.id === play.player))
+    history.roster === roster &&
+    history.box === boxSignature(manual.box)
       ? history
       : null;
+  // A replaced draft or roster must not reactivate old Undo after another refresh.
+  if (history && !currentHistory) setHistory(null);
   const undoTarget = currentHistory?.plays.at(-1);
   const scoringRows = courtShooting ?? manual.box;
   const scoreFor = (box: Manual["box"]) =>
     teamScore(players.map((p) => box[p.id] ?? {}));
   const total = scoreFor(scoringRows);
+  const courtTotal = courtShooting ? total : undefined;
+  const showTransition = currentHistory?.courtTotal === courtTotal;
 
   function selectPlayer(playerID: string) {
     setSelected(playerID);
@@ -648,16 +670,10 @@ export function BoxEntry({
       : [];
   });
 
-  function setValues(
-    playerID: string,
-    next: Values | undefined,
-    keepQuickHistory = false,
-  ) {
+  function setValues(playerID: string, next: Values | undefined) {
     const box = { ...manual.box };
     if (next) box[playerID] = next;
     else delete box[playerID];
-    if (!keepQuickHistory && history && history.box !== boxSignature(box))
-      setHistory(null);
     onChange({ ...manual, box });
     return box;
   }
@@ -666,33 +682,37 @@ export function BoxEntry({
     p: Player,
     next: Values | null,
     description: string,
-    { awarded = 0, detail, replaceTotals = false }: QuickOutcome = {},
+    { awarded = 0, detail, correctsTotals = false }: QuickOutcome = {},
   ) {
     if (!next) return;
-    const box = setValues(p.id, next, true);
+    const box = setValues(p.id, next);
+    const to = courtShooting ? total : scoreFor(box);
     const play = {
       player: p.id,
       before: manual.box[p.id],
       description,
       detail,
       from: total,
-      to: courtShooting ? total : scoreFor(box),
+      to,
       awarded,
+      startsNewTape: correctsTotals && (total === null || total !== to),
     };
     setHistory({
       box: boxSignature(box),
-      court: courtShooting,
-      plays: [...(replaceTotals ? [] : (currentHistory?.plays ?? [])), play],
+      roster,
+      courtTotal,
+      plays: [...(currentHistory?.plays ?? []), play],
       latest: play,
     });
   }
 
   function undo() {
     if (!currentHistory || !undoTarget) return;
-    const box = setValues(undoTarget.player, undoTarget.before, true);
+    const box = setValues(undoTarget.player, undoTarget.before);
     setHistory({
       box: boxSignature(box),
-      court: courtShooting,
+      roster,
+      courtTotal,
       plays: currentHistory.plays.slice(0, -1),
       latest: {
         ...undoTarget,
@@ -914,6 +934,7 @@ export function BoxEntry({
                           history={currentHistory}
                           players={players}
                           saveStatus={quickGame.saveStatus}
+                          showTransition={showTransition}
                           undo={undo}
                         />
                         {!courtShooting && (
@@ -963,9 +984,14 @@ export function BoxEntry({
                 history={currentHistory}
                 players={players}
                 saveStatus={quickGame.saveStatus}
+                showTransition={showTransition}
                 undo={undo}
               />
-              <QuickRunningScore history={currentHistory} players={players} />
+              <QuickRunningScore
+                history={currentHistory}
+                players={players}
+                showTape={!courtShooting}
+              />
             </div>
           </div>
         </section>
