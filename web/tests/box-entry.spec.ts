@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { demoLedger } from "../src/domain.ts";
+import { demoLedger, newSession } from "../src/domain.ts";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -19,7 +19,10 @@ test("new games default to one-tap tracking with a persistent shooter and revers
   await openBox(page);
   const modes = page.getByRole("navigation", { name: "Box-score entry mode" });
   await expect(modes.getByRole("button")).toHaveText([
-    "Quick entry", "Shot chart", "Roster table", "Single player",
+    "Quick entry",
+    "Shot chart",
+    "Roster table",
+    "Single player",
   ]);
   await expect(button(page, "Quick entry")).toHaveAttribute(
     "aria-current",
@@ -30,21 +33,54 @@ test("new games default to one-tap tracking with a persistent shooter and revers
   const roster = page.getByRole("group", {
     name: "Quick box-score player selection",
   });
-  const playerB = roster.getByRole("button", { name: /TEST ONLY Player B/ });
+  const playerB = roster.getByRole("button", {
+    name: /^#1 TEST ONLY Player B/,
+  });
   await playerB.click();
   await button(page, "Record 2P make").click();
   await button(page, "Record 3P make").click();
   await button(page, "Record FT miss").click();
   await expect(playerB).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Points", { exact: true })).toHaveText("5");
+  await page.locator(".quick-other > summary").click();
   await button(page, "Record Offensive rebounds: Not entered").click();
   await expect(button(page, "Record Offensive rebounds: 1")).toBeVisible();
-  await button(page, "Undo last action").click();
+  await button(page, "Undo Offensive rebounds for TEST ONLY Player B").click();
   await expect(
     button(page, "Record Offensive rebounds: Not entered"),
   ).toBeVisible();
   await expect(
-    page.getByText("Undid offensive rebounds for TEST ONLY Player B."),
+    page
+      .getByRole("complementary", { name: "Last entry" })
+      .getByText("Undid offensive rebounds for TEST ONLY Player B.", {
+        exact: true,
+      }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Entered team points", { exact: true }),
+  ).toHaveText("5");
+  const last = page.getByRole("complementary", { name: "Last entry" });
+  await expect(
+    page.getByRole("list", { name: "Running score" }).getByRole("listitem"),
+  ).toHaveText(["12#1", "345#1"]);
+  await button(page, "Undo FT miss for TEST ONLY Player B").click();
+  await expect(
+    last.getByRole("img", { name: "Team points from 5 to 5" }),
+  ).toBeVisible();
+  await button(page, "Undo 3P make for TEST ONLY Player B").click();
+  await expect(
+    last.getByRole("img", { name: "Team points from 5 to 2" }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Entered team points", { exact: true }),
+  ).toHaveText("2");
+  await expect(
+    page.getByRole("list", { name: "Running score" }).getByRole("listitem"),
+  ).toHaveCount(1);
+  await button(page, "Record 3P make").click();
+  await button(page, "Record FT miss").click();
+  await expect(
+    last.getByText("Unsaved changes", { exact: true }),
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
@@ -170,4 +206,217 @@ test("historical entry tabs and scoring disagreements remain visible", async ({
   await page.getByLabel("Threes made", { exact: true }).fill("6");
   await expect(page.getByText("Check scoring", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Points", { exact: true })).toHaveText("18");
+});
+
+test("Quick entry remembers each game's shooter and leaves saved totals without an invented scoring order", async ({
+  page,
+}) => {
+  const fixture = demoLedger();
+  const first = fixture.sessions.find((session) => session.kind === "game")!;
+  const second = newSession(
+    "game",
+    "TEST ONLY second game",
+    "2026-11-18",
+    first.players,
+  );
+  first.manual.box[first.players[0].id] = {
+    points: "12",
+    twosMade: "1",
+    twosMissed: "0",
+  };
+  fixture.sessions.push(second);
+  await page.addInitScript((ledger) => {
+    if (!localStorage.getItem("teamstats.web.demo.v1"))
+      localStorage.setItem("teamstats.web.demo.v1", JSON.stringify(ledger));
+  }, fixture);
+  const openGame = async (name: RegExp) => {
+    await page.getByRole("button", { name }).click();
+    await button(page, "Record box score").click();
+    await button(page, "Quick entry").click();
+  };
+  await page.goto("/");
+  await button(page, "My drafts").click();
+  await button(page, "Try sample demo").click();
+  await openGame(/TEST ONLY opponent/);
+  const player = (name: RegExp) =>
+    page
+      .getByRole("group", { name: "Quick box-score player selection" })
+      .getByRole("button", { name });
+  const score = page.getByLabel("Entered team points", { exact: true });
+  const running = page.getByRole("list", { name: "Running score" });
+  await expect(score).toHaveText("12");
+  await expect(running.getByRole("listitem")).toHaveCount(0);
+  await player(/^#1 TEST ONLY Player B/).click();
+  await button(page, "Record 3P make").click();
+  await expect(
+    page.getByRole("img", { name: "Team points from 12 to 15" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("listitem", { name: /Player B.*total 15/ }),
+  ).toBeVisible();
+  await button(page, "Save in this browser").click();
+  await expect(
+    page
+      .getByRole("complementary", { name: "Last entry" })
+      .getByText("Saved in this browser", { exact: true }),
+  ).toBeVisible();
+
+  await button(page, "All practices & games").click();
+  await openGame(/TEST ONLY second game/);
+  await expect(player(/^#0 TEST ONLY Player A/)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(score).toHaveText("0");
+  await expect(running.getByRole("listitem")).toHaveCount(0);
+  await button(page, "Record 3P make").click();
+  await button(page, "Save in this browser").click();
+  await expect(score).toHaveText("3");
+  await button(page, "All practices & games").click();
+  await openGame(/TEST ONLY opponent/);
+  await expect(player(/^#1 TEST ONLY Player B/)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(score).toHaveText("15");
+  await expect(running.getByRole("listitem")).toHaveCount(0);
+  await page.reload();
+  await button(page, "My drafts").click();
+  await button(page, "Try sample demo").click();
+  await openGame(/TEST ONLY opponent/);
+  await expect(player(/^#1 TEST ONLY Player B/)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(score).toHaveText("15");
+  await expect(button(page, "Undo")).toBeDisabled();
+});
+
+test("manual corrections invalidate quick Undo without replacing the corrected player row", async ({
+  page,
+}) => {
+  await openBox(page);
+  await button(page, "Record 2P make").click();
+  await button(page, "Record 3P make").click();
+  await button(page, "Single player").click();
+  await page.getByLabel("Twos made", { exact: true }).fill("0");
+  await button(page, "Quick entry").click();
+  await expect(button(page, "Undo")).toBeDisabled();
+  await expect(
+    page.getByLabel("Entered team points", { exact: true }),
+  ).toHaveText("3");
+  await expect(
+    page.getByRole("list", { name: "Running score" }).getByRole("listitem"),
+  ).toHaveCount(0);
+  await button(page, "Record FT make").click();
+  await button(page, "Undo FT make for TEST ONLY Player A").click();
+  await expect(
+    page.getByLabel("Entered team points", { exact: true }),
+  ).toHaveText("3");
+  await button(page, "Save in this browser").click();
+  await expect(
+    page.getByText("Sample data saved in this browser only.", { exact: true }),
+  ).toBeVisible();
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("teamstats.web.demo.v1")!).sessions.find(
+      (s: { kind: string }) => s.kind === "game",
+    ),
+  );
+  expect(saved.manual.box[saved.players[0].id]).toMatchObject({
+    points: "3",
+    twosMade: "0",
+    twosMissed: "1",
+    threesMade: "1",
+  });
+});
+
+test("phone keeps the named correction alongside the selected pad in a full roster", async ({
+  page,
+}) => {
+  const fixture = demoLedger();
+  const game = fixture.sessions.find((s) => s.kind === "game")!;
+  game.players = [
+    ...game.players,
+    ...Array.from({ length: 8 }, (_, i) => ({
+      id: crypto.randomUUID(),
+      name: `TEST ONLY Player ${i + 2}`,
+      number: String(i + 2),
+      version: 1,
+    })),
+  ];
+  await page.addInitScript(
+    (ledger) =>
+      localStorage.setItem("teamstats.web.demo.v1", JSON.stringify(ledger)),
+    fixture,
+  );
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openBox(page);
+  const row = page
+    .getByRole("group", { name: "Quick box-score player selection" })
+    .getByRole("button", { name: /^#1 TEST ONLY Player B/ });
+  await row.click();
+  const make = button(page, "Record 2P make");
+  await make.click();
+  const undo = button(page, "Undo 2P make for TEST ONLY Player B");
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  await expect(make).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("img", { name: "Team points from 0 to 2" }),
+  ).toBeInViewport();
+  await undo.click();
+  await expect(
+    page.getByLabel("Entered team points", { exact: true }),
+  ).toHaveText("0");
+  const miss = button(page, "Record 2P miss");
+  const live = page
+    .getByRole("complementary", { name: "Last entry" })
+    .getByRole("status");
+  await miss.click();
+  await expect(live).toContainText("Twos: 0 made · 1 attempted");
+  await miss.click();
+  await expect(live).toContainText("Twos: 0 made · 2 attempted");
+  if (process.env.TEAMSTATS_EVIDENCE)
+    await page.screenshot({
+      path: process.env.TEAMSTATS_EVIDENCE + "/quick-phone-ten-players.png",
+    });
+
+  await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+  const freeThrow = button(page, "Record FT make");
+  await freeThrow.focus();
+  await expect(freeThrow).toBeFocused();
+  await expect(freeThrow).toBeInViewport();
+  const quick = page.getByRole("region", { name: "Quick box-score entry" });
+  expect(
+    await quick.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(2);
+  await expect(button(page, "Save in this browser")).toBeInViewport();
+});
+
+test("Quick entry leaves a conflicting legacy total for deliberate correction", async ({
+  page,
+}) => {
+  const fixture = demoLedger();
+  const game = fixture.sessions.find((s) => s.kind === "game")!;
+  game.manual.box[game.players[0].id] = {
+    points: "4",
+    twosMade: "0",
+    threesMade: "7",
+    freeThrowsMade: "0",
+  };
+  await page.addInitScript(
+    (ledger) =>
+      localStorage.setItem("teamstats.web.demo.v1", JSON.stringify(ledger)),
+    fixture,
+  );
+  await openBox(page);
+  await button(page, "Quick entry").click();
+  await expect(page.getByText("Check scoring", { exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("Entered team points", { exact: true }),
+  ).toHaveText("Unavailable");
+  await expect(button(page, "Record 3P make")).toHaveCount(0);
+  await expect(button(page, "Edit shooting totals")).toBeVisible();
+  await expect(button(page, "Save in this browser")).toBeDisabled();
 });

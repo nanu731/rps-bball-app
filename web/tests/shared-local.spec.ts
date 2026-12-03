@@ -805,27 +805,41 @@ test("manual game saves independently share box scores, paired possessions and p
   expect(result.find((v:{dataset_type:string})=>v.dataset_type==="box_scores").id).toBe(box[0].id);
 });
 
-test("manual game save with a lost reply recovers after remount without another write", async ({page}) => {
+test("a committed Quick entry save with a lost reply reconciles after remount without another write", async ({ page }) => {
   const game = await testGame();
-  await enterGameStats(page,game);
-  await page.getByRole("button",{name:"Single player",exact:true}).click();
-  await page.getByLabel("Assists",{exact:true}).fill("4");
-  let writes=0;
+  await enterGameStats(page, game);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const quick = page.getByRole("region", { name: "Quick box-score entry" });
+  const second = quick.getByRole("button", { name: /^#1 TEST ONLY Web Player B/ });
+  await button("Quick entry").click();
+  await second.click();
+  await button("Record 2P make").click();
+  await button("Record 3P make").click();
+  await button("Undo 3P make for TEST ONLY Web Player B").click();
+  await expect(quick.getByLabel("Entered team points")).toHaveText("2");
+  let writes = 0;
   await page.route("**/rpc/web_save_game_stats", async route => {
     writes++;
     expect((await route.fetch()).ok()).toBe(true);
     await route.abort("failed");
   });
-  await page.getByRole("button",{name:"Save",exact:true}).click();
-  await expect(page.getByRole("button",{name:"Check save status",exact:true})).toBeVisible();
+  await button("Save").click();
+  await expect(quick.getByText("Save unconfirmed. Check save status before continuing.", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(button("Check save status")).toBeVisible();
   await page.reload();
-  await page.getByRole("button",{name:"Recover saved entries",exact:true}).click();
-  await page.getByRole("button",{name:"Check save status",exact:true}).click();
+  await button("Recover saved entries").click();
+  await button("Check save status").click();
   await expect(page.getByText(/The expected change was saved/)).toBeVisible();
-  await page.getByRole("button",{name:"Single player",exact:true}).click();
-  await expect(page.getByLabel("Assists",{exact:true})).toHaveValue("4");
+  await button("Quick entry").click();
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect(quick.getByLabel("Entered team points")).toHaveText("2");
+  await expect(button("Undo")).toBeDisabled();
+  const accepted = (await rpc("player", "web_results", { p_team_id: fixture.team, p_game_id: game })).versions;
+  expect(accepted).toHaveLength(1);
+  expect(accepted[0].records.filter((record: { values: Record<string, number> }) => record.values.points === 2))
+    .toEqual([expect.objectContaining({ values: { points: 2, twosMade: 1, twosMissed: 0 } })]);
   expect(writes).toBe(1);
-  expect(await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith("teamstats-manual-pending:")))).toEqual([]);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith("teamstats-manual-pending:")))).toEqual([]);
 });
 
 test("dirty shared navigation keeps editing when recovery storage is unavailable", async ({

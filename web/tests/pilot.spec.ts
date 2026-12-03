@@ -30,12 +30,12 @@ test("repair three attempts with unknown makes inline before recording the next 
   await expect(button("Set makes")).toBeDisabled();
   await makes.fill("0");
   await button("Set makes").click();
-  await expect(page.getByText("0 made · 3 attempted")).toBeVisible();
+  await expect(page.getByText("0 made · 3 attempted", { exact: true })).toBeVisible();
   await button("Record 2P make").click();
-  await expect(page.getByText("1 made · 4 attempted")).toBeVisible();
+  await expect(page.getByText("1 made · 4 attempted", { exact: true })).toBeVisible();
   await button("Record 2P miss").click();
-  await expect(page.getByText("1 made · 5 attempted")).toBeVisible();
-  await button("Undo last action").click();
+  await expect(page.getByText("1 made · 5 attempted", { exact: true })).toBeVisible();
+  await button("Undo 2P miss for TEST ONLY Player A").click();
   await button("Save in this browser").click();
   await expect(page.getByText("Sample data saved in this browser only.")).toBeVisible();
   await page.reload();
@@ -44,7 +44,7 @@ test("repair three attempts with unknown makes inline before recording the next 
   await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
   await button("Record box score").click();
   await button("Quick entry").click();
-  await expect(page.getByText("1 made · 4 attempted")).toBeVisible();
+  await expect(page.getByText("1 made · 4 attempted", { exact: true })).toBeVisible();
 });
 
 test("practice timeline entry, save/reopen and plan PDF", async ({ page }) => {

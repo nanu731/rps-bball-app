@@ -665,6 +665,15 @@ export default function App() {
                         >
                           <ManualEntry
                             key={session.id}
+                            quickGame={{
+                              key: JSON.stringify([key, session.id]),
+                              title: session.title,
+                              date: session.date,
+                              venue: session.venue,
+                              saveStatus: busy ? "Saving in this browser…" : storageFailure || error
+                                ? "Save needs attention" : dirty ? "Unsaved changes"
+                                : receipt ? "Saved in this browser" : "Only in this browser",
+                            }}
                             courtShooting={courtRows}
                             onOpenChart={() => setTab("Court")}
                             manual={session.manual}

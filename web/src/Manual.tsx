@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Manual, Player, Values, Possession } from "./domain.ts";
 import { POS_FIELDS, id, scoring, shown } from "./domain.ts";
 import { Count, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
-import { BoxEntry } from "./BoxEntry.tsx";
+import { BoxEntry, type QuickGame } from "./BoxEntry.tsx";
 export function ManualEntry({
   manual,
   players,
@@ -13,6 +13,7 @@ export function ManualEntry({
   shared = false,
   courtShooting,
   onOpenChart,
+  quickGame,
 }: {
   manual: Manual;
   players: Player[];
@@ -21,6 +22,7 @@ export function ManualEntry({
   shared?: boolean;
   courtShooting?: Record<string, Values>;
   onOpenChart: () => void;
+  quickGame: QuickGame;
   disabledTeams?: ("ours" | "opponent")[];
 }) {
   const [tab, setTab] = useState("Box scores");
@@ -59,6 +61,7 @@ export function ManualEntry({
             courtShooting={courtShooting}
             onOpenChart={onOpenChart}
             shared={shared}
+            quickGame={quickGame}
           />
         </>
       )}

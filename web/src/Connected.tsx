@@ -3168,6 +3168,16 @@ function SharedGame({
                     )}
                     <ManualEntry
                       shared
+                      quickGame={{
+                        key: JSON.stringify([server.namespace, actor, game.team_id, game.id]),
+                        title: game.opponent,
+                        date: game.date,
+                        venue: game.home_away,
+                        saveStatus: uncertain ? "Save unconfirmed. Check save status before continuing."
+                          : busy && pendingOp.current ? "Saving…" : error && dirty ? "Save needs attention"
+                          : dirty ? "Unsaved changes" : editing.status === "published" ? "Saved to team"
+                          : editing.records.length ? "Saved draft · not published" : "Ready to enter stats",
+                      }}
                       onOpenChart={onOpenCharts}
                       courtShooting={
                         kind === "box_scores" ? draftChartShooting : undefined
