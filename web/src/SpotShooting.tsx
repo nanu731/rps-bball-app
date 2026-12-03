@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { Observation, Session, Template } from "./domain.ts";
 import { currentObservations, id } from "./domain.ts";
 import "./spot-shooting.css";
-import { orderedShootingLocations, shootingPercent, SpotChart, SpotLocationCourt } from "./SpotChart.tsx";
+import { orderedShootingLocations, shootingSpotLabel, shootingPercent, SpotChart, SpotLocationCourt } from "./SpotChart.tsx";
 import { chartTallies, shotCounts, type ShootingTally } from "./practice-tallies.ts";
 import { parseShootingHoop, shootingProtocol, shootingHoop, shootingHoopLabel, type ShootingOccurrence } from "./practice-shooting.ts";
 
@@ -328,7 +328,7 @@ export function SpotShooting({
   const lastAttemptStatus = (
     <div className="drill-last" role="status">
       {message || (last
-        ? `Last: ${s.players.find((p) => p.id === last.playerID)?.name} · ${last.make ? "Make" : "Miss"} · ${last.spot}`
+        ? `Last: ${s.players.find((p) => p.id === last.playerID)?.name} · ${last.make ? "Make" : "Miss"} · ${shootingSpotLabel(last.spot)}`
         : "No attempts at this hoop yet.")}
     </div>
   );
@@ -545,7 +545,7 @@ export function SpotShooting({
                     >{shooter.name}</h3>
                   </div>
                 </div>
-                <p className="next-spot">Next shot: <strong>{spot}</strong></p>
+                <p className="next-spot">Next shot: <strong>{shootingSpotLabel(spot)}</strong></p>
                 <div className="spot-actions">
                   <button type="button" className="primary" ref={focusAdvanceTarget} aria-label={"Make for " + shooter.name} onClick={() => score(true)}>Make</button>
                   <button type="button" aria-label={"Miss for " + shooter.name} onClick={() => score(false)}>Miss</button>
@@ -573,7 +573,7 @@ export function SpotShooting({
                   aria-label="Shooting location"
                 >
                   {spots.length === 1 ? (
-                    <strong>{spot} · 3PT</strong>
+                    <strong>{shootingSpotLabel(spot)} · 3PT</strong>
                   ) : (
                     orderedShootingLocations(spots).map((place) => (
                       <button
@@ -583,7 +583,7 @@ export function SpotShooting({
                         aria-pressed={spot === place}
                         onClick={() => setSpot(place)}
                       >
-                        {place}
+                        {shootingSpotLabel(place)}
                       </button>
                     ))
                   )}
@@ -804,7 +804,7 @@ function Corrections({
             >
               {eligible.map((a, i) => (
                 <option key={a.id} value={a.id}>
-                  {i + 1}. {a.spot} · {a.make ? "Make" : "Miss"}
+                  {i + 1}. {shootingSpotLabel(a.spot)} · {a.make ? "Make" : "Miss"}
                   {a.estimated ? " · estimated" : ""}
                 </option>
               ))}

@@ -178,7 +178,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await expect(stats.getByText("No practice shooting attempts have been saved for this team yet.")).toBeVisible();
     } else {
       await expect(stats.getByRole("region", { name: "Team shot chart", exact: true })).toBeVisible();
-      await expect(stats.getByText("1 made · 0 missed · 1 attempt")).toBeVisible();
+      await expect(stats.getByText("1/1 made · 100%")).toBeVisible();
     }
     await expect(stats.getByLabel("Games included")).toHaveCount(0);
     await goToTeamPage(page, "Announcements");

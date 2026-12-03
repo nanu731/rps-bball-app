@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { currentObservations, entryError, type Observation, type Player } from "./domain.ts";
 import { parseShootingHoop, shootingFormats, shootingProtocol } from "./practice-shooting.ts";
 import { CoreServer, ServerError } from "./server.ts";
-import { SpotChart } from "./SpotChart.tsx";
+import { shootingPercent, SpotChart } from "./SpotChart.tsx";
 import { readShots } from "./SpotShooting.tsx";
 import { chartTallies, practiceTallies, shotCounts, type ChartShot } from "./practice-tallies.ts";
 import { Notice } from "./ui.tsx";
@@ -106,7 +106,7 @@ export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
       </label>
     </div>
     {filtered.length ? <>
-      <p>{made} made · {total - made} missed · {total} {total === 1 ? "attempt" : "attempts"}</p>
+      <p>{made}/{total} made · {shootingPercent(made, total)}</p>
       <SpotChart key={[shooter, format, date].join(":")} name={name} locations={locations}
         shots={filtered.map(shot => ({ ...shot, spot: chartSpot(shot.spot) }))} />
     </> : <p>No practice shooting attempts for this selection.</p>}

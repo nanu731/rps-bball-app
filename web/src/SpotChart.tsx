@@ -13,15 +13,17 @@ const zones = [
   { spot: "Right elbow", x: 413, y: 202 },
   { spot: "Right short corner", x: 468, y: 72 },
   { spot: "Left corner three", x: 53, y: 72 },
-  { spot: "Left elbow three", x: 102, y: 293 },
   { spot: "Left wing three", x: 155, y: 354 },
   { spot: "Right wing three", x: 485, y: 354 },
   { spot: "Top of key three", x: 320, y: 372 },
-  { spot: "Right elbow three", x: 538, y: 293 },
   { spot: "Right corner three", x: 587, y: 72 },
 ];
+export function shootingSpotLabel(spot: string) {
+  return spot.replace(/^(Left|Right) elbow three$/, "$1 wing three");
+}
+
 export function orderedShootingLocations(spots: readonly string[]) {
-  return zones.filter((zone) => spots.includes(zone.spot)).sort((a, b) => a.x - b.x).map((zone) => zone.spot);
+  return [...zones].sort((a, b) => a.x - b.x).flatMap(zone => spots.filter(spot => shootingSpotLabel(spot) === zone.spot));
 }
 
 // Nineteen equal-size slots fit within each ring. Additional attempts get another sheet.
@@ -73,17 +75,17 @@ export function SpotLocationCourt({
     >
       <CourtLines />
       {zones
-        .filter((z) => spots.includes(z.spot))
+        .filter((z) => spots.some(place => shootingSpotLabel(place) === z.spot))
         .map((z) => (
           <circle
             key={z.spot}
             cx={z.x}
             cy={z.y}
-            r={z.spot === spot ? 18 : 14}
+            r={z.spot === shootingSpotLabel(spot) ? 18 : 14}
             stroke="currentColor"
             strokeWidth="5"
-            strokeDasharray={z.spot === spot ? undefined : "6 4"}
-            fill={z.spot === spot ? "currentColor" : "none"}
+            strokeDasharray={z.spot === shootingSpotLabel(spot) ? undefined : "6 4"}
+            fill={z.spot === shootingSpotLabel(spot) ? "currentColor" : "none"}
           />
         ))}
     </svg>
@@ -100,10 +102,11 @@ export function SpotChart({
   shots: ChartShot[];
 }) {
   const [sheet, setSheet] = useState(0);
-  const compact = locations.length > 5;
-  const results = zones.filter((zone) => (locations.includes(zone.spot) || shots.some(s => s.spot === zone.spot))).map((zone) => ({
+  const chartLocations = new Set(locations.map(shootingSpotLabel));
+  const compact = chartLocations.size > 5;
+  const results = zones.filter((zone) => (chartLocations.has(zone.spot) || shots.some(s => shootingSpotLabel(s.spot) === zone.spot))).map((zone) => ({
     ...zone,
-    attempts: shots.filter((s) => s.spot === zone.spot),
+    attempts: shots.filter((s) => shootingSpotLabel(s.spot) === zone.spot),
   }));
   const sheets = Math.max(
     1,
