@@ -241,7 +241,6 @@ test("signed managers create, claim, hand off, cross-check and reopen one game",
     .getByRole("button")
     .first()
     .click();
-  await box.locator(".quick-other > summary").click();
   await box.getByRole("button", { name: /^Record Assists:/ }).click();
   await button(box, "Save").click();
   await box.evaluate(() => window.dispatchEvent(new Event("focus")));

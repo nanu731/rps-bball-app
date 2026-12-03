@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { BoxShot, Manual, Player, Values } from "./domain.ts";
 import {
   BOX_SHOTS as shots,
@@ -13,14 +13,14 @@ import { Count, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
 import { boxFigures } from "./box-score.ts";
 
 const counts = [
-  ["offensiveRebounds", "OREB", "Offensive rebounds"],
-  ["defensiveRebounds", "DREB", "Defensive rebounds"],
-  ["assists", "AST", "Assists"],
-  ["steals", "STL", "Steals"],
-  ["blocks", "BLK", "Blocks"],
-  ["turnovers", "TOV", "Turnovers"],
-  ["fouls", "PF", "Fouls"],
-  ["chargesDrawn", "CHG", "Charges drawn"],
+  ["offensiveRebounds", "OREB", "Offensive rebounds", "Off. reb"],
+  ["defensiveRebounds", "DREB", "Defensive rebounds", "Def. reb"],
+  ["assists", "AST", "Assists", "Assist"],
+  ["steals", "STL", "Steals", "Steal"],
+  ["blocks", "BLK", "Blocks", "Block"],
+  ["turnovers", "TOV", "Turnovers", "Turnover"],
+  ["fouls", "PF", "Fouls", "Foul"],
+  ["chargesDrawn", "CHG", "Charges drawn", "Charge drawn"],
 ] as const;
 
 function attempts(values: Values, shot: BoxShot) {
@@ -190,6 +190,7 @@ export type QuickGame = {
   date: string;
   venue: "home" | "away";
   saveStatus: string;
+  visible?: boolean;
 };
 
 type QuickPlay = {
@@ -356,12 +357,6 @@ function QuickShootingPad({
   return (
     <>
       <div className="quick-shots">
-        {pad.map(({ shot }) => (
-          <div className="quick-shot-totals" key={shot.made}>
-            <strong>{shot.short}</strong>
-            <small>{quickShotTotals(values, shot)}</small>
-          </div>
-        ))}
         {[true, false].flatMap((made) =>
           pad.map(({ shot, make, miss }) => {
             const next = made ? make : miss;
@@ -386,6 +381,14 @@ function QuickShootingPad({
             );
           }),
         )}
+        {pad.map(({ shot }) => (
+          <div className="quick-shot-totals" key={shot.made}>
+            <small>
+              <span className="visually-hidden">{shot.label}: </span>
+              <span>{quickShotTotals(values, shot)}</span>
+            </small>
+          </div>
+        ))}
       </div>
       {pad
         .filter(({ make, miss }) => !make && !miss)
@@ -420,14 +423,12 @@ function QuickLastEntry({
   saveStatus,
   showTransition,
   undo,
-  compact = false,
 }: {
   history: QuickHistory | null;
   players: Player[];
   saveStatus: string;
   showTransition: boolean;
   undo: () => void;
-  compact?: boolean;
 }) {
   const last = history?.latest;
   const target = history?.plays.at(-1);
@@ -438,60 +439,52 @@ function QuickLastEntry({
     : "Undo";
 
   return (
-    <aside
-      className={
-        compact ? "quick-last quick-last-inline" : "quick-last quick-last-side"
-      }
-      aria-label="Last entry"
-    >
-      <h4>Last entry</h4>
-      <div className="quick-slip">
-        <div role="status" aria-atomic="true">
-          {last ? (
+    <aside className="quick-slip" aria-label="Last entry">
+      <div role="status" aria-atomic="true">
+        {last ? (
+          <>
+            <strong>
+              {last.undone
+                ? `Undid ${last.description.toLowerCase()} for ${name(last)}.`
+                : `${name(last)} · ${last.description}`}
+            </strong>
+            {!last.undone && last.detail && (
+              <small className="quick-outcome">{last.detail}</small>
+            )}
+            {showTransition && last.from !== null && last.to !== null && (
+              <div
+                className="quick-change"
+                role="img"
+                aria-label={`Team points from ${last.from} to ${last.to}`}
+              >
+                <span>{last.from}</span>
+                <span aria-hidden="true">→</span>
+                <b>{last.to}</b>
+                <small aria-hidden="true">Team points</small>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="muted">Awaiting first entry</p>
+        )}
+      </div>
+      <div className="quick-receipt-actions">
+        <span className="muted">{saveStatus}</span>
+        <button
+          type="button"
+          disabled={!target}
+          onClick={undo}
+          aria-label={undoName}
+        >
+          {target ? (
             <>
-              <strong>
-                {last.undone
-                  ? `Undid ${last.description.toLowerCase()} for ${name(last)}.`
-                  : `${name(last)} · ${last.description}`}
-              </strong>
-              {!last.undone && last.detail && (
-                <small className="quick-outcome">{last.detail}</small>
-              )}
-              {showTransition && last.from !== null && last.to !== null && (
-                <div
-                  className="quick-change"
-                  role="img"
-                  aria-label={`Team points from ${last.from} to ${last.to}`}
-                >
-                  <span>{last.from}</span>
-                  <span aria-hidden="true">→</span>
-                  <b>{last.to}</b>
-                  <small aria-hidden="true">Team points</small>
-                </div>
-              )}
+              Undo {target.description}
+              <small>{name(target)}</small>
             </>
           ) : (
-            <p className="muted">No quick entries in this view.</p>
+            "Undo"
           )}
-        </div>
-        <div className="quick-receipt-actions">
-          <span className="muted">{saveStatus}</span>
-          <button
-            type="button"
-            disabled={!target}
-            onClick={undo}
-            aria-label={undoName}
-          >
-            {target ? (
-              <>
-                Undo {target.description}
-                <small>{name(target)}</small>
-              </>
-            ) : (
-              "Undo"
-            )}
-          </button>
-        </div>
+        </button>
       </div>
     </aside>
   );
@@ -628,6 +621,17 @@ export function BoxEntry({
       ? "Single player"
       : "Quick entry",
   );
+  const quickBook = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const book = quickBook.current;
+    if (!book || quickGame.visible === false) return;
+    const receipt = book.querySelector(".quick-slip");
+    const saveDock = document.querySelector(".save-dock");
+    const bottom = saveDock?.getBoundingClientRect().top ?? window.innerHeight;
+    if (receipt && receipt.getBoundingClientRect().bottom > bottom)
+      book.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [mode, quickGame.key, quickGame.visible]);
+
   const selectionKey = "teamstats-quick-shooter:" + quickGame.key;
   const [selected, setSelected] = useState(() =>
     rememberedShooter(selectionKey),
@@ -871,7 +875,11 @@ export function BoxEntry({
           </Scroller>
         </>
       ) : mode === "Quick entry" ? (
-        <section className="quick-scorebook" aria-label="Quick box-score entry">
+        <section
+          ref={quickBook}
+          className="quick-scorebook"
+          aria-label="Quick box-score entry"
+        >
           <header className="quick-match">
             <div>
               <h3>{quickGame.title}</h3>
@@ -890,109 +898,86 @@ export function BoxEntry({
               )}
             </div>
           </header>
-          <div className="quick-desk">
+          <div className="quick-controls">
+            <h4>Players</h4>
             <div
               className="quick-shooters"
               role="group"
               aria-label="Quick box-score player selection"
             >
-              <div className="quick-rule">
-                <h4>Shooters</h4>
-                <small aria-hidden="true">PTS</small>
+              {players.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="quick-player"
+                  aria-label={`#${p.number} ${p.name}`}
+                  aria-pressed={p.id === player.id}
+                  onClick={() => selectPlayer(p.id)}
+                >
+                  <strong>#{p.number}</strong>
+                  <span>{p.name.trim().split(/\s+/).at(-1)}</span>
+                </button>
+              ))}
+            </div>
+            <div
+              className="quick-pad"
+              role="group"
+              aria-label={`Record for ${player.name}`}
+            >
+              <div className="quick-player-heading">
+                <h4>{player.name}</h4>
+                <div className="quick-current-points">
+                  <Points values={scoringRows[player.id] ?? {}} />
+                </div>
               </div>
-              {players.map((p) => {
-                const active = p.id === player.id;
-                const row = scoringRows[p.id] ?? {};
-                const score = enteredPoints(row);
-                return (
-                  <Fragment key={p.id}>
+              {!courtShooting && (
+                <QuickShootingPad
+                  key={player.id}
+                  values={values}
+                  onEdit={() => setMode("Single player")}
+                  onRecord={(next, description, outcome) =>
+                    record(player, next, description, outcome)
+                  }
+                />
+              )}
+              <div
+                className="quick-other-controls"
+                role="group"
+                aria-label="Other stats"
+              >
+                {counts.map(([field, , label, short]) => {
+                  const next = quickCount(values, field);
+                  return (
                     <button
+                      key={field}
                       type="button"
-                      className="quick-player"
-                      aria-pressed={active}
-                      aria-expanded={active}
-                      onClick={() => selectPlayer(p.id)}
+                      aria-label={`Record ${label}: ${shown(values[field])}`}
+                      disabled={!next}
+                      onClick={() =>
+                        next &&
+                        record(player, next, label, {
+                          detail: `${next[field]} entered`,
+                        })
+                      }
                     >
-                      <span className="quick-number">#{p.number}</span>
-                      <strong>{p.name}</strong>
-                      <span className="quick-pts">
-                        {score ?? "—"}
-                        <span className="visually-hidden">
-                          {" "}
-                          {score === null ? "points not available" : "points"}
-                        </span>
-                      </span>
+                      {short} · {values[field] || "—"}
                     </button>
-                    {active && (
-                      <div className="quick-pad">
-                        <h5>Record for {player.name}</h5>
-                        <div className="quick-current-points">
-                          <Points values={row} />
-                        </div>
-                        <QuickLastEntry
-                          compact
-                          history={currentHistory}
-                          players={players}
-                          saveStatus={quickGame.saveStatus}
-                          showTransition={showTransition}
-                          undo={undo}
-                        />
-                        {!courtShooting && (
-                          <QuickShootingPad
-                            values={values}
-                            onEdit={() => setMode("Single player")}
-                            onRecord={(next, description, outcome) =>
-                              record(player, next, description, outcome)
-                            }
-                          />
-                        )}
-                        <details
-                          className="quick-other"
-                          open={courtShooting ? true : undefined}
-                        >
-                          <summary>Other stats</summary>
-                          <div className="quick-other-controls">
-                            {counts.map(([field, abbr, label]) => {
-                              const next = quickCount(values, field);
-                              return (
-                                <button
-                                  key={field}
-                                  type="button"
-                                  aria-label={`Record ${label}: ${shown(values[field])}`}
-                                  disabled={!next}
-                                  onClick={() =>
-                                    next &&
-                                    record(player, next, label, {
-                                      detail: `${next[field]} entered`,
-                                    })
-                                  }
-                                >
-                                  {abbr} · {values[field] || "—"}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </details>
-                      </div>
-                    )}
-                  </Fragment>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-            <div className="quick-log">
-              <QuickLastEntry
-                history={currentHistory}
-                players={players}
-                saveStatus={quickGame.saveStatus}
-                showTransition={showTransition}
-                undo={undo}
-              />
-              <QuickRunningScore
-                history={currentHistory}
-                players={players}
-                showTape={!courtShooting}
-              />
-            </div>
+            <QuickLastEntry
+              history={currentHistory}
+              players={players}
+              saveStatus={quickGame.saveStatus}
+              showTransition={showTransition}
+              undo={undo}
+            />
+            <QuickRunningScore
+              history={currentHistory}
+              players={players}
+              showTape={!courtShooting}
+            />
           </div>
         </section>
       ) : (

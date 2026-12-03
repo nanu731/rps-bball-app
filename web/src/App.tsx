@@ -667,6 +667,7 @@ export default function App() {
                             key={session.id}
                             quickGame={{
                               key: JSON.stringify([key, session.id]),
+                              visible: tab === "Manual entry",
                               title: session.title,
                               date: session.date,
                               venue: session.venue,

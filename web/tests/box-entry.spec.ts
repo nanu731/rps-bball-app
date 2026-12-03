@@ -42,7 +42,6 @@ test("new games default to one-tap tracking with a persistent shooter and revers
   await button(page, "Record FT miss").click();
   await expect(playerB).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Points", { exact: true })).toHaveText("5");
-  await page.locator(".quick-other > summary").click();
   await button(page, "Record Offensive rebounds: Not entered").click();
   await expect(button(page, "Record Offensive rebounds: 1")).toBeVisible();
   await button(page, "Undo Offensive rebounds for TEST ONLY Player B").click();
@@ -573,4 +572,224 @@ test("a changed game roster starts a new running total with the rows that can be
   await expect(
     page.getByRole("img", { name: "Team points from 5 to 6" }),
   ).toBeVisible();
+});
+
+test.describe("two-tap box score", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const [device, width, height] of [
+    ["iphone", 375, 812],
+    ["ipad", 1024, 768],
+  ] as const) {
+    test(`all 12 players can enter and undo all 14 stats on ${device}`, async ({
+      page,
+    }) => {
+      test.setTimeout(150_000);
+      const fixture = demoLedger();
+      const game = fixture.sessions.find((session) => session.kind === "game")!;
+      game.players = Array.from({ length: 12 }, (_, index) => ({
+        id: crypto.randomUUID(),
+        name: `TEST ONLY Player ${String.fromCharCode(65 + index)}`,
+        number: String(index + 1),
+        version: 1,
+      }));
+      await page.addInitScript(
+        (ledger) =>
+          localStorage.setItem("teamstats.web.demo.v1", JSON.stringify(ledger)),
+        fixture,
+      );
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const activate = (name: string) => button(page, name).tap();
+      await page.goto("/");
+      await activate("My drafts");
+      await activate("Try sample demo");
+      await page.getByRole("button", { name: /TEST ONLY opponent/ }).tap();
+      await activate("Record box score");
+
+      const quick = page.getByRole("region", { name: "Quick box-score entry" });
+      const chooser = quick.getByRole("group", {
+        name: "Quick box-score player selection",
+      });
+      const receipt = quick
+        .getByRole("complementary", { name: "Last entry" })
+        .getByRole("status");
+      const score = quick.getByLabel("Entered team points");
+      const players = chooser.getByRole("button");
+      await expect(players).toHaveCount(12);
+      const shotTotals = await quick.locator(".quick-shots").ariaSnapshot();
+      for (const category of ["Twos", "Threes", "Free throws"])
+        expect(shotTotals).toContain(category + ":");
+      const positions = () =>
+        players.evaluateAll((nodes) => {
+          const panel = nodes[0]
+            .closest(".quick-scorebook")!
+            .getBoundingClientRect();
+          return nodes.map((node) => {
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return { x: x - panel.x, y: y - panel.y, width, height };
+          });
+        });
+      const initialGrid = await positions();
+      expect(new Set(initialGrid.map((rect) => rect.y)).size).toBe(2);
+      expect(
+        initialGrid.every((rect) => rect.width >= 44 && rect.height >= 44),
+      ).toBe(true);
+      const actions = [
+        ["2P make", "twosMade", 2],
+        ["3P make", "threesMade", 3],
+        ["FT make", "freeThrowsMade", 1],
+        ["2P miss", "twosMissed", 0],
+        ["3P miss", "threesMissed", 0],
+        ["FT miss", "freeThrowsMissed", 0],
+        ["Offensive rebounds", "offensiveRebounds", 0],
+        ["Defensive rebounds", "defensiveRebounds", 0],
+        ["Assists", "assists", 0],
+        ["Steals", "steals", 0],
+        ["Blocks", "blocks", 0],
+        ["Turnovers", "turnovers", 0],
+        ["Fouls", "fouls", 0],
+        ["Charges drawn", "chargesDrawn", 0],
+      ] as const;
+      let total = 0;
+      const entered: { player: string; stat: string; points: number }[] = [];
+      for (const [index, [stat, , points]] of actions.entries()) {
+        for (let offset = 0; offset < game.players.length; offset++) {
+          const player = game.players[(offset + 1) % game.players.length];
+          const select = chooser.getByRole("button", {
+            name: `#${player.number} ${player.name}`,
+            exact: true,
+          });
+          await expect(select).toHaveAttribute("aria-pressed", "false");
+          await expect(select).toBeInViewport({ ratio: 1 });
+          expect(
+            await select.evaluate((node) => {
+              const { x, y, width, height } = node.getBoundingClientRect();
+              return node.contains(
+                document.elementFromPoint(x + width / 2, y + height / 2),
+              );
+            }),
+          ).toBe(true);
+          await select.tap();
+          const action = button(
+            page,
+            `Record ${stat}${index >= 6 ? ": Not entered" : ""}`,
+          );
+          await expect(action).toBeInViewport({ ratio: 1 });
+          expect(
+            await action.evaluate((node) => {
+              const { x, y, width, height } = node.getBoundingClientRect();
+              return (
+                width >= 44 &&
+                height >= 44 &&
+                node.contains(
+                  document.elementFromPoint(x + width / 2, y + height / 2),
+                )
+              );
+            }),
+          ).toBe(true);
+          await action.tap();
+          await expect(receipt).toContainText(`${player.name} · ${stat}`);
+          total += points;
+          entered.push({ player: player.name, stat, points });
+        }
+      }
+      expect(entered).toHaveLength(168);
+      expect(await positions()).toEqual(initialGrid);
+      await expect(score).toHaveText("72");
+      await players.nth(1).tap();
+      const lastUndo = button(
+        page,
+        "Undo Charges drawn for TEST ONLY Player A",
+      );
+      await expect(lastUndo).toContainText("Undo Charges drawn");
+      await expect(lastUndo).toContainText("TEST ONLY Player A");
+      if (process.env.TEAMSTATS_EVIDENCE) {
+        mkdirSync(process.env.TEAMSTATS_EVIDENCE, { recursive: true });
+        await page.screenshot({
+          path: process.env.TEAMSTATS_EVIDENCE + `/two-tap-${device}.png`,
+        });
+      }
+      const storedBox = () =>
+        page.evaluate(
+          () =>
+            JSON.parse(
+              localStorage.getItem("teamstats.web.demo.v1")!,
+            ).sessions.find(
+              (session: { kind: string }) => session.kind === "game",
+            ).manual.box,
+        );
+      await activate("Save in this browser");
+      await expect(
+        page.getByText("Sample data saved in this browser only.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      const allOne = Object.fromEntries(
+        actions.map(([, field]) => [field, "1"]),
+      );
+      expect(await storedBox()).toEqual(
+        Object.fromEntries(
+          game.players.map((player) => [player.id, { ...allOne, points: "6" }]),
+        ),
+      );
+      for (const { player, stat, points } of entered.reverse()) {
+        await activate(`Undo ${stat} for ${player}`);
+        await expect(receipt).toContainText(
+          `Undid ${stat.toLowerCase()} for ${player}.`,
+        );
+        total -= points;
+        if (points) await expect(score).toHaveText(String(total));
+      }
+      expect(total).toBe(0);
+      await expect(score).toHaveText("0");
+      await expect(button(page, "Undo")).toBeDisabled();
+      await expect(
+        quick
+          .getByRole("list", { name: "Running score" })
+          .getByRole("listitem"),
+      ).toHaveCount(0);
+      await activate("Save in this browser");
+      await expect(
+        page.getByText("Sample data saved in this browser only.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      expect(await storedBox()).toEqual({});
+
+      if (device === "iphone") {
+        await page.setViewportSize({ width: 332, height });
+        const panelWidth = await quick.evaluate((node) => node.clientWidth);
+        expect(panelWidth).toBeGreaterThan(288);
+        expect(panelWidth).toBeLessThan(300);
+        const narrowGrid = await positions();
+        expect(new Set(narrowGrid.map((rect) => rect.y)).size).toBe(4);
+        expect(
+          narrowGrid.every((rect) => rect.width >= 44 && rect.height >= 44),
+        ).toBe(true);
+      }
+    });
+  }
+});
+
+test("switching players never carries a typed legacy shooting repair to the next player", async ({
+  page,
+}) => {
+  const fixture = demoLedger();
+  const game = fixture.sessions.find((session) => session.kind === "game")!;
+  for (const player of game.players)
+    game.manual.box[player.id] = { twosAttempts: "3" };
+  await page.addInitScript(
+    (ledger) =>
+      localStorage.setItem("teamstats.web.demo.v1", JSON.stringify(ledger)),
+    fixture,
+  );
+  await openBox(page);
+  await button(page, "Quick entry").click();
+  const repair = page.getByLabel("Twos: How many were made?");
+  await repair.fill("2");
+  await button(page, "#1 TEST ONLY Player B").click();
+  await expect(repair).toHaveValue("");
+  await expect(button(page, "Set makes")).toBeDisabled();
+  await expect(button(page, "Save in this browser")).toBeDisabled();
 });
