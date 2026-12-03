@@ -8,6 +8,7 @@ test("the printed scorebook contains only the selected published game or season"
     email_confirmed_at: "2037-01-01", role: "authenticated" };
   const game = { id: "test-game", team_id: team, date: "2037-01-01", opponent: "TEST ONLY opponent",
     home_away: "home", game_type: "regularSeason", publication_generation: 1 };
+  const publishedGame = { ...game, opponent: "TEST ONLY updated opponent", date: "2037-01-02" };
   const season = { id: "test-season", name: "TEST ONLY season" };
   const earlier = { ...game, id: "test-earlier-game", date: "2036-12-10", opponent: "TEST ONLY earlier opponent" };
   await page.addInitScript(({ api, account }) => {
@@ -71,7 +72,7 @@ test("the printed scorebook contains only the selected published game or season"
         hoop:"Hoop 1 / " + longRun, spot:"Left wing three", makes:13, misses:9}],
       roster_entry_revisions: [], web_sessions: [], team_player_accounts: linkedPlayer ? [{ player_id: linkedPlayer }] : [], web_team_work: [],
       web_seasons: seasons, web_season_games: [{ game_id: game.id, season_id: season.id }],
-      web_results: { games: [game], charts: [{ id: "test-chart", game_id: game.id, title: "TEST ONLY chart",
+      web_results: { games: [publishedGame], charts: [{ id: "test-chart", game_id: game.id, title: "TEST ONLY chart",
         snapshot_id: "test-published-chart", players: [], events: [
           { id: "court", kind: "shot", team: "ours", playerID: player, made: false, value: 2, x: .4, y: .6 },
           { id: "line", kind: "freeThrow", team: "ours", playerID: player, made: true, value: 1 },
@@ -107,7 +108,8 @@ test("the printed scorebook contains only the selected published game or season"
   await boxJump.press("Enter");
   const publishedBox = page.getByRole("region", { name: "Published box score" });
   await expect(publishedBox).toBeFocused();
-  await expect(publishedBox.getByRole("heading", { name: "vs. TEST ONLY opponent" })).toBeVisible();
+  await expect(publishedBox.getByRole("heading", { name: "vs. TEST ONLY updated opponent" })).toBeVisible();
+  await expect(publishedBox.locator("time")).toHaveAttribute("datetime", "2037-01-02");
   await expect(publishedBox.getByText("0 Team points")).toBeVisible();
   const jump = page.getByRole("link", { name: "View shot chart", exact: true });
   await expect(page.locator(".published-court figcaption")).toContainText("0 of 1 field goals made");
@@ -135,7 +137,7 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(page.getByLabel("Copy this address to share with a teammate")).toHaveValue(address);
   const print = page.getByRole("button", { name: "Print scorebook", exact: true });
   await print.click();
-  await expect(page.locator("body")).toHaveAttribute("data-test-print", /^Published scorebook · 2037-01-01 · TEST ONLY opponent/);
+  await expect(page.locator("body")).toHaveAttribute("data-test-print", /^Published scorebook · 2037-01-02 · TEST ONLY updated opponent/);
   await page.getByRole("button", { name: "Season", exact: true }).click();
   await print.click();
   await expect(page.locator("body")).toHaveAttribute("data-test-print", /^Published scorebook · TEST ONLY season/);
@@ -197,7 +199,7 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(trendStat.locator("option:checked")).toHaveText("Points");
   await trends.getByText("Game values", { exact: true }).click();
   await expect(trends.getByRole("listitem")).toHaveText([
-    earlier.date+" · "+earlier.opponent+" · 8", game.date+" · "+game.opponent+" · 0",
+    earlier.date+" · "+earlier.opponent+" · 8", publishedGame.date+" · "+publishedGame.opponent+" · 0",
   ]);
   await trends.getByRole("button", {name:"Next trend stat"}).click();
   await expect(trendStat.locator("option:checked")).toHaveText("Rebounds");
@@ -209,7 +211,7 @@ test("the printed scorebook contains only the selected published game or season"
   await stats.getByLabel("Shot type").selectOption("3");
   await expect(locations).toHaveCount(0);
   await expect(stats.locator("figcaption")).toContainText("No recorded shots");
-  const recent = stats.getByRole("button",{name:game.date+" · "+game.opponent});
+  const recent = stats.getByRole("button",{name:publishedGame.date+" · "+publishedGame.opponent});
   await recent.click();
   await expect(stats.locator(".game-box:visible tfoot")).toContainText("Player total");
   await stats.getByRole("button",{name:"Back to My stats",exact:true}).click();

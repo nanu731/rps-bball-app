@@ -255,6 +255,7 @@ export function Results({
         </td>
       </tr>
     );
+  const reportedGame = scope === "Game" ? data?.games[0] : undefined;
   const selectedGame = games.find(g => g.id === gameID);
   const earlierGames = selectedGame ? gamesByDate.filter(g=>g.date<selectedGame.date) : [];
   const compareEarlier = myStats && scope === "Game" && earlierGames.length > 0;
@@ -274,7 +275,7 @@ export function Results({
       const print = document.createElement("section");
       print.id = "teamstats-scorebook-print";
       const heading = document.createElement("h1");
-      heading.textContent = scope === "Game" && selectedGame ? `Published scorebook · ${selectedGame.date} · ${selectedGame.opponent}` :
+      heading.textContent = reportedGame ? `Published scorebook · ${reportedGame.date} · ${reportedGame.opponent}` :
         "Published scorebook · " + (seasons.find((s) => s.id === seasonID)?.name ?? "Selected season");
       print.append(heading, table);
       document.body.append(print);
@@ -291,7 +292,7 @@ export function Results({
 
       </div>
       {!error && data && nowFigures && (
-        <BoxScoreHeading points={nowFigures.PTS} player={!!player} matchup={scope === "Game" ? data.games[0] : undefined} />
+        <BoxScoreHeading points={nowFigures.PTS} player={!!player} matchup={reportedGame} />
       )}
       {setupLoaded && !error && !ownPlayer && !access.is_owner && !access.can_propose_stats && (
         <details>
@@ -439,9 +440,9 @@ export function Results({
             {box && box.rows.length > 0 && (
               <>
                 <section id="published-box-score" tabIndex={-1} aria-label="Published box score">
-                  {scope === "Game" && selectedGame && nowFigures && <header className="box-context">
-                    <h3>vs. {selectedGame.opponent}</h3>
-                    <time dateTime={selectedGame.date}>{selectedGame.date}</time>
+                  {reportedGame && nowFigures && <header className="box-context">
+                    <h3>vs. {reportedGame.opponent}</h3>
+                    <time dateTime={reportedGame.date}>{reportedGame.date}</time>
                     <span><strong>{nowFigures.PTS ?? "–"}</strong> {player ? "Player points" : "Team points"}</span>
                   </header>}
                   <GameBoxScore
