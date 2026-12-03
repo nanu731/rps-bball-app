@@ -2411,6 +2411,24 @@ a.team-action {
 .practice-agenda li p { margin: .3rem 0; line-height: 1.45; }
 .result-jumps { display: flex; flex-wrap: wrap; gap: 1rem; }
 .result-jumps a { display: inline-flex; align-items: center; min-height: 44px; }
+.box-context {
+  display: flex;
+  align-items: baseline;
+  gap: .625rem;
+  padding-block: .625rem;
+  border-top: 3px solid var(--accent);
+  border-bottom: 1px solid var(--border);
+}
+.box-context h3 { margin: 0; font: 700 clamp(1.1rem, 2vw, 1.5rem)/1.1 var(--display); overflow-wrap: anywhere; }
+.box-context time, .box-context span { font-size: .85rem; }
+.box-context time { color: var(--muted); }
+.box-context span { margin-left: auto; }
+.box-context strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .box-context { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .125rem .5rem; }
+  .box-context time { grid-row: 2; }
+  .box-context span { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+}
 #published-box-score, #published-shot-charts { scroll-margin-top: 1rem; }
 .published-results .section-heading { justify-content: flex-start; flex-wrap: wrap; }
 .published-results .section-heading h2 { margin-inline-end: auto; }

@@ -438,12 +438,19 @@ export function Results({
             {scope === "Season" && <p>{data.games.length} {data.games.length === 1 ? "game" : "games"} included.</p>}
             {box && box.rows.length > 0 && (
               <>
-                <div id="published-box-score"><GameBoxScore
+                <section id="published-box-score" tabIndex={-1} aria-label="Published box score">
+                  {scope === "Game" && selectedGame && nowFigures && <header className="box-context">
+                    <h3>vs. {selectedGame.opponent}</h3>
+                    <time dateTime={selectedGame.date}>{selectedGame.date}</time>
+                    <span><strong>{nowFigures.PTS ?? "–"}</strong> {player ? "Player points" : "Team points"}</span>
+                  </header>}
+                  <GameBoxScore
                   rows={box.rows}
                   showHeading={false}
                   totals={nowFigures}
                   teamLabel={player ? "Player total" : "Team"}
-                /></div>
+                />
+                </section>
                 {!error && <div className="actions">
                   <StatsCsvExport server={server} team={team} roster={roster} player={player || undefined}
                     scope={scope === "Game" ? "game:" + gameID : "season:" + seasonID} onDenied={onDenied} />

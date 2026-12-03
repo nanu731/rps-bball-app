@@ -102,6 +102,13 @@ test("the printed scorebook contains only the selected published game or season"
     };
   });
   await expect(page.locator("#published-box-score tbody tr").filter({ hasText: "Former roster player" })).toContainText("Did not play (DNP)");
+  const boxJump = page.getByRole("link", { name: "View box score", exact: true });
+  await boxJump.focus();
+  await boxJump.press("Enter");
+  const publishedBox = page.getByRole("region", { name: "Published box score" });
+  await expect(publishedBox).toBeFocused();
+  await expect(publishedBox.getByRole("heading", { name: "vs. TEST ONLY opponent" })).toBeVisible();
+  await expect(publishedBox.getByText("0 Team points")).toBeVisible();
   const jump = page.getByRole("link", { name: "View shot chart", exact: true });
   await expect(page.locator(".published-court figcaption")).toContainText("0 of 1 field goals made");
   await page.getByRole("button", { name: "Opponent", exact: true }).click();
