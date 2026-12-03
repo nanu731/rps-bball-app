@@ -229,6 +229,9 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(wing).toContainText("13/23");
   await expect(wing).toContainText("56.5%");
   const wingCourt = stats.locator("svg g").filter({has:page.locator("text", {hasText:"Left wing three"})}).first();
+  await expect(wingCourt).toHaveAttribute("transform", "translate(102 293)");
+  const rightWing = stats.locator("svg g").filter({has:page.locator("text", {hasText:"Right wing three"})}).first();
+  await expect(rightWing).toHaveAttribute("transform", "translate(538 293)");
   await expect(wingCourt.locator("g > circle")).toHaveCount(13);
   await expect(wingCourt.locator("g > path")).toHaveCount(6);
   await stats.getByRole("button",{name:"More marks"}).click();

@@ -13,8 +13,8 @@ const zones = [
   { spot: "Right elbow", x: 413, y: 202 },
   { spot: "Right short corner", x: 468, y: 72 },
   { spot: "Left corner three", x: 53, y: 72 },
-  { spot: "Left wing three", x: 155, y: 354 },
-  { spot: "Right wing three", x: 485, y: 354 },
+  { spot: "Left wing three", x: 102, y: 293 },
+  { spot: "Right wing three", x: 538, y: 293 },
   { spot: "Top of key three", x: 320, y: 372 },
   { spot: "Right corner three", x: 587, y: 72 },
 ];
