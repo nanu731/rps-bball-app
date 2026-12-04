@@ -2846,6 +2846,7 @@ dialog.action-dialog {
   width: 44px; height: 44px; min-height: 0; padding: 0;
   border: 0; border-radius: 50%; background: transparent;
 }
+.report-court .report-mark:is(:hover, :active) { background: transparent; }
 .report-mark:focus-visible { z-index: 1; outline: 2px solid var(--accent); outline-offset: -8px; }
 .shot-detail {
   position: absolute; z-index: 2; width: min(17rem, 100%); box-sizing: border-box;
