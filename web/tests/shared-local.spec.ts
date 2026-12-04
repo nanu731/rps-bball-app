@@ -843,53 +843,31 @@ test("a committed Quick entry save with a lost reply reconciles after remount wi
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith("teamstats-manual-pending:")))).toEqual([]);
 });
 
-test("dirty shared navigation keeps editing when recovery storage is unavailable", async ({
-  page,
-}) => {
-  await signed(page);
-  const title = "TEST ONLY navigation " + randomUUID().slice(0, 8);
-  await createShared(page, "practice", title);
+test("a box score kept only in memory survives a failed backup and attempted navigation", async ({page}) => {
+  const game = await testGame();
+  await enterGameStats(page,game);
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (k, v) {
-      if (
-        k.startsWith("teamstats-web-session-buffer:") &&
-        !k.endsWith(":pending")
-      )
-        throw new DOMException("TEST ONLY storage unavailable");
-      return original.call(this, k, v);
+    Storage.prototype.setItem = function(key, value) {
+      if (key.startsWith("teamstats-shared-buffer:")) throw new DOMException("TEST ONLY unavailable");
+      return original.call(this,key,value);
     };
   });
-  await page.getByText("Practice notes", {exact: true}).click();
-  await page
-    .getByRole("textbox", {
-      name: "Practice instructions (optional)",
-      exact: true,
-    })
-    .fill("TEST ONLY only-in-memory input");
-  await expect(
-    page.getByText(/This browser could not back up your unsaved entries/),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Unsaved changes", { exact: true }),
-  ).toBeVisible();
-  const leave = page.getByRole("dialog", {name: "Leave without saving?"});
-  await goToTeamPage(page, "My profile");
-  await leave.getByRole("button", {name: "Keep editing"}).click();
-  await expect(
-    page.getByRole("textbox", {
-      name: "Practice instructions (optional)",
-      exact: true,
-    }),
-  ).toHaveValue("TEST ONLY only-in-memory input");
-  await goToTeamPage(page, "Games");
-  await leave.getByRole("button", {name: "Keep editing"}).click();
-  await expect(
-    page.getByRole("textbox", {
-      name: "Practice instructions (optional)",
-      exact: true,
-    }),
-  ).toHaveValue("TEST ONLY only-in-memory input");
+  await page.getByRole("button",{name:"Single player",exact:true}).click();
+  const assists = page.getByLabel("Assists",{exact:true});
+  await assists.fill("9");
+  await expect(page.getByText(/could not back up your unsaved entries/)).toBeVisible();
+  for (const destination of ["My profile","Games"] as const) {
+    await goToTeamPage(page,destination);
+    const warning = page.getByRole("dialog",{name:"Keep the recorder open"});
+    await expect(warning.getByRole("button",{name:"Leave recorder"})).toHaveCount(0);
+    await warning.getByRole("button",{name:"Stay here"}).click();
+    await expect(assists).toHaveValue("9");
+  }
+  await page.getByRole("button",{name:"Save",exact:true}).click();
+  await expect(page.getByText("Saved. The team can see these stats.",{exact:true})).toBeVisible();
+  const result = await rpc("player","web_results",{p_team_id:fixture.team,p_game_id:game});
+  expect(result.versions[0].records.some((r:{values:{assists?:number}})=>r.values.assists===9)).toBe(true);
 });
 
 test("actual SDK account switch and browser sign-out conceal the previous account workspace", async ({
@@ -964,158 +942,106 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-for (const kind of ["practice", "game"] as const)
-  test(
-    "actual signed " +
-      kind +
-      " collection accepts all four frozen template kinds and type switching",
-    async ({ page, browser }) => {
-      await signed(page);
-      const title =
-        "TEST ONLY " + kind + " templates " + randomUUID().slice(0, 8);
-      if (kind === "game") {
-        // Seed an older chart with rules before opening it in the current recorder.
-        await page.route("**/rpc/web_session_command", async route => {
-          const args = route.request().postDataJSON();
-          if (args.p_action !== "create_shared") return route.continue();
-          args.p_document.session.plan = ["count", "makes", "timed", "note"].map(kind => {
-            const name = "TEST ONLY " + kind;
-            return { id: randomUUID(), name, minutes: "", instructions: name,
-              template: { id: randomUUID(), name, kind, definition: name, version: 1 } };
-          });
-          return route.continue({ postData: JSON.stringify(args) });
-        });
-      }
-      const session = await createShared(page, kind, title);
-      if (kind === "practice") {
-        await page.getByRole("button", { name: "Activity stats", exact: true }).click();
-        await page.getByText("Create a stat to track", { exact: true }).click();
-        for (const type of ["count", "makes", "timed", "note"]) {
-          await page
-            .getByRole("textbox", { name: "Name", exact: true })
-            .fill("TEST ONLY " + type);
-          await page
-            .getByRole("combobox", { name: "Type", exact: true })
-            .selectOption(type);
-          await page
-            .getByRole("textbox", { name: "What counts?", exact: true })
-            .fill(
-              "TEST ONLY " + type + " observation rule, not a coaching protocol",
-            );
-          await page
-            .getByRole("button", {
-              name: "Add tracking rule",
-              exact: true,
-            })
-            .click();
-        }
-        await page
-          .getByRole("button", { name: "Save to team", exact: true })
-          .click();
-        await expect(page.getByText(/Saved to team/)).toBeVisible();
-      } else {
-        await expect(page.getByText("Add a game tracking rule", { exact: true })).toHaveCount(0);
-      }
-      await assign(page);
-      const recorder = await browser.newPage();
-      await signed(recorder, "recorder");
-      await openShared(recorder, title, kind);
-      if (kind === "practice")
-        await recorder
-          .getByRole("button", { name: "Activity stats", exact: true })
-          .click();
-      const chooser = recorder.getByRole("combobox", {
-        name: kind === "practice" ? "Template" : "What to track",
+const historicalTemplates = () => (["makes","note","timed","count"] as const).map(kind => ({
+  id:randomUUID(), kind, name:"TEST ONLY "+kind, definition:"TEST ONLY historical rule", version:1,
+}));
+
+test("editing a dated practice preserves historical observations of all four template kinds", async ({page}) => {
+  await signed(page);
+  const templates = historicalTemplates();
+  const observations = templates.map((template,i) => ({
+    id:randomUUID(), template, playerID:null, values:[{made:"1",attempts:"2"},{},{count:"90"},{count:"0"}][i],
+    note:"TEST ONLY archived entry", at:new Date().toISOString(),
+  }));
+  await page.route("**/rpc/web_session_command", route => {
+    const args=route.request().postDataJSON();
+    if (args.p_action !== "create_shared") return route.continue();
+    args.p_document.session.observations=observations;
+    return route.continue({postData:JSON.stringify(args)});
+  });
+  const key=await createShared(page,"practice","TEST ONLY historical practice "+randomUUID());
+  await page.getByRole("button",{name:"Add activity",exact:true}).click();
+  await page.getByLabel("Activity name",{exact:true}).fill("TEST ONLY transition shooting");
+  await page.getByRole("button",{name:"Add to plan"}).click();
+  await expect(page.getByText("TEST ONLY transition shooting added to the plan.")).toBeVisible();
+  const saved=await rpc("owner","web_session_state",{p_team_id:fixture.team,p_session_id:key});
+  expect(saved.document.session.observations).toEqual(observations);
+  expect(saved.document.session.plan.at(-1).name).toBe("TEST ONLY transition shooting");
+});
+
+test("an assigned game recorder can switch among four historical rule types", async ({page:recorder}) => {
+  await signed(recorder);
+  const templates = historicalTemplates();
+  await recorder.route("**/rpc/web_session_command", route => {
+    const args=route.request().postDataJSON();
+    if (args.p_action !== "create_shared") return route.continue();
+    args.p_document.session.plan=templates.map(template=>({id:randomUUID(),name:template.name,minutes:"",instructions:template.definition,template}));
+    return route.continue({postData:JSON.stringify(args)});
+  });
+  const session=await createShared(recorder,"game","TEST ONLY historical game "+randomUUID());
+  await expect(recorder.getByText("Add a game tracking rule",{exact:true})).toHaveCount(0);
+  const chooser = recorder.getByRole("combobox", {
+    name: "What to track",
+    exact: true,
+  });
+  const select = async (type: string) =>
+    chooser.selectOption({
+      label: "TEST ONLY " + type + " · rule 1",
+    });
+  const add = async () => {
+    await recorder
+      .getByRole("button", {
+        name:
+          "Record event",
         exact: true,
-      });
-      const select = async (type: string) =>
-        chooser.selectOption({
-          label: "TEST ONLY " + type + (kind === "game" ? " · rule 1" : ""),
-        });
-      const add = async () => {
-        await recorder
-          .getByRole("button", {
-            name:
-              kind === "practice" ? "Add observation" : "Record event",
-            exact: true,
-          })
-          .click();
-        if (kind === "game")
-          await expect(recorder.getByText(/Saved to team/)).toBeVisible();
-      };
-      await select("count");
-      await recorder
-        .getByLabel(kind === "practice" ? "Count" : "Observed count", {
-          exact: true,
-        })
-        .fill("5");
-      await select("makes");
-      await recorder
-        .getByLabel(kind === "practice" ? "Makes" : "Event makes", {
-          exact: true,
-        })
-        .fill("1");
-      await recorder
-        .getByLabel(kind === "practice" ? "Attempts" : "Event attempts", {
-          exact: true,
-        })
-        .fill("2");
-      await add();
-      await select("note");
-      await recorder
-        .getByRole(kind === "practice" ? "textbox" : "textbox", {
-          name:
-            kind === "practice" ? "Observation note" : "What counts? / note",
-          exact: true,
-        })
-        .fill("TEST ONLY note");
-      await add();
-      await select("timed");
-      await recorder
-        .getByLabel("Event time (seconds)", { exact: true })
-        .fill("90");
-      await add();
-      await select("count");
-      await recorder
-        .getByLabel(kind === "practice" ? "Count" : "Observed count", {
-          exact: true,
-        })
-        .fill("0");
-      await add();
-      if (kind === "practice") {
-        await recorder
-          .getByRole("button", {
-            name: "Save to team",
-            exact: true,
-          })
-          .click();
-        await expect(recorder.getByText(/Saved to team/)).toBeVisible();
-      }
-      const saved = await rpc("recorder", "web_session_state", {
-        p_team_id: fixture.team,
-        p_session_id: session,
-      });
-      const observations =
-        kind === "practice"
-          ? saved.document.session.observations
-          : saved.document.session.changes.map(
-              (c: { after: unknown }) => c.after,
-            );
-      expect(
-        observations.map(
-          (o: { template: { kind: string } }) => o.template.kind,
-        ),
-      ).toEqual(["makes", "note", "timed", "count"]);
-      expect(observations.map((o: { values: unknown }) => o.values)).toEqual([
-        { made: "1", attempts: "2" },
-        {},
-        { count: "90" },
-        { count: "0" },
-      ]);
-      await shot(recorder, kind + "-shared-typed-collection");
-      await recorder.close();
-    },
-  );
+      })
+      .click();
+    await expect(recorder.getByText(/Saved to team/)).toBeVisible();
+  };
+  await select("count");
+  await recorder
+    .getByLabel("Observed count", {
+      exact: true,
+    })
+    .fill("5");
+  await select("makes");
+  await recorder
+    .getByLabel("Event makes", {
+      exact: true,
+    })
+    .fill("1");
+  await recorder
+    .getByLabel("Event attempts", {
+      exact: true,
+    })
+    .fill("2");
+  await add();
+  await select("note");
+  await recorder
+    .getByRole("textbox", {
+      name:
+        "What counts? / note",
+      exact: true,
+    })
+    .fill("TEST ONLY note");
+  await add();
+  await select("timed");
+  await recorder
+    .getByLabel("Event time (seconds)", { exact: true })
+    .fill("90");
+  await add();
+  await select("count");
+  await recorder
+    .getByLabel("Observed count", {
+      exact: true,
+    })
+    .fill("0");
+  await add();
+  const saved=await rpc("owner","web_session_state",{p_team_id:fixture.team,p_session_id:session});
+  expect(saved.document.session.changes.map((c:{after:{template:{kind:string},values:unknown}})=>[c.after.template.kind,c.after.values])).toEqual([
+    ["makes",{made:"1",attempts:"2"}],["note",{}],["timed",{count:"90"}],["count",{count:"0"}],
+  ]);
+});
 
 test("manual game correction preserves historical published stats and distinguishes zero from missing", async ({page}) => {
   const game=await testGame();
@@ -1147,91 +1073,42 @@ test("manual game correction preserves historical published stats and distinguis
   await expect(changes.getByRole("row").filter({has:page.getByRole("cell",{name:"Assists",exact:true})})).toContainText("01");
 });
 
-test("shared Save stays in flow without covering the banner and works in a short viewport", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 540 });
+test("phone practice planning saves an activity below the date heading and reopens it", async ({page}) => {
+  await page.setViewportSize({width:390,height:540});
   await signed(page);
-  const title = "TEST ONLY unobstructed Save " + randomUUID().slice(0, 8);
-  const session = await createShared(page, "practice", title);
-  const geometry = await page.evaluate(() => {
-    const a = document
-        .querySelector(".session-banner")!
-        .getBoundingClientRect(),
-      b = document.querySelector(".shared-save")!.getBoundingClientRect();
-    return { bannerBottom: a.bottom, saveTop: b.top };
-  });
-  expect(geometry.saveTop).toBeGreaterThanOrEqual(geometry.bannerBottom);
-  await page.getByText("Practice notes", {exact: true}).click();
-  await page
-    .getByRole("textbox", {
-      name: "Practice instructions (optional)",
-      exact: true,
-    })
-    .fill("TEST ONLY short viewport saved protocol");
-  const save = page.getByRole("button", {
-    name: "Save to team",
-    exact: true,
-  });
+  const title="TEST ONLY short viewport "+randomUUID();
+  const key=await createShared(page,"practice",title);
+  await page.getByRole("button",{name:"Add activity",exact:true}).click();
+  await page.getByLabel("Activity name",{exact:true}).fill("TEST ONLY short viewport activity");
+  const save=page.getByRole("button",{name:"Add to plan"});
+  const heading=page.locator(".practice-date-heading");
+  const [h,s]=await Promise.all([heading.boundingBox(),save.boundingBox()]);
+  expect(s!.y).toBeGreaterThanOrEqual(h!.y+h!.height);
   await save.scrollIntoViewIfNeeded();
   await expect(save).toBeInViewport();
   await save.click();
-  await expect(page.getByText(/Saved to team/)).toBeVisible();
-  const state = await rpc("owner", "web_session_state", {
-    p_team_id: fixture.team,
-    p_session_id: session,
-  });
-  expect(state.document.session.protocol).toBe(
-    "TEST ONLY short viewport saved protocol",
-  );
-  expect(state.session.revision).toBe(2);
-  await page
-    .getByRole("button", { name: "Back to practices", exact: true })
-    .click();
-  await openShared(page, title);
-  await page.getByText("Practice notes", {exact: true}).click();
-  await expect(
-    page.getByRole("textbox", {
-      name: "Practice instructions (optional)",
-      exact: true,
-    }),
-  ).toHaveValue("TEST ONLY short viewport saved protocol");
-  await shot(page, "phone-shared-short-viewport-save");
+  await expect(page.getByText("TEST ONLY short viewport activity added to the plan.")).toBeVisible();
+  const state=await rpc("owner","web_session_state",{p_team_id:fixture.team,p_session_id:key});
+  expect(state.document.session.plan.map((r:{name:string})=>r.name)).toEqual(["TEST ONLY short viewport activity"]);
+  await page.getByRole("button",{name:"Back to practices",exact:true}).click();
+  await openShared(page,title);
+  await expect(page.getByRole("listitem").filter({hasText:"TEST ONLY short viewport activity"})).toBeVisible();
 });
 
-test("practice list opens a practice and game charts open from their game", async ({
-  page,
-}) => {
+test("practice dates open from Practices and game charts open from Games", async ({page}) => {
+  await page.setViewportSize({width:390,height:900});
   await signed(page);
-  const section = page.getByRole("region", {
-    name: "Team practices",
-    exact: true,
-  });
-  const practice = section
-    .getByRole("button", { name: /Open practice/ })
-    .first();
-  const title = await practice.locator("strong").innerText();
-  await page.setViewportSize({ width: 390, height: 900 });
-  await shot(page, "shared-list-practice");
-  await expect(
-    page.getByRole("region", { name: "Game shot charts" }),
-  ).toHaveCount(0);
-  await practice.click();
-  await expect(
-    page.getByRole("heading", { name: title, exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Back to practices", exact: true })
-    .click();
-  await page.setViewportSize({ width: 1024, height: 900 });
+  const title="TEST ONLY date navigation "+randomUUID();
+  await createShared(page,"practice",title);
+  await page.getByRole("button",{name:"Back to practices",exact:true}).click();
+  await expect(page.getByRole("region",{name:"Team practices"})).toBeVisible();
+  await expect(page.getByRole("region",{name:"Game shot charts"})).toHaveCount(0);
+  await openShared(page,title);
+  await expect(page.getByRole("heading",{name:"Activities",exact:true})).toBeVisible();
+  await page.setViewportSize({width:1024,height:900});
   await openGameCharts(page);
-  await expect(
-    page.getByRole("region", { name: "Game shot charts" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Team practices" }),
-  ).toHaveCount(0);
-  await shot(page, "shared-list-game");
+  await expect(page.getByRole("region",{name:"Game shot charts"})).toBeVisible();
+  await expect(page.getByRole("region",{name:"Team practices"})).toHaveCount(0);
 });
 
 test("existing outsider and already signed-out synthetic session cannot read protected team data", async ({
