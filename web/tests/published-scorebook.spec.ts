@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import { goToTeamPage } from "./team-navigation";
 
+test.use({ hasTouch: true });
+
 test("the printed scorebook contains only the selected published game or season", async ({ page }) => {
   const api = "http://127.0.0.1:59995", team = "test-team", player = "test-player";
   const account = { id: "test-only-member", email: "player@example.invalid",
@@ -133,6 +135,10 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(spot).toBeFocused();
   await expect(page.locator(".published-court figcaption")).toContainText("2 of 3 field goals made");
   await page.getByRole("button", { name: "Our team", exact: true }).click();
+  await page.getByRole("button", { name: "TEST ONLY player, 2-point miss, quarter not recorded" }).tap();
+  await expect(detail).toContainText("TEST ONLY player");
+  await detail.getByRole("button", { name: "Close shot details" }).tap();
+  await expect(detail).toHaveCount(0);
   await jump.focus();
   await jump.press("Enter");
   await expect(page.getByRole("heading", { name: "Shot charts", exact: true })).toBeFocused();

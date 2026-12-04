@@ -139,7 +139,7 @@ export function ReportCourt({
               </p>
               {selection.ids.length > 1 && (
                 <small>
-                  {selection.index + 1} of {selection.ids.length} here
+                  {selection.index + 1} of {selection.ids.length} at or near this spot
                 </small>
               )}
             </div>

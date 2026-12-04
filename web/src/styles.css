@@ -2842,7 +2842,7 @@ dialog.action-dialog {
 .report-court { position: relative; }
 .report-court .court { cursor: default; }
 .report-court .report-mark {
-  position: absolute; transform: translate(-50%, -50%);
+  position: absolute; translate: -50% -50%;
   width: 44px; height: 44px; min-height: 0; padding: 0;
   border: 0; border-radius: 50%; background: transparent;
 }
