@@ -210,7 +210,8 @@ test("lost administration reply reconciles the actual target before enabling ano
     .getByRole("button", { name: "Remove selected access", exact: true })
     .click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove access", exact: true }).click();
-  await expect(page.getByText(/Team access updated/)).toBeVisible();
+  await expect(page.getByRole("status").filter({hasText:/Control assigned game clock removed from/})).toBeVisible();
+  expect((await rpc("viewer","team_access",{p_team_id:fixture.team})).capabilities).not.toContain("sessions.clock");
   expect(
     await page.evaluate(() =>
       Object.keys(sessionStorage).filter((k) =>
@@ -880,6 +881,9 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
   await signed(page);
   const title = "TEST ONLY account boundary " + randomUUID().slice(0, 8);
   await createShared(page, "practice", title);
+  await goToTeamPage(page, "Settings");
+  await expect(page.getByRole("button", {name: "Team members", exact: true})).toBeVisible();
+  const refreshed = page.waitForResponse(r => r.url().endsWith("/rpc/team_access") && r.ok());
   const switched = await page.evaluate(
     async ({ url, key, session }) => {
       const { clientFor } = await import("/src/server.ts");
@@ -897,13 +901,10 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
     },
   );
   expect(switched).toBe(true);
-  await expect(page.locator(".shared-team")).not.toContainText(
-    "Team owner · access verified",
-  );
+  await refreshed;
   await chooseSignedTeam(page, fixture.team);
-  await expect(
-    page.getByRole("heading", { name: title, exact: true }),
-  ).toHaveCount(0);
+  await goToTeamPage(page, "My profile");
+  await expect(page.locator(".profile-identity")).toContainText(fixture.actors.viewer.session.user.email);
   await goToTeamPage(page, "Settings");
   await expect(
     page.getByRole("button", {
@@ -916,13 +917,13 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
   await openShared(page, title);
   await expect(
     page.getByRole("heading", {
-      name: "Practice observations",
+      name: "Activities",
       exact: true,
     }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", {
-      name: "Save to team",
+      name: "Add activity",
       exact: true,
     }),
   ).toHaveCount(0);
@@ -932,13 +933,11 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
     .click();
   await expect(
     page.getByRole("heading", {
-      name: "Sign in or request team access",
+      name: "Sign in to TeamStats",
       exact: true,
     }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: title, exact: true }),
-  ).toHaveCount(0);
+  await expect(page.locator(".shared-team")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -1161,7 +1160,7 @@ test("existing outsider and already signed-out synthetic session cannot read pro
 });
 
 test("synthetic capability and membership revocation conceal team data and restore original access", async ({
-  page,
+  page, browser,
 }) => {
   safeFixture();
   const headers = (role: string) => ({
@@ -1217,15 +1216,13 @@ test("synthetic capability and membership revocation conceal team data and resto
   );
   expect(grants).toEqual([]);
   expect(envelopes).toEqual([]);
-  const published = await read(
-    "web_sessions?select=id&team_id=eq." +
-      fixture.team +
-      "&accepted_snapshot_id=not.is.null&limit=1",
-  );
-  expect(published).toHaveLength(1);
+  const ownerPage = await browser.newPage();
+  await signed(ownerPage);
+  const practice = await createShared(ownerPage, "practice", "TEST ONLY access boundary " + randomUUID().slice(0, 8));
+  await ownerPage.close();
   const before = await rpc("viewer", "web_session_state", {
     p_team_id: fixture.team,
-    p_session_id: published[0].id,
+    p_session_id: practice,
   });
   expect(before.document_scope).toBe("accepted");
   await signed(page, "viewer");
@@ -1267,7 +1264,7 @@ test("synthetic capability and membership revocation conceal team data and resto
       ["team_access", { p_team_id: fixture.team }],
       [
         "web_session_state",
-        { p_team_id: fixture.team, p_session_id: published[0].id },
+        { p_team_id: fixture.team, p_session_id: practice },
       ],
     ] as const) {
       const response = await fetch(fixture.apiRoot + "/rest/v1/rpc/" + name, {
@@ -1278,9 +1275,10 @@ test("synthetic capability and membership revocation conceal team data and resto
       expect(response.status).toBe(403);
     }
     await page.reload();
-    await expect(
-      page.getByRole("heading", { name: "No accessible teams", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("Your email is verified.",{exact:true}).or(
+      page.locator(".account-details > summary").filter({hasText:"verified"})
+    ).first()).toBeVisible();
+    await expect(page.getByRole("combobox",{name:"Team",exact:true,includeHidden:true}).locator(`option[value="${fixture.team}"]`)).toHaveCount(0);
     await expect(page.locator(".shared-team")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Save team draft", exact: true }),
@@ -1299,7 +1297,7 @@ test("synthetic capability and membership revocation conceal team data and resto
   ).toEqual(original.capabilities);
   const after = await rpc("viewer", "web_session_state", {
     p_team_id: fixture.team,
-    p_session_id: published[0].id,
+    p_session_id: practice,
   });
   expect(after.session.accepted_snapshot_id).toBe(
     before.session.accepted_snapshot_id,
@@ -1799,7 +1797,7 @@ test("one staff Save shares manual game stats with a separate player and keeps c
   await expect(page.getByText("Saved. The team can see these stats.", {exact:true})).toBeVisible();
   const player = await browser.newPage();
   await openGame(player, "viewer");
-  await expect(player.getByLabel("Game")).toHaveValue(game);
+  await expect(player.getByRole("combobox",{name:"Game",exact:true})).toHaveValue(game);
   const coverage = player.getByText("Which stats are included?", {exact:true});
   await coverage.click();
   const total = player.getByRole("row", {name:/^Assists /}).getByRole("cell").first();
