@@ -248,6 +248,34 @@ async function openGameCharts(page: Page) {
     .getByRole("button", { name: "Game shot recording", exact: true })
     .click();
 }
+async function addShooting(page: Page, minutes: 12 | 25) {
+  await page.getByRole("button", {name: "Add activity", exact: true}).click();
+  await page.getByRole("button", {name: `Add ${minutes} minute shooting`, exact: true}).click();
+  await expect(page.getByRole("status").filter({hasText: `${minutes} minute shooting added to the plan.`})).toBeVisible();
+}
+
+async function addActivity(page: Page, name: string) {
+  await page.getByRole("button", {name: "Add activity", exact: true}).click();
+  await page.getByLabel("Activity name", {exact: true}).fill(name);
+  await page.getByRole("button", {name: "Add to plan", exact: true}).click();
+  await expect(page.getByRole("status").filter({hasText: name + " added to the plan."})).toBeVisible();
+}
+
+async function unusedPracticeDate(page: Page, upcoming = false) {
+  safeFixture();
+  const start = upcoming ? new Date().setUTCHours(0,0,0,0) : Date.UTC(2050,0,1) + Math.floor(Math.random()*36500)*86400000;
+  for (let offset = 0; offset < 366; offset++) {
+    const date = new Date(start + offset * 86400000).toISOString().slice(0,10);
+    const response = await page.request.get(fixture.apiRoot + "/rest/v1/web_sessions", {
+      params: {team_id:"eq."+fixture.team,kind:"eq.practice",session_date:"eq."+date,select:"id",limit:"1"},
+      headers: {apikey: fixture.publishableKey, Authorization: "Bearer "+fixture.actors.owner.session.access_token},
+    });
+    expect(response.ok()).toBe(true);
+    if (!(await response.json()).length) return date;
+  }
+  throw Error("No unused practice date in the synthetic fixture's search window.");
+}
+
 const practiceDates = new Map<string,string>();
 const dateHeading = (date:string) => new Date(date+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
 async function openShared(
@@ -273,6 +301,7 @@ async function createShared(
   page: Page,
   kind: "practice" | "game",
   title: string,
+  dateOverride?: string,
 ) {
   if (kind === "game") {
     await openGameCharts(page);
@@ -284,7 +313,7 @@ async function createShared(
       .fill(title);
   } else {
     await page.getByRole("button", { name: "Add practice", exact: true }).click();
-    const date = new Date(Date.UTC(2050,0,1) + Math.floor(Math.random()*36500)*86400000).toISOString().slice(0,10);
+    const date = dateOverride ?? await unusedPracticeDate(page);
     practiceDates.set(title,date);
     await page.getByLabel("Date",{exact:true}).fill(date);
   }
@@ -326,155 +355,48 @@ async function assign(page: Page, recorder = "recorder") {
     page.getByText(/Recorder assigned/),
   ).toBeVisible();
 }
-test("one staff save shares the plan and results, and a second save corrects the player view", async ({
-  page,
-  browser,
-}) => {
+test("one staff save shares the plan and a correction updates the player view while preserving historical results", async ({page, browser}) => {
   await signed(page, "coach");
-  const title = "TEST ONLY practice journey " + randomUUID().slice(0, 8);
+  const title = "TEST ONLY practice journey " + randomUUID();
   const session = await createShared(page, "practice", title);
-  await page.getByText("Practice notes", {exact: true}).click();
-  await page
-    .getByRole("textbox", {
-      name: "Practice instructions (optional)",
-      exact: true,
-    })
-    .fill(
-      "TEST ONLY protocol: observed station totals; synthetic fixture only.",
-    );
-  await page.getByLabel("Activity name").fill("TEST ONLY station work");
-  await page.getByRole("button", { name: "Add activity", exact: true }).click();
-  await page.locator(".plan-item-options > summary").last().click();
-  await page.getByLabel("Minutes", { exact: true }).fill("12");
-  await page
-    .getByLabel("Coach’s instructions", { exact: true })
-    .fill("TEST ONLY synthetic observations, no coach protocol implied.");
-  await page
-    .getByRole("button", { name: "Save to team", exact: true })
-    .click();
-  await expect(page.getByText(/Saved to team/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Share saved builder plan" })).toHaveCount(0);
-  const sharedPlan = await rpc("viewer", "web_plan_list", { p_team_id: fixture.team, p_practice_id: session });
-  expect(sharedPlan.find((item: { is_current: boolean }) => item.is_current)?.builder.plan[0].name).toBe("TEST ONLY station work");
-  await shot(page, "desktop-shared-practice-plan");
-  await assign(page);
-  // Start from historical station data to exercise existing schools' saved practices.
-  const previous = await rpc("recorder", "web_session_state", {
-    p_team_id: fixture.team,
-    p_session_id: session,
-  });
-  const legacyPlayer = previous.document.session.players[0].id;
-  previous.document.session.shooting[legacyPlayer] = {
-    "0": { made: "", attempts: "" },
-  };
-  previous.document.session.ft[legacyPlayer] = { made: "", attempts: "" };
-  await sessionCommand("recorder", "save", session, previous.document, {
-    assignment_revision: previous.session.assignment_revision,
-  });
-  const recorder = await browser.newPage();
-  await signed(recorder, "recorder");
-  await openShared(recorder, title);
-  await recorder.getByRole("button", { name: "Shooting", exact: true }).click();
-  await recorder
-    .getByRole("button", { name: "Nine-spot shooting", exact: true })
-    .click();
-  await recorder.getByLabel("Spot 1 makes", { exact: true }).fill("0");
-  await recorder.getByLabel("Spot 1 attempts", { exact: true }).fill("0");
-  await recorder
-    .getByRole("button", { name: "Free throws", exact: true })
-    .click();
-  await recorder.getByLabel("Free-throw makes", { exact: true }).fill("1");
-  await recorder.getByLabel("Free-throw attempts", { exact: true }).fill("2");
-  await recorder
-    .getByRole("button", { name: "Save to team", exact: true })
-    .click();
-  await expect(recorder.getByText(/Saved to team/)).toBeVisible();
-  const saved = await rpc("recorder", "web_session_state", {
-    p_team_id: fixture.team,
-    p_session_id: session,
-  });
-  const player = saved.document.session.players[0].id;
-  expect(saved.document.session.shooting[player]["0"]).toEqual({
-    made: "0",
-    attempts: "0",
-  });
-  expect(saved.document.session.shooting[player]["1"]).toBeUndefined();
-  expect(saved.document.session.ft[player]).toEqual({
-    made: "1",
-    attempts: "2",
-  });
-  await recorder.setViewportSize({ width: 390, height: 844 });
-  await shot(recorder, "phone-shared-practice-entry");
-  await recovery(recorder);
-  await recorder
-    .getByRole("button", { name: "Reload saved entries", exact: true })
-    .click();
-  await recorder.getByRole("button", { name: "Shooting", exact: true }).click();
-  await recorder
-    .getByRole("button", { name: "Nine-spot shooting", exact: true })
-    .click();
-  await expect(
-    recorder.getByLabel("Spot 1 makes", { exact: true }),
-  ).toHaveValue("0");
-  await expect(recorder.getByRole("button", { name: /Send for review|Request a correction/ })).toHaveCount(0);
+  const args = {p_team_id: fixture.team, p_session_id: session};
+  const previous = await rpc("coach", "web_session_state", args);
+  const player = previous.document.session.players[0].id;
+  previous.document.session.shooting[player] = {"0": {made: "0", attempts: "0"}};
+  previous.document.session.ft[player] = {made: "1", attempts: "2"};
+  previous.document.session.protocol = "TEST ONLY historical practice notes";
+  await sessionCommand("coach", "save_shared", session, previous.document, {assignment_revision: previous.session.assignment_revision});
+  await page.getByRole("button", {name: "Back to practices", exact: true}).click();
+  await openShared(page, title);
+  await addActivity(page, "TEST ONLY station work");
   const viewer = await browser.newPage();
   await signed(viewer, "viewer");
   await openShared(viewer, title);
-  await expect(
-    viewer
-      .locator(".session-banner")
-      .getByText("Shared with team", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    viewer.getByRole("button", {
-      name: "Save to team",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await viewer.waitForResponse(
-    (r) => r.url().endsWith("/rpc/web_session_state"),
-    { timeout: 8000 },
-  );
-  await expect(
-    viewer.getByRole("heading", { name: "Practice observations", exact: true }),
-  ).toBeVisible();
-  const accepted = await rpc("viewer", "web_session_state", {
-    p_team_id: fixture.team,
-    p_session_id: session,
-  });
+  const report = viewer.getByRole("region", {name:"Practice activities"});
+  await expect(report).toContainText("TEST ONLY station work");
+  await report.getByText("Coach’s notes",{exact:true}).click();
+  await expect(report).toContainText("TEST ONLY historical practice notes");
+  await expect(report.getByRole("button", {name:"Add activity"})).toHaveCount(0);
+  await report.getByText("Earlier activity stats",{exact:true}).click();
+  await report.getByRole("combobox",{name:"Player",exact:true}).selectOption(player);
+  const legacyRow = report.getByRole("region",{name:"Practice shooting results"}).locator("tbody tr");
+  await expect(legacyRow).toHaveCount(1);
+  await expect(legacyRow.locator("td").first()).toContainText("0 / 0");
+  await expect(legacyRow.locator("td").last()).toHaveText("1 / 2");
+  const accepted = await rpc("viewer", "web_session_state", args);
   expect(accepted.document_scope).toBe("accepted");
-  await expect(viewer.locator(".clock-strip")).toHaveCount(0);
-  await viewer
-    .getByRole("combobox", { name: "Player", exact: true })
-    .selectOption(fixture.roster[1]);
-  await expect(
-    viewer
-      .getByRole("region", { name: "Practice shooting results", exact: true })
-      .locator("tbody tr"),
-  ).toHaveCount(1);
-  await expect(
-    viewer
-      .getByRole("region", { name: "Practice shooting results", exact: true })
-      .locator("tbody tr"),
-  ).toContainText("TEST ONLY Web Player B");
-  await viewer
-    .getByRole("combobox", { name: "Player", exact: true })
-    .selectOption("all");
-  await viewer.setViewportSize({ width: 1024, height: 768 });
-  await viewer.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-  await shot(viewer, "tablet-shared-practice-accepted-dark");
-  await recovery(recorder);
-  await recorder
-    .getByRole("button", { name: "Reload saved entries", exact: true })
-    .click();
-  await recorder.getByRole("button", { name: "Free throws", exact: true }).click();
-  await recorder.getByLabel("Free-throw makes", { exact: true }).fill("2");
-  await recorder.getByRole("button", { name: "Save to team", exact: true }).click();
-  await expect(recorder.getByRole("status").filter({ hasText: "Saved to team." })).toBeVisible();
-  const corrected = await rpc("viewer", "web_session_state", { p_team_id: fixture.team, p_session_id: session });
-  expect(corrected.document.session.ft[player]).toEqual({ made: "2", attempts: "2" });
+  const row = page.locator(".practice-day li").filter({hasText:"TEST ONLY station work"});
+  await row.getByText("Activity options", {exact:true}).click();
+  await row.getByRole("button", {name:"Rename"}).click();
+  await row.getByLabel("Activity name").fill("TEST ONLY revised station work");
+  await row.getByRole("button", {name:"Save change"}).click();
+  await expect(report).toContainText("TEST ONLY revised station work", {timeout:15000});
+  const corrected = await rpc("viewer", "web_session_state", args);
+  expect(corrected.document_scope).toBe("accepted");
   expect(corrected.session.accepted_snapshot_id).not.toBe(accepted.session.accepted_snapshot_id);
-  await Promise.all([recorder.close(), viewer.close()]);
+  expect(corrected.document.session.shooting[player]).toEqual({"0":{made:"0", attempts:"0"}});
+  expect(corrected.document.session.ft[player]).toEqual({made:"1", attempts:"2"});
+  await viewer.close();
 });
 
 test("assigned recorder advances the quarter and saves a shared shot without a clock", async ({
@@ -1482,8 +1404,9 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
 test("a signed recorder reopens their assigned practice hoop and sees one held change", async ({ page, browser }) => {
   await signed(page);
   const title = "TEST ONLY hoop shortcut " + randomUUID().slice(0, 8);
-  const practice = await createShared(page, "practice", title);
-  await assign(page);
+  // The work feed is capped at the earliest 25 assignments. Put this fixture on the next available practice date.
+  const practice = await createShared(page, "practice", title, await unusedPracticeDate(page, true));
+  await addShooting(page, 12);
   const recorder = await browser.newPage({ viewport: { width: 1024, height: 650 }, hasTouch: true });
   // Isolate this new practice in the list; keep claims, authority and state on the signed service.
   await recorder.route((url) => url.pathname === "/rest/v1/web_sessions" && url.searchParams.get("select") === "*", async (route) => {
@@ -1497,15 +1420,15 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   await recorder.getByRole("button", { name: "Record at a hoop" }).tap();
   await recorder.getByRole("checkbox", { name: /Player A/ }).check();
   await recorder.getByRole("button", { name: "Start rotation 1" }).tap();
-  await expect(recorder.getByText(/Hoop 1 is ready/)).toBeVisible();
+  await expect(recorder.getByText(/Hoop 1.*is ready/)).toBeVisible();
   await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
   await recorder.getByRole("dialog").getByRole("button", { name: "Leave recorder", exact: true }).tap();
   await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
-  await recorder.getByRole("button", { name: new RegExp("Open assigned hoop 1.*" + title) }).tap();
-  await expect(recorder.getByText("Recording station · Hoop 1", { exact: true })).toBeVisible();
+  await recorder.getByRole("button", { name: new RegExp("Open assigned hoop 1.*" + practiceDates.get(title)) }).tap();
+  await expect(recorder.getByText("Recording station · Hoop 1 · 12 minute shooting", { exact: true })).toBeVisible();
   const make = recorder.getByRole("button", { name: /Make for .*Player A/ });
   await make.tap();
-  await expect(recorder.getByText("Hoop 1 · 1 change held on this tab.")).toBeVisible();
+  await expect(recorder.getByText(/Hoop 1.*1 change held on this tab/)).toBeVisible();
   const before = await make.boundingBox();
   await recorder.getByRole("button", { name: /Miss for .*Player A/ }).tap();
   await expect(recorder.getByText("1 made · 1 missed")).toBeVisible();
@@ -1515,18 +1438,16 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   await recorder.getByRole("button", { name: /^Undo .*’s make$/ }).tap();
   await expect(recorder.getByText("1 made · 1 missed")).toBeVisible();
   await recorder.getByRole("button", { name: "Save hoop to practice" }).tap();
-  await expect(recorder.getByText(/^Hoop 1 saved to practice/)).toBeVisible();
+  await expect(recorder.getByText(/^Hoop 1.*saved to practice/)).toBeVisible();
   await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
   await recorder.getByRole("dialog").getByRole("button", {name:"Leave recorder"}).tap();
   await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
-  const next = recorder.getByRole("region", { name: "Next practice" });
-  await expect(next).toContainText(title);
-  await next.getByRole("button", { name: "Open next practice" }).tap();
-  await expect(recorder.getByRole("button", { name: "Record at a hoop" })).toBeVisible();
-  await expect(recorder.getByText("Recording station · Hoop 1", { exact: true })).toHaveCount(0);
+  await openShared(recorder, title);
+  await expect(recorder.getByRole("button", { name: "Resume at a hoop" })).toBeVisible();
+  await expect(recorder.getByText("Recording station · Hoop 1 · 12 minute shooting", { exact:true })).toHaveCount(0);
   await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
-  await recorder.getByRole("button", { name: new RegExp("Open assigned hoop 1.*" + title) }).tap();
-  await expect(recorder.getByText("Recording station · Hoop 1", { exact: true })).toBeVisible();
+  await recorder.getByRole("button", { name: new RegExp("Open assigned hoop 1.*" + practiceDates.get(title)) }).tap();
+  await expect(recorder.getByText("Recording station · Hoop 1 · 12 minute shooting", { exact: true })).toBeVisible();
   await recorder.close();
 });
 
@@ -1578,70 +1499,46 @@ test("recovering a confirmed free-throw correction leaves the next attempt a new
 });
 
 for (const exit of ["cancel", "recover"] as const) {
-  test(`copied practice ${exit} does not seed the next blank practice`, async ({ page }) => {
+  test(`a new date starts with an empty plan after ${exit}`, async ({ page }) => {
     await signed(page);
-    const sourceTitle = "TEST ONLY source plan " + randomUUID().slice(0, 8);
-    await createShared(page, "practice", sourceTitle);
-    await page.getByText("Practice notes", {exact: true}).click();
-    await page.getByLabel("Practice instructions (optional)", { exact: true }).fill("TEST ONLY copied protocol");
-    await page.getByLabel("Activity name").fill("TEST ONLY copied drill");
-    await page.getByRole("button", { name: "Add activity", exact: true }).click();
-    await page.getByRole("button", { name: "Save to team", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Saved to team." })).toBeVisible();
-
-    const requests: { p_session_id: string; p_document: { session: ReturnType<typeof newSession> } }[] = [];
+    const title = "TEST ONLY earlier plan " + randomUUID();
+    const source = await createShared(page,"practice",title);
+    await addActivity(page, "TEST ONLY earlier activity");
+    await page.getByRole("button",{name:"Back to practices",exact:true}).click();
+    const add = page.getByRole("button",{name:"Add practice",exact:true});
+    const create = page.getByRole("button",{name:"Create practice",exact:true});
+    await add.click();
+    const date = await unusedPracticeDate(page);
+    await page.getByLabel("Date",{exact:true}).fill(date);
+    let creates = 0;
     const isCreate = (request: import("@playwright/test").Request) =>
       request.url().endsWith("/rpc/web_session_command") && request.postDataJSON()?.p_action === "create_shared";
-    page.on("request", (request) => { if (isCreate(request)) requests.push(request.postDataJSON()); });
-    await page.getByRole("button", { name: "Copy plan to a new practice", exact: true }).click();
-    const name = page.getByRole("textbox", { name: "Practice name (optional)", exact: true });
-    const addPractice = page.getByRole("button", { name: "Add practice", exact: true });
-    const cancelCopy = page.getByRole("button", { name: "Cancel copy", exact: true });
-    await expect(name).toHaveValue("Copy of " + sourceTitle);
-
+    page.on("request", request => { if (isCreate(request)) creates++; });
     if (exit === "cancel") {
-      await cancelCopy.click();
-      await expect(addPractice).toBeFocused();
-      expect(requests).toHaveLength(0);
+      await page.getByRole("button",{name:"Cancel",exact:true}).click();
+      await expect(add).toBeFocused();
+      expect(creates).toBe(0);
+      await add.click();
+      await page.getByLabel("Date",{exact:true}).fill(date);
     } else {
-      await page.route("**/rpc/web_session_command", async (route) => {
+      await page.route("**/rpc/web_session_command", async route => {
         expect(isCreate(route.request())).toBe(true);
         expect((await route.fetch()).ok()).toBe(true);
         await route.abort("failed");
-      }, { times: 1 });
-      await page.getByRole("button", { name: "Create practice", exact: true }).click();
-      await expect(page.getByText("Save unconfirmed.", { exact: true })).toBeVisible();
-      await expect(cancelCopy).toBeDisabled();
-      await page.getByRole("button", { name: "Check change status", exact: true }).click();
-      await expect(page.getByRole("heading", { name: "Copy of " + sourceTitle, exact: true })).toBeVisible();
-      expect(requests).toHaveLength(1);
-      const copied = await rpc("owner", "web_session_state", {
-        p_team_id: fixture.team, p_session_id: requests[0].p_session_id,
-      });
-      expect(copied.document.session.plan).toMatchObject([{ name: "TEST ONLY copied drill" }]);
-      expect(copied.document.session.protocol).toBe("TEST ONLY copied protocol");
-      await page.getByRole("button", { name: "Back to practices", exact: true }).click();
+      }, {times:1});
     }
-
-    if (!(await name.isVisible())) await addPractice.press("Enter");
-    await expect(name).toHaveValue("");
-    await expect(page.getByText(/Choose a date for this copy/)).toHaveCount(0);
-    if (exit === "cancel") {
-      await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await openShared(page, sourceTitle);
-      await page.getByRole("button", { name: "Copy plan to a new practice", exact: true }).click();
-      await name.fill("TEST ONLY manually edited title");
-      await cancelCopy.click();
-      if (!(await name.isVisible())) await addPractice.press("Enter");
-      await expect(name).toHaveValue("TEST ONLY manually edited title");
-      expect(requests).toHaveLength(0);
+    const sent = page.waitForRequest(isCreate);
+    await create.click();
+    const request = (await sent).postDataJSON();
+    if (exit === "recover") {
+      await expect(page.getByText("Save unconfirmed.",{exact:true})).toBeVisible();
+      await page.getByRole("button",{name:"Check change status",exact:true}).click();
     }
-    const plainTitle = "TEST ONLY blank practice " + randomUUID().slice(0, 8);
-    await name.fill(plainTitle);
-    await page.getByRole("button", { name: "Create practice", exact: true }).click();
-    await expect(page.getByRole("heading", { name: plainTitle, exact: true })).toBeVisible();
-    expect(requests).toHaveLength(exit === "cancel" ? 1 : 2);
-    expect(requests.at(-1)?.p_document.session).toMatchObject({ title: plainTitle, plan: [], protocol: "" });
+    await expect(page.getByRole("heading",{name:dateHeading(date),exact:true})).toBeVisible();
+    expect(creates).toBe(1);
+    const read = (id: string) => rpc("owner","web_session_state",{p_team_id:fixture.team,p_session_id:id});
+    expect((await read(request.p_session_id)).document.session).toMatchObject({date,plan:[],protocol:""});
+    expect((await read(source)).document.session.plan).toMatchObject([{name:"TEST ONLY earlier activity"}]);
   });
 }
 
@@ -1650,10 +1547,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await signed(page, "coach");
   const title = "TEST ONLY timed shooting " + randomUUID().slice(0, 8);
   const practiceID = await createShared(page, "practice", title);
-  for (const format of [12, 25, 25]) {
-    await page.getByRole("button", {name: "Add " + format + " minute shooting", exact: true}).click();
-    await expect(page.getByText(format + " minute shooting added to the plan.", {exact: true})).toBeVisible();
-  }
+  for (const format of [12, 25, 25] as const) await addShooting(page, format);
   await expect(page.getByRole("button", {name:"Record at a hoop"})).toHaveCount(3);
 
   const args = { p_team_id: fixture.team, p_session_id: practiceID };
@@ -1765,7 +1659,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
     ["25 minute shooting", "9/17 made · 52.9%", "8/16 made · 50%", "Left corner three"],
     ["12 minute shooting", "4/4 made · 100%", "4/4 made · 100%", "Top of the key"],
   ]) {
-    await viewer.locator(".practice-day li").filter({ has: viewer.getByText(name, {exact:true}) }).getByRole("button", { name: "View shooting results" }).first().click();
+    await viewer.locator(".practice-day li").filter({hasText:name}).getByRole("button", { name: "View shooting results" }).first().click();
     await expect(viewer.locator(".section-heading p").getByText(teamTotal, { exact: true })).toBeVisible();
     await expect(viewer.locator(".spot-drill .ledger-rows .section-heading").filter({hasText: player.name}).getByText(playerTotal, { exact: true })).toBeVisible();
     await viewer.getByRole("button", { name: "View shot chart for " + player.name, exact: true }).click();
@@ -1845,14 +1739,11 @@ test("signed manager keeps rejected corrections and restores a backed-up corrupt
   const title = "TEST ONLY correction and recovery " + randomUUID().slice(0, 8);
   const practice = await createShared(page, "practice", title);
   const args = { p_team_id: fixture.team, p_session_id: practice };
-  await page.getByLabel("Activity name", {exact: true}).fill("12 minute shooting");
-  await page.getByRole("button", {name: "Add activity", exact: true}).click();
-  await page.getByRole("button", { name: "Save to team", exact: true }).click();
-  await expect(page.getByText(/Saved to team/)).toBeVisible();
+  await addShooting(page, 12);
 
   const setup = await rpc("manager", "web_session_state", args);
   const player = setup.document.session.players[0];
-  const record = page.getByRole("button", { name: "Record at this hoop: 12 minute shooting, agenda item 1", exact: true });
+  const record = page.getByRole("button", { name: /^(?:Record|Resume) at a hoop$/ });
   await record.click();
   await page.getByRole("checkbox", { name: new RegExp(player.name) }).check();
   await page.getByRole("button", { name: "Start rotation 1" }).click();
@@ -1863,10 +1754,12 @@ test("signed manager keeps rejected corrections and restores a backed-up corrupt
   await correction.press("Enter");
   const makes = page.getByLabel("Makes", { exact: true });
   const apply = page.getByRole("button", { name: "Apply totals", exact: true });
-  await makes.fill("500");
+  await makes.fill("1001");
   await apply.click();
-  await expect(makes).toHaveValue("500");
-  await expect(page.locator(".spot-correction").getByRole("status")).toContainText("100 held entries");
+  await expect(makes).toHaveValue("1001");
+  await expect(page.locator(".spot-correction").getByRole("status")).toHaveText("Enter a whole number from 0 to 1,000.");
+  const rejected = await rpc("viewer","web_session_state",args);
+  expect(rejected.document.session.observations.some((row:{values:{attempts?:string}}) => row.values.attempts === "1")).toBe(false);
   await expect(save).toHaveAttribute("aria-disabled", "true");
   await makes.fill("2");
   await apply.click();
@@ -2038,8 +1931,7 @@ test("two staff marking the same activity can keep logging and correct the activ
   await signed(page, "coach");
   const title = "TEST ONLY activities " + randomUUID().slice(0, 8);
   await createShared(page, "practice", title);
-  await page.getByLabel("Activity name", {exact:true}).fill("Warm-up");
-  await page.getByRole("button", {name:"Add to plan",exact:true}).click();
+  await addActivity(page, "Warm-up");
   const first = page.getByRole("button", {name:"Mark done",exact:true});
   await expect(first).toBeVisible();
   const manager = await browser.newPage();
@@ -2059,6 +1951,7 @@ test("two staff marking the same activity can keep logging and correct the activ
   await expect(page.getByText("Warm-up marked done.")).toBeVisible();
   dispatch();
   await expect(manager.getByText("Activity was already logged.", {exact:true})).toBeVisible();
+  await manager.getByRole("button",{name:"Add activity",exact:true}).click();
   await manager.getByLabel("Activity name", {exact:true}).fill("Stretching");
   await manager.getByRole("button", {name:"Log as done",exact:true}).click();
   const actualRow = manager.locator(".practice-day li").filter({has:manager.getByText("Stretching",{exact:true})});
@@ -2085,7 +1978,7 @@ test("claimed hoop accepts phone taps through a delayed automatic save", async (
   await page.setViewportSize({width:390,height:844});
   await signed(page, "coach");
   const practice = await createShared(page, "practice", "TEST ONLY phone hoop " + randomUUID().slice(0,8));
-  await page.getByRole("button",{name:"Add 25 minute shooting",exact:true}).click();
+  await addShooting(page,25);
   await page.getByRole("button",{name:"Record at a hoop",exact:true}).click();
   await page.getByRole("checkbox").first().check();
   await page.getByRole("button",{name:"Start rotation 1",exact:true}).click();
