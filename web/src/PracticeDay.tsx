@@ -15,10 +15,11 @@ import { Notice } from "./ui.tsx";
 import { confirmAction } from "./Dialog.tsx";
 
 export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAddActivity, onSavePractice,
-  onOpenHoop, hoopNeedsSave, children, tallies }: {
+  onOpenHoop, hoopNeedsSave, children, tallies, reportStatus }: {
   session: Session;
   tallies?: ShootingTally[];
   ended?: boolean;
+  reportStatus?: ReactNode;
   onAddPlannedActivity?: (row: PlanItem) => Promise<boolean>;
   onAddActivity?: (name: string, planItemID?: string) => Promise<boolean>;
   onSavePractice?: (next: Session) => Promise<boolean>;
@@ -36,6 +37,15 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+  const report = useRef<HTMLElement>(null);
+  const printReport = () => {
+    const selected = report.current;
+    if (!selected) return;
+    selected.setAttribute("data-print-report", "");
+    const clear = () => selected.removeAttribute("data-print-report");
+    window.addEventListener("afterprint", clear, { once: true });
+    try { window.print(); } catch (error) { clear(); throw error; }
+  };
   const [editing, setEditing] = useState("");
   const [editedName, setEditedName] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -145,8 +155,9 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
   const labels = new Map<string, number>();
   for (const item of actual) labels.set(item.name, (labels.get(item.name) ?? 0) + 1);
   const sequence = new Map<string, number>();
-  return <section className="practice-day" aria-label={ended ? "Practice report" : "Practice activities"}>
+  return <section ref={report} className="practice-day" aria-label={ended ? "Practice report" : "Practice activities"}>
     <div className="section-heading"><h2>{ended ? "Practice report" : "Activities"}</h2>
+      {ended && <button type="button" onClick={printReport}>Print practice report</button>}
       {!ended && onAddPlannedActivity && <button type="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Close" : "Add activity"}</button>}
     </div>
     {!ended && adding && onAddPlannedActivity && <section aria-label="Add an activity">
@@ -161,7 +172,9 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
           <button key={t.id} type="button" disabled={busy} onClick={() => addPlan(t.name)}>Add {t.name}</button>)}
       </div>
     </section>}
-    {receipt && <p role="status">{receipt}</p>}
+    {ended && <p className="practice-print-date"><time dateTime={session.date}>{session.date}</time></p>}
+    {reportStatus}
+    {receipt && !ended && <p role="status">{receipt}</p>}
     {error && <Notice error>{error}</Notice>}
     {!ended && <>
       {!session.plan.length && !actual.length && <p>No activities yet.</p>}

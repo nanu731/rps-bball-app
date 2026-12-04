@@ -1182,10 +1182,8 @@ test("team results, recording, roster and saved plan sharing", async ({
   resultFails = false;
   officialShooting = false;
   await page.getByRole("button", { name: /^TEST ONLY A / }).click();
-  await expect(
-    page.getByText(/Recorded shooting from the linked published chart/),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Enter stats", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Enter stats", exact: true }))
+    .toHaveAttribute("aria-current", "page");
   await page
     .getByRole("button", { name: "Open stat sheet", exact: true })
     .click();
@@ -1396,11 +1394,16 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(
     page.getByText("Last: Test Player · Make · Right elbow", { exact: true }),
   ).toBeVisible();
+  expect((await saveHoop.boundingBox())!.y).toBeLessThan((await make.boundingBox())!.y);
   await saveHoop.click();
   await expect(
     page.getByText("Recover hoop entries", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Check hoop save", exact: true }).click();
+  const checkHoop = page.getByRole("button", { name: "Check hoop save", exact: true });
+  const bounds = await checkHoop.boundingBox();
+  const shootBounds = await make.boundingBox();
+  expect(bounds!.y).toBeLessThan(shootBounds!.y);
+  await checkHoop.click();
   await expect(
     page.getByText(hoopLabel + " saved to practice.", { exact: true }),
   ).toBeVisible({timeout: 12000});

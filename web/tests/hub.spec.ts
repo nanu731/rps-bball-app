@@ -40,7 +40,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       { api, user },
     );
     const players: {id:string; first_name:string; last_name:string; display_name:string; number:string; version:number}[] = [];
-    if (role === "player" || role === "owner") players.push({ id: "sample-player", first_name: "Sample", last_name: "Player", display_name: "Sample Player", number: "12", version: 1 });
+    if (role === "player" || role === "owner" || role === "coach") players.push({ id: "sample-player", first_name: "Sample", last_name: "Player", display_name: "Sample Player", number: "12", version: 1 });
     let hasRosterLink = role === "player";
     let approved = false, decisions = 0, holdList = view === "delayed list" || view === "stalled first load";
     let releaseList!: () => void;
@@ -48,6 +48,12 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
     let listStarted!: () => void;
     const waiting = new Promise<void>(resolve => { listStarted = resolve; });
     if (holdList) await page.clock.install();
+    if (role === "coach") {
+      for (let i = 1; i <= 15; i++) players.push({
+        id: "roster-player-" + i, first_name: "Fixture", last_name: "Player " + i,
+        display_name: "Fixture Player " + i, number: String(i + 30), version: 1,
+      });
+    }
     let accountLinked = false;
     const posts = [
       {
@@ -84,6 +90,15 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       if ((approved || view === "stalled first load") && name === "web_list_join_requests" && holdList) {
         listStarted();
         await delayed;
+      }
+      if (name === "web_save_roster_player") {
+        const args = request.postDataJSON();
+        expect(role).toBe("coach");
+        expect(args).toMatchObject({p_roster_id: "roster-player-15", p_expected_version: 1, p_jersey_number: "23"});
+        const saved = players.find(player => player.id === args.p_roster_id)!;
+        saved.number = args.p_jersey_number;
+        saved.version++;
+        return route.fulfill({json: saved.id, headers});
       }
       if (name === "team_link_player_account") {
         expect(role).toBe("owner");
@@ -147,7 +162,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
         games: [],
         roster_entries: [],
         roster_entry_revisions: [],
-        team_administrator_identities: [], team_memberships: ["member-a", "member-b"].map(user_id => ({user_id, status: "active"})), web_list_join_requests: [{ id:"request", user_id:"applicant", revision:approved?2:1, first_name:"Test", last_name:"Manager", requested_role:"manager", verified_email:"manager@example.invalid", current_verified_email:"manager@example.invalid", status:approved?"approved":"pending", confirmed_role:approved?"manager":null }],
+        team_administrator_identities: [], team_memberships: ["member-a", "member-b"].map(user_id => ({user_id, status: "active", web_role: user_id === "member-a" ? "coach" : null})), web_list_join_requests: [{ id:"request", user_id:"applicant", revision:approved?2:1, first_name:"Test", last_name:"Manager", requested_role:"manager", verified_email:"manager@example.invalid", current_verified_email:"manager@example.invalid", status:approved?"approved":"pending", confirmed_role:approved?"manager":null }],
         web_seasons: [],
         web_season_games: [],
         team_player_accounts: hasRosterLink ? [{player_id:"sample-player"}] : [],
@@ -188,6 +203,22 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await expect(grouping).toHaveCount(0);
       await goToTeamPage(page, "Settings");
       await expect(grouping).toBeVisible();
+      if (view === "owner") {
+        await expect(page.getByText("1 pending request", {exact:true})).toBeVisible();
+        const chunks = page.getByRole("group", {name:"Settings", exact:true}).getByRole("heading", {level:2});
+        await expect(chunks).toHaveText(["Team management", "Personal preferences"]);
+        await page.setViewportSize({width:320,height:800});
+        const zoom = await page.addStyleTag({content:":root { font-size: 200%; }"});
+        const menu = page.getByRole("button", {name:"Menu", exact:true});
+        const bounds = await menu.boundingBox();
+        expect(bounds && bounds.x + bounds.width).toBeLessThanOrEqual(320);
+        await menu.click();
+        await expect(page.getByRole("navigation", {name:"Team section"})).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeFocused();
+        await zoom.evaluate(style => style.remove());
+        await page.setViewportSize({width:1440,height:1000});
+      }
       await page.getByRole("button", {name: "Signup requests", exact: true}).click();
       const row = page.locator("#access-requests article").filter({hasText:"Test Manager"});
       if (view === "stalled first load") {
@@ -204,6 +235,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
         expect(decisions).toBe(0);
         return;
       }
+      if (view === "owner") await expect(row.getByText("Owner notification", {exact:true})).toBeVisible();
       const decline = row.getByRole("button", {name:"Decline request"});
       await decline.click();
       const declineDialog = page.getByRole("dialog", {name:"Decline Test Manager?"});
@@ -225,7 +257,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
           await recovery.getByRole("button", {name:"Check later"}).click();
           await expect(page.getByText(/Decision not yet confirmed for Test Manager/)).toBeVisible();
           await page.reload();
-          await expect(page.getByRole("heading", {name:"Verified signup requests"})).toBeVisible();
+          await expect(page.getByRole("region", {name:"Owner access requests"})).toBeVisible();
           await page.getByRole("button", {name:"Check approval status",exact:true}).click();
         } else {
           await recovery.getByRole("button", {name:"Check approval status",exact:true}).click();
@@ -258,6 +290,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       const member = page.getByLabel("Existing active member");
       const roleChoice = page.getByLabel("Permission preset");
       await member.selectOption("member-a");
+      await expect(page.getByText("Current role: coach", {exact:true})).toBeVisible();
       await roleChoice.selectOption("manager");
       await page.getByText("Advanced permissions", {exact:true}).click();
       const capability = page.getByLabel("Access to give or remove");
@@ -356,6 +389,35 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await expect(personal.getByRole("button", {name: "My stats", exact: true})).toHaveAttribute("aria-current", "page");
       await expect(personal.getByRole("navigation", {name: "Stats category"}).getByRole("button", {name: "Practice shot charts"})).toBeVisible();
       await goToTeamPage(page, "Roster");
+    } else if (role === "coach") {
+      await page.setViewportSize({width:390,height:844});
+      const row = page.getByRole("listitem").filter({hasText:"Fixture Player 15"});
+      const edit = row.getByRole("button",{name:"Edit Fixture Player 15"});
+      await edit.click();
+      await expect(row.getByLabel("First name")).toBeFocused();
+      await row.getByLabel("Jersey number").fill("23");
+      await row.getByRole("button",{name:"Save player",exact:true}).click();
+      await expect(row.getByRole("status")).toHaveText("Fixture Player 15 saved.");
+      await expect(row.getByRole("status")).toBeInViewport();
+      await expect(edit).toBeFocused();
+      await expect(row.getByText("#23",{exact:true})).toBeVisible();
+      await edit.click();
+      await row.getByRole("button", {name:"Cancel", exact:true}).click();
+      await expect(edit).toBeFocused();
+      await edit.click();
+      await row.getByLabel("Jersey number").fill("24");
+      await row.getByRole("button", {name:"Cancel", exact:true}).click();
+      await page.getByRole("button", {name:"Discard changes", exact:true}).click();
+      await expect(edit).toBeFocused();
+      await expect(row.getByText("#23",{exact:true})).toBeVisible();
+      await page.setViewportSize({width:320,height:800});
+      const zoom = await page.addStyleTag({content:":root { font-size: 200%; }"});
+      const name = await row.getByText("Fixture Player 15", {exact:true}).boundingBox();
+      const control = await edit.boundingBox();
+      expect(name?.width).toBeGreaterThan(100);
+      expect(control!.y).toBeGreaterThan(name!.y);
+      await zoom.evaluate(style => style.remove());
+      await page.setViewportSize({width:1440,height:1000});
     } else {
       await expect(page.getByRole("heading", { name: "No players yet" })).toBeVisible();
     }

@@ -64,7 +64,7 @@ export function PracticeEnd({ server, team, practice, date, status, canEnd, disa
   if (ended && !waiting.length) return null;
   const hoopStatus = !!waiting.length && <div role="status">
       <h3>Waiting for hoop saves</h3>
-      <p>{ended ? "This report shows the shots saved so far. It updates as each hoop checks in." :
+      <p>{ended ? "This report shows the shots saved so far. Check the live report for later hoop saves." :
         "These hoops may have shots waiting to save on another iPad. You can wait or end practice with the saved shots."}</p>
       <ul>{waiting.map(key => {
         const drill = parseShootingHoop(key)?.drill;

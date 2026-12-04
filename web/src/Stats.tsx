@@ -199,6 +199,8 @@ export function Stats({
       : null;
   const singleGame = selection.startsWith("game:");
   const rows = (box?.rows ?? []).filter((row) => row.gamesPlayed > 0 || (singleGame && row.didNotPlay));
+  const personalAverages = personal && !practice && rows.some(row => row.lines.length)
+    ? playerAverages(rows.flatMap(row => row.lines)) : null;
   const recorded = new Set(rows.map((row) => row.id));
   const averageRows = [
     ...rows,
@@ -266,6 +268,14 @@ export function Stats({
               setView(next);
             }} />}
         </header>
+        {personalAverages && <section className="personal-totals" aria-label="My published per-game averages">
+          <p>Per-game averages for selected games</p>
+          <dl>{([["PTS","Points"], ["REB","Rebounds"], ["AST","Assists"]] as const).map(([key,label]) => {
+            const {value, count} = personalAverages[key];
+            return <div key={key}><dt>{label}</dt><dd>{value == null ? "Not entered" :
+              <>{value.toFixed(1)} <small>· {count} of {data?.games.length} {data?.games.length === 1 ? "game" : "games"}</small></>}</dd></div>;
+          })}</dl>
+        </section>}
         {setup && (!personal || !!ownPlayer) && (
           <Tabs items={["Game stats", "Practice shot charts"]} label="Stats category" value={category}
             onChange={setCategory} />

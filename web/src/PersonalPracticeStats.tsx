@@ -83,8 +83,7 @@ export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
   const protocols = new Set(filtered.map(shot => shootingProtocol(parseShootingHoop(shot.hoop)?.drill)));
   const locations = [...new Set([...protocols].flatMap(drill => drill.rotations.flat().map(chartSpot)))];
   const {made, attempts: total} = shotCounts(filtered);
-  return <section aria-label="Practice shooting">
-    <div className="field-grid stats-filters">
+  const filters = <div className="field-grid stats-filters">
       {!player && <label className="field">Player
         <select value={shooter} onChange={e => setShooter(e.target.value)}>
           <option value="">All players</option>
@@ -104,9 +103,11 @@ export function PracticeShotCharts({ server, team, player, roster, onDenied }: {
           {dates.map(d => <option key={d}>{d}</option>)}
         </select>
       </label>
-    </div>
+    </div>;
+  return <section aria-label="Practice shooting">
+    {filtered.length > 0 && <p>{made}/{total} made · {shootingPercent(made, total)}</p>}
+    {filters}
     {filtered.length ? <>
-      <p>{made}/{total} made · {shootingPercent(made, total)}</p>
       <SpotChart key={[shooter, format, date].join(":")} name={name} locations={locations}
         shots={filtered.map(shot => ({ ...shot, spot: chartSpot(shot.spot) }))} />
     </> : <p>No practice shooting attempts for this selection.</p>}

@@ -1,6 +1,6 @@
 import { DialogBack, ActionDialog } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { entryError, id } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
 import { rosterDuplicate } from "./roster-import.ts";
@@ -135,6 +135,25 @@ export function Roster({
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [savedPlayer, setSavedPlayer] = useState<{ id: string; label: string } | null>(null);
+  const firstName = useRef<HTMLInputElement>(null);
+  const savedEdit = useRef<HTMLButtonElement>(null);
+  const restoreEditFocus = useRef(false);
+  const editOpener = useRef<HTMLButtonElement | null>(null);
+  const draftID = draft?.id;
+  useLayoutEffect(() => {
+    if (draftID) firstName.current?.focus();
+    else if (editOpener.current) {
+      editOpener.current.focus();
+      editOpener.current = null;
+    }
+  }, [draftID]);
+  useLayoutEffect(() => {
+    if (!busy && restoreEditFocus.current) {
+      restoreEditFocus.current = false;
+      savedEdit.current?.focus();
+    }
+  }, [busy]);
   const [retiring, setRetiring] = useState<RosterPlayer | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [profileId, setProfileId] = useState("");
@@ -195,10 +214,12 @@ export function Roster({
     return ()=>{current=false;};
   }, [team, server, actor, accessRevision]);
 
-  const edit = (player?: RosterPlayer) => {
+  const edit = (opener: HTMLButtonElement, player?: RosterPlayer) => {
+    editOpener.current = opener;
     setDiscarding(false);
     setError("");
     setMessage("");
+    setSavedPlayer(null);
     setDraft({
       id: player?.id ?? id(),
       version: player?.version ?? null,
@@ -258,7 +279,8 @@ export function Roster({
           );
       }
       setDraft(null);
-      setMessage(`${first} ${last} saved.`);
+      restoreEditFocus.current = true;
+      setSavedPlayer({ id: draft.id, label: `${first} ${last} saved.` });
       await Promise.all([read(), onSaved()]);
     } catch (problem) {
       fail(problem);
@@ -322,6 +344,7 @@ export function Roster({
               <label className="field">
                 First name
                 <input
+                  ref={firstName}
                   required
                   maxLength={49}
                   value={draft.first}
@@ -423,7 +446,7 @@ export function Roster({
             type="button"
             className="primary"
             disabled={!!busy || !!draft || !!retiring}
-            onClick={() => edit()}
+            onClick={event => edit(event.currentTarget)}
           >
             Add player
           </button>
@@ -485,13 +508,15 @@ export function Roster({
                 {data.can_edit && (
                   <div className="actions"><button
                     type="button"
+                    ref={savedPlayer?.id === player.id ? savedEdit : undefined}
                     aria-label={`Edit ${player.display_name}`}
                     disabled={!!busy || !!draft || !!retiring}
-                    onClick={() => edit(player)}
+                    onClick={event => edit(event.currentTarget, player)}
                   >
                     Edit
                   </button></div>
                 )}
+                {savedPlayer?.id === player.id && <p className="receipt" role="status">{savedPlayer.label}</p>}
                 {draft?.id === player.id && draft.version !== null && editor}
               </li>
             ))}

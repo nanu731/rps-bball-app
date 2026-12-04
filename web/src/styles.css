@@ -1987,7 +1987,13 @@ button {
 .roster-row .roster-avatar { width: 36px; height: 36px; }
 .roster-row .roster-number { color: var(--text); font: bold 1.25rem var(--display); }
 .roster-row > button, .roster-row > .actions button { color: var(--accent); border-color: transparent; background: transparent; }
-.roster-row > .roster-form { grid-column: 1 / -1; width: 100%; margin: 0 0 6px; }
+.roster-row > .roster-form, .roster-row > .receipt { grid-column: 1 / -1; width: 100%; margin: 0 0 6px; }
+@media (max-width: 360px) {
+  .roster-list .roster-row { grid-template-columns: minmax(0, 1fr); }
+  .roster-row > button.roster-profile-link { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) auto; gap: .4rem; }
+  .roster-row .roster-avatar { display: none; }
+  .roster-row > .actions, .roster-row > button:not(.roster-profile-link) { justify-self: start; }
+}
 @media (min-width: 720px) {
   .roster-form .field-grid { grid-template-columns: 1fr 1fr minmax(90px, .5fr); }
 }
@@ -2506,24 +2512,6 @@ a.team-action {
 .practice-agenda li p { margin: .3rem 0; line-height: 1.45; }
 .result-jumps { display: flex; flex-wrap: wrap; gap: 1rem; }
 .result-jumps a { display: inline-flex; align-items: center; min-height: 44px; }
-.box-context {
-  display: flex;
-  align-items: baseline;
-  gap: .625rem;
-  padding-block: .625rem;
-  border-top: 3px solid var(--accent);
-  border-bottom: 1px solid var(--border);
-}
-.box-context h3 { margin: 0; font: 700 clamp(1.1rem, 2vw, 1.5rem)/1.1 var(--display); overflow-wrap: anywhere; }
-.box-context time, .box-context span { font-size: .85rem; }
-.box-context time { color: var(--muted); }
-.box-context span { margin-left: auto; }
-.box-context strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) {
-  .box-context { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .125rem .5rem; }
-  .box-context time { grid-row: 2; }
-  .box-context span { grid-area: 1 / 2 / 3 / 3; align-self: center; }
-}
 #published-box-score, #published-shot-charts { scroll-margin-top: 1rem; }
 .published-results .section-heading { justify-content: flex-start; flex-wrap: wrap; }
 .published-results .section-heading h2 { margin-inline-end: auto; }
@@ -2619,8 +2607,9 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
 @media (max-width: 47.99rem) {
   .team-hub { display: block; }
   .team-rail { position: static; height: auto; border: 0; border-bottom: 1px solid var(--border); padding: .6rem 1rem; }
-  .rail-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0; }
-  .team-rail .rail-toggle { display: inline-flex; gap: .45rem; min-height: 44px; }
+  .rail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: 0; }
+  .rail-brand { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .team-rail .rail-toggle { display: inline-flex; gap: .45rem; min-height: 44px; margin-inline-start: auto; }
   .rail-menu { display: none; }
   .rail-menu.is-open { display: flex; gap: .4rem; padding: .75rem 0 .25rem; }
   .rail-menu nav + nav, .rail-profile { padding-top: .3rem; }
@@ -2833,3 +2822,19 @@ dialog.action-dialog {
 @keyframes menu-arrive { from {opacity:0;transform:translateY(-4px)} }
 .action-dialog .dialog-symbol { display:grid; place-items:center; width:2.5rem; height:2.5rem; margin-bottom:.8rem; border-radius:50%; background:var(--soft); color:var(--accent); font-weight:700; }
 .action-dialog.leaving::backdrop { animation:dialog-shade 100ms ease-in reverse both; }
+
+.court-free-throws { margin-block: .75rem 0; }
+.court-free-throws legend { font-weight: 650; }
+.personal-totals p { margin-block: 0 .4rem; color: var(--muted); }
+.personal-totals dl { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-block: 0 1rem; }
+.personal-totals dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media screen { .practice-print-date { display: none; } }
+@media print {
+  .skip { display: none !important; }
+  body:has(.practice-day[data-print-report]) :has(.practice-day[data-print-report])
+    > :not(:has(.practice-day[data-print-report])):not(.practice-day[data-print-report]),
+  .practice-day[data-print-report] button,
+  .practice-day[data-print-report] [role="alert"] { display: none !important; }
+}
+.hoop-save-action { margin-block: .5rem .75rem; }
+.hoop-save-action > button { min-height: 44px; }

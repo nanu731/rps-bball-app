@@ -1086,7 +1086,7 @@ function SharedTeam({
     [showSeasons, setShowSeasons] = useState(false),
     [manage, setManage] = useState(false),
     [showRequests, setShowRequests] = useState(false),
-    [members, setMembers] = useState<{ status: string; user_id: string }[]>([]),
+    [members, setMembers] = useState<{ status: string; user_id: string; web_role?: string | null }[]>([]),
     [requestedApplicants, setRequestedApplicants] = useState<string[] | null>(
       null,
     ),
@@ -1110,7 +1110,7 @@ function SharedTeam({
     [work, setWork] = useState<TeamWork[] | null>(null),
     [workIssue, setWorkIssue] = useState(false),
     [workRefresh, refreshWork] = useState(0),
-    [gameShortcut, setGameShortcut] = useState<"box" | "review" | null>(null),
+    [gameShortcut, setGameShortcut] = useState<"box" | "entry" | "review" | null>(null),
     [gameSearch, setGameSearch] = useState(""),
     [adminTarget, setAdminTarget] = useState(""),
     [adminCap, setAdminCap] = useState(""),
@@ -1377,9 +1377,9 @@ function SharedTeam({
         server.command<
           { user_id: string; email: string | null; phone: string | null }[]
         >(team.id, "team_administrator_identities", {}),
-        server.rows<{ status: string; user_id: string }>(
+        server.rows<{ status: string; user_id: string; web_role?: string | null }>(
           "team_memberships",
-          "status,user_id",
+          "status,user_id,web_role",
           { team_id: team.id },
           "user_id",
         ),
@@ -1465,7 +1465,7 @@ function SharedTeam({
       setMembers(
         await server.rows(
           "team_memberships",
-          "status,user_id",
+          "status,user_id,web_role",
           {
             team_id: team.id,
           },
@@ -1650,6 +1650,7 @@ function SharedTeam({
   const activeAdminTarget = members.some(m => m.user_id === adminTarget && m.status === "active");
   const targetIdentity = identities.find(person => person.user_id === adminTarget);
   const targetLabel = targetIdentity?.email ?? targetIdentity?.phone ?? ("Account " + adminTarget);
+  const targetMember = members.find(m => m.user_id === adminTarget);
   const rosterLabel = roster.find(player => player.id === linkedPlayer)?.name;
   const gameMatches = games.filter((g) => (g.opponent + " " + g.date).toLowerCase().includes(gameSearch.trim().toLowerCase()));
   const scrollPositions = useRef(new Map<string, number>());
@@ -1662,7 +1663,7 @@ function SharedTeam({
       setChartGame(null);
       setShowSeasons(false);
       setCreatingGame(false);
-      setManage(false); setShowRequests(false);
+      setManage(false); setShowRequests(false); setRequestedApplicants(null);
       scrollPositions.current.set(section, window.scrollY);
       if (next === "Game stats") { setGame(null); setGameShortcut(null); }
       setSection(next);
@@ -1706,19 +1707,7 @@ function SharedTeam({
       </aside>}
       <div id="team-content" className="hub-content" role="group" aria-label={destinations.find(([value]) => value === currentPage)?.[1] ?? section} tabIndex={-1} ref={mainContent}>
       {access && <div className="hub-context">{team.name}</div>}
-      {access && section === "Settings" && <section className="hub-utility">
-        <h1>Settings</h1>
-        <fieldset className="game-options"><legend>Appearance</legend>
-          {[["system", "Use device setting"], ["light", "Light"], ["dark", "Dark"]].map(([value, label]) =>
-            <label key={value}><input type="radio" name="appearance" value={value} checked={theme === value}
-              onChange={() => setTheme(value)} />{label}</label>)}
-        </fieldset>
-        {gameTools && <label><input type="checkbox" checked={assignmentNotices} onChange={(event) => {
-          setAssignmentNotices(event.target.checked);
-          rememberPreference(assignmentKey, event.target.checked ? "on" : "off");
-        }} /> Show my assignments shortcut on Announcements</label>}
-        {openDrafts && <button type="button" onClick={async () => { if (await navigationGuard.current()) openDrafts(); }}>Drafts on this device</button>}
-      </section>}
+      {access && section === "Settings" && <div className="hub-utility"><h1>Settings</h1></div>}
       {access && section === "My profile" && <section className="hub-utility personal-profile">
         <h1>My profile</h1>
         <div className="profile-identity">
@@ -1759,6 +1748,8 @@ function SharedTeam({
             history.replaceState(null, "", url);
             setShowRequests(!showRequests);
           }}>Signup requests</button>}
+          {!!requestedApplicants?.length && !showRequests &&
+            <p className="receipt">{requestedApplicants.length} pending {requestedApplicants.length === 1 ? "request" : "requests"}</p>}
           {access.is_owner && pendingReview && adminLocked && (
             <>
               <Notice>
@@ -1778,12 +1769,13 @@ function SharedTeam({
               </ReceiptDialog>}
             </>
           )}
-          {access.is_owner && (showRequests || manage) && <div hidden={!showRequests}>
+          {access.is_owner && <div hidden={!showRequests}>
             <OwnerApplications
               server={server}
               team={team.id}
               revision={access.access_revision}
               checkCount={reviewCheck}
+              visible={showRequests}
               onAuthority={setAccess}
               locked={busy || adminLocked}
               roster={roster}
@@ -1791,7 +1783,7 @@ function SharedTeam({
                 adminCommand(args.p_player_id ? "web_approve_linked_player" : "web_review_join_request", args,
                   args.p_approve ? `${person} approved as ${args.p_role}.` : `${person}’s request was declined.`, person)
               }
-              onRetry={(args) => adminCommand("web_retry_join_notice", args)}
+              onRetry={(args) => adminCommand("web_retry_join_notice", args, "")}
               onDenied={conceal}
               onKnown={setRequestedApplicants}
             />
@@ -1807,9 +1799,9 @@ function SharedTeam({
                       {identities.find((p) => p.user_id === m.user_id)?.email ??
                         identities.find((p) => p.user_id === m.user_id)
                           ?.phone ??
-                        "Verified contact unavailable"}
+                        "Account code " + m.user_id}
                     </strong>
-                    <small>{statusLabel(m.status)}</small>
+                    <small>{[statusLabel(m.status), m.web_role].filter(Boolean).join(" · ")}</small>
                   </div>
                   {m.status === "pending" &&
                     (!access.is_owner ||
@@ -1865,6 +1857,7 @@ function SharedTeam({
                 </label>
                 <section>
                   <h4>Team role permissions</h4>
+                  {targetMember && <p>Current role: {targetMember.web_role ?? "No role confirmed"}</p>}
                   <p>
                     Coaches and managers can plan practices, upload plans,
                     record and correct stats, and verify their own entries.
@@ -2070,6 +2063,19 @@ function SharedTeam({
           )}
         </section>
       )}
+      {access && section === "Settings" && <section className="hub-utility">
+        <h2>Personal preferences</h2>
+        <fieldset className="game-options"><legend>Appearance</legend>
+          {[["system", "Use device setting"], ["light", "Light"], ["dark", "Dark"]].map(([value, label]) =>
+            <label key={value}><input type="radio" name="appearance" value={value} checked={theme === value}
+              onChange={() => setTheme(value)} />{label}</label>)}
+        </fieldset>
+        {gameTools && <label><input type="checkbox" checked={assignmentNotices} onChange={(event) => {
+          setAssignmentNotices(event.target.checked);
+          rememberPreference(assignmentKey, event.target.checked ? "on" : "off");
+        }} /> Show my assignments shortcut on Announcements</label>}
+        {openDrafts && <button type="button" onClick={async () => { if (await navigationGuard.current()) openDrafts(); }}>Drafts on this device</button>}
+      </section>}
       {section === "Announcements" && !retained && assignmentNotices && work?.some(isAssignment) &&
         <button onClick={() => navigate("Game stats")}>View my assignments</button>}
       {gameTools && !creatingGame && !chartGame && !(game && section === "Game stats") && (section === "Published results" || section === "Game stats") && (
@@ -2332,7 +2338,19 @@ function SharedTeam({
                   type="button"
                   className="session-row"
                   key={g.id}
-                  onClick={() => {setGameShortcut(null);setGame(g);}}
+                  onClick={() => {
+                    const assigned = gameWork.get(g.id);
+                    if (!retained && assigned?.length === 1) void openWork(assigned[0]);
+                    else {
+                      let shortcut: "box" | "entry" | null = null;
+                      if (!retained && !assigned?.length && access.can_propose_stats) {
+                        if (!g.game_roster) shortcut = "entry";
+                        else if (g.box_user_id === actor && g.chart_user_id !== actor) shortcut = "box";
+                      }
+                      setGameShortcut(shortcut);
+                      setGame(g);
+                    }
+                  }}
                 >
                   <span className="session-title">
                     <strong>{g.opponent}</strong>
@@ -2370,7 +2388,7 @@ function SharedGame({
 }: {
   server: CoreServer;
   game: Game;
-  initialShortcut: "box" | "review" | null;
+  initialShortcut: "box" | "entry" | "review" | null;
   actor: string;
   access: Access;
   roster: Player[];
@@ -2406,7 +2424,7 @@ function SharedGame({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
-    [view, setView] = useState(initialShortcut === "review" ? "Review & history" : "Accepted summary"),
+    [view, setView] = useState(initialShortcut === "review" ? "Review & history" : initialShortcut === "entry" && access.can_propose_stats ? "Draft entry" : "Accepted summary"),
     [kind, setKind] = useState<Kind>("box_scores"),
     [editing, setEditing] = useState<Version | null>(null),
     [manual, setManual] = useState<Manual>({

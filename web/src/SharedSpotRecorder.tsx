@@ -630,6 +630,16 @@ export function SharedSpotRecorder({
           </details>
         )}
       </details>
+      {(!practiceEnded || batch) && (!signedOff || batch) && <div className="hoop-save-action capture-recovery">
+        {batch?.sent && !busy && <p role={failed ? "alert" : "status"}>
+          {notice || "Confirm the last save before recording more shots."}
+        </p>}
+        <button type="button" className="primary"
+          aria-disabled={!batch || busy || !deviceID || (needsDevice && !batch.sent)}
+          onClick={() => { if (batch && !busy) void save(batch); }}>
+          {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
+        </button>
+      </div>}
       {anotherRecorder && !practiceEnded && (
         <p>
           Another manager is recording at this hoop.
@@ -668,21 +678,12 @@ export function SharedSpotRecorder({
         ? "Practice has ended. Only hoops that started during practice can finish saving."
         : "Practice has ended. Confirm this hoop’s saved shots for the report."}</p>}
       <div className="capture-save capture-recovery">
-      <p role={failed && !busy ? "alert" : "status"}>
+      {!batch?.sent && <p role={failed && !busy ? "alert" : "status"}>
         {busy ? "Checking the hoop with the team…" : notice || (signedOff && !batch ? "This hoop’s shots are confirmed for the practice report." :
-          batch?.sent ? "Confirm the last save before recording more shots." :
           confirmed.length ? `Last confirmed hoop activity ${new Date(confirmed.at(-1)!.at).toLocaleString()}.` : "")}
-      </p>
+      </p>}
         {batch && <p>{shootingHoopLabel(batch.hoop)} · {batch.rows.length + (batch.following?.length ?? 0)} {batch.rows.length + (batch.following?.length ?? 0) === 1 ? "change" : "changes"} held on this tab.</p>}
       {batch && shareOnSave && <p>The report includes these changes once this hoop saves.</p>}
-      {(!practiceEnded || batch) && (!signedOff || batch) && <button
-        type="button"
-        className="primary"
-        aria-disabled={!batch || busy || !deviceID || (needsDevice && !batch.sent)}
-        onClick={() => { if (batch && !busy) void save(batch); }}
-      >
-        {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
-      </button>}
       {!recovery && !(accepted && needsDevice && !batch) && finishStatus && claims?.[key] && (!batch || batch.shareOnSave) && (!practiceEnded || !signedOff) && (
         <details key={signedOff ? "correct" : "finish"} open={(!!finishStatus.ended_at && !signedOff) || undefined}>
           <summary>{signedOff ? "Correct this hoop" : finishStatus.ended_at ? "Finish this hoop for the report" : "Finished before the last rotation?"}</summary>

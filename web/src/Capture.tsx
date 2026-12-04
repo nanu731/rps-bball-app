@@ -352,6 +352,33 @@ export function CaptureEntry({
                   <Icon name="undo" />
                   Undo last change
                 </button>
+                <fieldset className="entry-fields court-free-throws" disabled={blocked}>
+                  <legend>Free throws</legend>
+              <div className="actions">
+                <button
+                  type="button"
+                  disabled={
+                    blocked ||
+                    (team === "ours" && !selected) ||
+                    (correctedKind !== undefined && correctedKind !== "freeThrow")
+                  }
+                  onClick={() => void push("freeThrow", true)}
+                >
+                  Free throw made
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    blocked ||
+                    (team === "ours" && !selected) ||
+                    (correctedKind !== undefined && correctedKind !== "freeThrow")
+                  }
+                  onClick={() => void push("freeThrow", false)}
+                >
+                  Free throw missed
+                </button>
+              </div>
+                </fieldset>
                 {saveStatus}
                 {!saveStatus && <p role="status" className="capture-feedback">{captureStatus}</p>}
                 <p className="muted">
@@ -378,31 +405,6 @@ export function CaptureEntry({
                 <li key={entry.at}><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time> · {entry.note}</li>)}</ul>
             </details>}
             <fieldset className="entry-fields" disabled={blocked}>
-              <h3>Free throws</h3>
-              <div className="actions">
-                <button
-                  type="button"
-                  disabled={
-                    blocked ||
-                    (team === "ours" && !selected) ||
-                    (correctedKind !== undefined && correctedKind !== "freeThrow")
-                  }
-                  onClick={() => void push("freeThrow", true)}
-                >
-                  Free throw made
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    blocked ||
-                    (team === "ours" && !selected) ||
-                    (correctedKind !== undefined && correctedKind !== "freeThrow")
-                  }
-                  onClick={() => void push("freeThrow", false)}
-                >
-                  Free throw missed
-                </button>
-              </div>
               <div className="court-caption">
                 <span>Schematic half court · on the line counts as 2 points</span>
                 <span>{point ? "Location selected" : "Select a location"}</span>

@@ -315,6 +315,7 @@ export function OwnerApplications({
   team,
   revision,
   checkCount,
+  visible,
   onAuthority,
   roster,
   locked,
@@ -327,13 +328,14 @@ export function OwnerApplications({
   team: string;
   revision: number;
   checkCount: number;
+  visible: boolean;
   onAuthority: (access: Access) => void;
   roster: {id: string; name: string; number: string}[];
   locked: boolean;
   onReview: (args: Record<string, unknown>, person: string) => Promise<boolean>;
   onRetry: (args: Record<string, unknown>) => Promise<boolean>;
   onDenied: () => void;
-  onKnown: (users: string[]) => void;
+  onKnown: (users: string[] | null) => void;
 }) {
   const [rows, setRows] = useState<ApplicantReview[] | null>(null),
     [busy, setBusy] = useState(false),
@@ -348,11 +350,11 @@ export function OwnerApplications({
     generation = useRef(0),
     section = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (location.hash === "#access-requests") {
+    if (visible && location.hash === "#access-requests") {
       section.current?.focus({ preventScroll: true });
       section.current?.scrollIntoView({ behavior: "instant", block: "start" });
     }
-  }, []);
+  }, [visible]);
   const load = async () => {
     const n = ++generation.current,
       epoch = server.epoch;
@@ -380,6 +382,7 @@ export function OwnerApplications({
     } catch (e) {
       if (active.current && n === generation.current) {
         setError(entryError(e));
+        onKnown(null);
         if (
           e instanceof Error &&
           "code" in e &&
@@ -476,14 +479,11 @@ export function OwnerApplications({
       aria-label="Owner access requests"
     >
       <div className="section-heading">
-        <h3>Verified signup requests</h3>
+        <p className="muted">Check the applicant’s verified email and role.</p>
         <button type="button" disabled={busy} onClick={() => void load()}>
           {error ? "Retry loading signup requests" : "Refresh signup requests"}
         </button>
       </div>
-      <p>
-        Check the person and their role using their verified email before approving access.
-      </p>
       {error && <Notice error>{error}</Notice>}
       {noticeMessage && <p role="status">{noticeMessage}</p>}
       {!rows && !error && <PageSkeleton label="Loading signup requests" />}
@@ -494,9 +494,9 @@ export function OwnerApplications({
       )}
       {rows?.map((row) => (
         <article className="create-form" key={row.id}>
-          <h4>
+          <h3>
             {row.first_name} {row.last_name}
-          </h4>
+          </h3>
           <p>
             Requested <span className="request-value">{row.requested_role}</span> · <span className="request-value">{row.status}</span>
           </p>
@@ -508,50 +508,8 @@ export function OwnerApplications({
               Check the identity change before approval.
             </p>
           )}
-          <p>
-            {row.notification === "sent"
-              ? "Owner notification sent."
-              : row.notification_error
-                ? `Notification unavailable (${row.notification_error}). The request is still saved.`
-                : "Email notification pending or unconfirmed. Review does not depend on email."}
-          </p>
           {row.status === "pending" ? (
             <fieldset className="entry-fields" disabled={busy || locked || !!error}>
-              {row.notification !== "sent" && (
-                <div>
-                  {row.notification_error === "uncertain" && (
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={!!acknowledged[row.id]}
-                        onChange={(e) =>
-                          setAcknowledged({
-                            ...acknowledged,
-                            [row.id]: e.target.checked,
-                          })
-                        }
-                      />
-                      A prior email may have arrived. I accept that retrying
-                      could send a duplicate notification.
-                    </label>
-                  )}
-                  <button
-                    type="button"
-                    disabled={
-                      row.notification_error === "uncertain" &&
-                      !acknowledged[row.id]
-                    }
-                    onClick={() =>
-                      void notify(row, row.notification === "manual_review")
-                    }
-                  >
-                    {row.notification === "manual_review"
-                      ? "Allow notification retry"
-                      : "Check/send owner notification"}
-                  </button>
-                </div>
-              )}
-              <hr className="decision-rule" />
               <label className="field">
                 Role to approve
                 <select
@@ -618,6 +576,22 @@ export function OwnerApplications({
                   </div>
                 </ActionDialog>}
               </div>
+              {row.notification !== "sent" && (
+                <details>
+                  <summary>Owner notification</summary>
+                  <p>{row.notification_error ? "Email delivery needs attention. The request is saved." :
+                    "Email delivery is pending or unconfirmed. You can review the request now."}</p>
+                  {row.notification_error === "uncertain" && <label className="check">
+                    <input type="checkbox" checked={!!acknowledged[row.id]}
+                      onChange={(e) => setAcknowledged({ ...acknowledged, [row.id]: e.target.checked })} />
+                    A prior email may have arrived. Retrying could send a duplicate notification.
+                  </label>}
+                  <button type="button" disabled={row.notification_error === "uncertain" && !acknowledged[row.id]}
+                    onClick={() => void notify(row, row.notification === "manual_review")}>
+                    {row.notification === "manual_review" ? "Allow notification retry" : "Check/send owner notification"}
+                  </button>
+                </details>
+              )}
             </fieldset>
           ) : (
             <p>
@@ -626,6 +600,11 @@ export function OwnerApplications({
                 : "Request declined. No team permission was granted."}
             </p>
           )}
+          {row.status !== "pending" && <details>
+            <summary>Owner notification</summary>
+            <p>{row.notification === "sent" ? "The mail server accepted the notification. Inbox delivery is unverified." :
+              row.notification_error ? "Email delivery needs attention." : "Email delivery is pending or unconfirmed."}</p>
+          </details>}
         </article>
       ))}
     </section>

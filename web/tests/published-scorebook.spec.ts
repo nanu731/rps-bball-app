@@ -108,9 +108,12 @@ test("the printed scorebook contains only the selected published game or season"
   await boxJump.press("Enter");
   const publishedBox = page.getByRole("region", { name: "Published box score" });
   await expect(publishedBox).toBeFocused();
-  await expect(publishedBox.getByRole("heading", { name: "vs. TEST ONLY updated opponent" })).toBeVisible();
-  await expect(publishedBox.locator("time")).toHaveAttribute("datetime", "2037-01-02");
-  await expect(publishedBox.getByText("0 Team points")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "vs. TEST ONLY updated opponent", exact:true })).toHaveCount(1);
+  await expect(page.locator(".box-mast time")).toHaveAttribute("datetime", "2037-01-02");
+  await expect(page.locator(".box-mast .box-points strong")).toHaveText("0");
+  await expect(page.locator(".box-mast .box-points")).toContainText("Team points");
+  await expect(page.getByRole("combobox", {name:"Game", exact:true}).getByRole("option", {selected:true}))
+    .toHaveText("TEST ONLY updated opponent · 2037-01-02");
   const jump = page.getByRole("link", { name: "View shot chart", exact: true });
   await expect(page.locator(".published-court figcaption")).toContainText("0 of 1 field goals made");
   await page.getByRole("button", { name: "Opponent", exact: true }).click();
@@ -165,6 +168,8 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(row.getByRole("cell").nth(0)).toHaveText("2");
   await expect(row.getByRole("cell").nth(1)).toHaveText("4.0");
   await expect(row.getByRole("cell").nth(3)).toHaveText("2.0 (1g)");
+  const headline = stats.getByRole("region", { name: "My published per-game averages" });
+  await expect(headline.getByText("Assists", {exact:true}).locator("..")).toContainText("2.0 · 1 of 2 games");
   // Hold both the return visit and the focus refresh until their previous rows are inspected.
   for (const action of ["return", "focus"]) {
     if (action === "return") await goToTeamPage(page, "Announcements");

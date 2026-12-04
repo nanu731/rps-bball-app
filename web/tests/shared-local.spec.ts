@@ -2047,6 +2047,7 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   await signed(page, "coach");
   const title = "TEST ONLY finished practice " + randomUUID().slice(0, 8);
   await createShared(page, "practice", title);
+  await page.getByRole("button", {name:"Add activity", exact:true}).click();
   const activity = page.getByRole("textbox", { name: "Activity name", exact: true });
   await activity.fill("Stretches");
   await page.getByRole("button", { name: "Add to plan" }).click();
@@ -2058,13 +2059,14 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   await page.getByRole("button", { name: "Log as done" }).click();
   await page.getByRole("button", { name: "Add 12 minute shooting" }).click();
   await expect(page.getByRole("button", { name: "Record at a hoop" })).toBeVisible();
+  await page.getByRole("button", {name:"Add activity", exact:true}).click();
   await page.getByRole("button", { name: "Add 25 minute shooting" }).click();
   await expect(page.getByRole("button", { name: "Record at a hoop" })).toHaveCount(2);
 
   async function station(p: Page, role: string, number: number) {
     await signed(p, role);
     await openShared(p, title);
-    const row = p.locator(".practice-day li").filter({has: p.getByText("12 minute shooting", {exact:true})});
+    const row = p.locator(".practice-day li").filter({hasText:"12 minute shooting"});
     await row.getByRole("button", {name: /(?:Resume|Record) at a hoop/}).click();
     await p.locator(".station-setup select").first().selectOption("Hoop " + number);
     await p.getByRole("checkbox").nth(number - 1).check();
@@ -2097,6 +2099,25 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   await expect(report).toContainText("1/1 made · 100%");
   await expect(player.getByRole("region", {name:"Hoop saves"})).toContainText("Hoop 2");
   await expect(player.getByRole("button", {name:"Open hoop"})).toHaveCount(0);
+  const printReport = async () => {
+    await player.emulateMedia({media:"print"});
+    const printed = await player.evaluate(() => {
+      let text = "";
+      window.print = () => {
+        text = document.body.innerText;
+        window.dispatchEvent(new Event("afterprint"));
+      };
+      [...document.querySelectorAll("button")].find(button => button.textContent === "Print practice report")!.click();
+      return text;
+    });
+    await player.emulateMedia({media:"screen"});
+    return printed;
+  };
+  const partial = await printReport();
+  expect(partial).toContain("Waiting for hoop saves");
+  expect(partial).toContain("Hoop 2");
+  expect(partial).not.toMatch(/Skip to main content|Open hoop|Print practice report|logged\./);
+
   // A separate iPad signed into the same account cannot sign off the offline recorder’s queue.
   const otherDevice = await browser.newPage(tablet);
   await signed(otherDevice, "owner");
@@ -2115,6 +2136,9 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   await finish.click();
   await expect(report).toContainText("2/3 made · 66.7%", {timeout:15000});
   await expect(player.getByText("Waiting for hoop saves")).toHaveCount(0);
+  const finishedReport = await printReport();
+  expect(finishedReport).toContain("2/3 made · 66.7%");
+  expect(finishedReport).not.toContain("Waiting for hoop saves");
   await report.getByRole("button", {name:"View team shot chart"}).click();
   await expect(report.getByRole("table", {name:"All attempts by shooting spot"})).toContainText("66.7%");
   await report.getByRole("button", {name:"Back to totals"}).click();

@@ -2,7 +2,7 @@ import type { ShootingTally } from "./practice-tallies.ts";
 import { parseShootingHoop, shootingFormats, shootingOccurrence, shootingPlanName, type ShootingOccurrence } from "./practice-shooting.ts";
 import { PracticeDay } from "./PracticeDay.tsx";
 import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { Pair, PlanItem, Session, Template, Values } from "./domain.ts";
 import {
   completedActivity,
@@ -25,6 +25,7 @@ type PracticeProps = {
   tab: string;
   shared?: boolean;
   ended?: boolean;
+  reportStatus?: ReactNode;
   onAddPlannedActivity?: (row: PlanItem) => Promise<boolean>;
   onSavePractice?: (session: Session) => Promise<boolean>;
   canRecord?: boolean;

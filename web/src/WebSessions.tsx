@@ -1147,7 +1147,10 @@ export function WebSessions({
             <section
               aria-label={chartGame ? "Game shot charts" : "Team practices"}
             >
-              {!listedRows.length && <p>{chartGame ? "No shot charts for this game yet." : "No practices yet."}</p>}
+              {!listedRows.length && <>
+                <p>{chartGame ? "No shot charts for this game yet." : "No practices yet."}</p>
+                {!chartGame && !canCreate && <p>Shared plans and practice reports will appear here.</p>}
+              </>}
               {(chartGame ? [{heading:"", list:listedRows}] : [
                 {heading:"Open practices", list:listedRows.filter(row => !row.practice_ended_at)},
                 {heading:"Practice reports", list:listedRows.filter(row => row.practice_ended_at).reverse()},
@@ -1305,9 +1308,8 @@ export function WebSessions({
                 <>
                   {withClock.kind === "practice" ? (
                     <>
-                      {ended && endPractice}
                       <fieldset className="entry-fields" disabled={busy || !!pending}>
-                        <Practice key={scope} shared ended={ended} tallies={reply?.tallies}
+                        <Practice key={scope} shared ended={ended} reportStatus={ended ? endPractice : undefined} tallies={reply?.tallies}
                           session={displayed} onChange={s => change(recordedLabels(s))} templates={templates}
                           canEditPlan={canManagePractice && !ended} canRecord={!!canUseHoop && !ended}
                           tab={ended ? "Results" : "Plan"} provenance={entriesLabel}

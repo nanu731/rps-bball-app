@@ -68,6 +68,8 @@ export function Results({
   const scope = setupLoaded && !seasons.length ? "Game" :
     !games.length && seasons.length ? "Season" : preferredScope;
   const [data, setData] = usePageValue<ResultData | null>("game-results", null, scope + ":" + (scope === "Game" ? gameID : seasonID));
+  const reportedGame = scope === "Game" ? data?.games.find(game => game.id === gameID) : undefined;
+  const selectedGame = reportedGame ?? games.find(game => game.id === gameID);
   const gamesByDate = [...games].sort((a, b) => b.date.localeCompare(a.date));
   const generation = useRef(0),
     active = useRef(true);
@@ -181,20 +183,19 @@ export function Results({
     let current = true;
     setComparison(null);
     setComparisonNotice("");
-    const selected = games.find(g=>g.id===gameID);
-    if (myStats && scope==="Game" && selected && games.some(g=>g.id===comparisonID && g.date<selected.date)) {
+    if (myStats && scope==="Game" && selectedGame && games.some(g=>g.id===comparisonID && g.date<selectedGame.date)) {
       setComparisonNotice("Loading earlier published results…");
       server.command<ResultData>(team,"web_results",{p_game_id:comparisonID,p_season_id:null})
         .then(result=>{
           if(!current) return;
-          if(result.games.length!==1 || result.games[0].id!==comparisonID)
+          if(result.games.length!==1 || result.games[0].id!==comparisonID || result.games[0].date>=selectedGame.date)
             throw Error("The earlier game could not be verified.");
           summarizeResults(result,player);
           setComparison(finishedStatResults(result));setComparisonNotice("");
         }).catch(reason=>{if(current){setComparisonNotice(entryError(reason)); if(reason instanceof ServerError && ["401","403","42501"].includes(reason.code)) onDenied();}});
     }
     return ()=>{current=false;};
-  }, [team, player, myStats, scope, gameID, comparisonID]);
+  }, [team, player, myStats, scope, gameID, selectedGame?.date, comparisonID]);
   let totals: ReturnType<typeof summarizeResults> | null = null,
     box: ReturnType<typeof publishedBoxRows> | null = null,
     calculationError = "";
@@ -255,8 +256,6 @@ export function Results({
         </td>
       </tr>
     );
-  const reportedGame = scope === "Game" ? data?.games[0] : undefined;
-  const selectedGame = games.find(g => g.id === gameID);
   const earlierGames = selectedGame ? gamesByDate.filter(g=>g.date<selectedGame.date) : [];
   const compareEarlier = myStats && scope === "Game" && earlierGames.length > 0;
   const noPersonalRows = myStats && data && (data.versions.length > 0 || data.charts.length > 0) &&
@@ -319,11 +318,10 @@ export function Results({
             Game
             <select value={gameID} onChange={(e) => {setGameID(e.target.value);setComparisonID("");rememberPreference(prefs+":game",e.target.value);}}>
               <option value="">Choose a game</option>
-              {gamesByDate.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.opponent} · {g.date}
-                </option>
-              ))}
+              {gamesByDate.map((game) => {
+                const g = reportedGame?.id === game.id ? reportedGame : game;
+                return <option key={g.id} value={g.id}>{g.opponent} · {g.date}</option>;
+              })}
             </select>
           </label>
         )}
@@ -440,11 +438,6 @@ export function Results({
             {box && box.rows.length > 0 && (
               <>
                 <section id="published-box-score" tabIndex={-1} aria-label="Published box score">
-                  {reportedGame && nowFigures && <header className="box-context">
-                    <h3>vs. {reportedGame.opponent}</h3>
-                    <time dateTime={reportedGame.date}>{reportedGame.date}</time>
-                    <span><strong>{nowFigures.PTS ?? "–"}</strong> {player ? "Player points" : "Team points"}</span>
-                  </header>}
                   <GameBoxScore
                   rows={box.rows}
                   showHeading={false}
