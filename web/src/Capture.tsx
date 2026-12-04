@@ -85,7 +85,7 @@ export function CaptureEntry({
     setPoint(null);
     setIssue("");
   }, [blocked, confirmedChanges, correct]);
-  const period = s.quarter ?? (s.clock.configured ? s.clock.period : gamePeriods[0]);
+  const period = s.quarter ?? (s.clock.configured ? s.clock.period.replace(/^Period ([1-4])$/, "Quarter $1") : gamePeriods[0]);
   const nextPeriod = gamePeriods[gamePeriods.indexOf(period) + 1];
   const events = useMemo(() => currentEvents(s.changes), [s.changes]);
   const correction = events.find((e) => e.id === correct);

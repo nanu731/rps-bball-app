@@ -226,27 +226,16 @@ async function recovery(page: Page) {
   if (await summary.evaluate((e) => !e.parentElement?.hasAttribute("open")))
     await summary.click();
 }
-async function openGameCharts(page: Page) {
-  await goToTeamPage(page, "Games");
-  const gameRow = page
-    .getByRole("button")
-    .filter({ has: page.getByText(fixture.gameRow.opponent, { exact: true }) });
-  const publishedGame = page.getByRole("combobox", {
-    name: "Game",
-    exact: true,
-  });
-  await expect(gameRow.or(publishedGame)).toBeVisible();
-  if (await publishedGame.isVisible()) {
-    await publishedGame.selectOption(fixture.game);
-    await page
-      .getByRole("button", { name: "Browse game chart history", exact: true })
-      .click();
+const chartGames = new Map<string, string>();
+async function openGameCharts(page: Page, game?: string) {
+  if (game) {
+    await page.goto("/#team/" + fixture.team + "/chart/" + game);
     return;
   }
-  await gameRow.click();
-  await page
-    .getByRole("button", { name: "Game shot recording", exact: true })
-    .click();
+  await goToTeamPage(page, "Games");
+  await page.getByRole("button", {name: "Record stats", exact: true}).click();
+  await page.getByRole("button").filter({has: page.getByText(fixture.gameRow.opponent, {exact: true})}).click();
+  await page.getByRole("button", {name: "Game shot recording", exact: true}).click();
 }
 async function addShooting(page: Page, minutes: 12 | 25) {
   await page.getByRole("button", {name: "Add activity", exact: true}).click();
@@ -289,7 +278,7 @@ async function openShared(
     await expect(page.getByRole("heading",{name:dateHeading(date),exact:true})).toBeVisible();
     return;
   }
-  if (kind === "game") await openGameCharts(page);
+  if (kind === "game") await openGameCharts(page, chartGames.get(title));
   await page
     .getByRole("button", { name: new RegExp("^" + title + " ") })
     .click();
@@ -304,7 +293,9 @@ async function createShared(
   dateOverride?: string,
 ) {
   if (kind === "game") {
-    await openGameCharts(page);
+    const game = await testGame();
+    chartGames.set(title, game);
+    await openGameCharts(page, game);
     const form = page.getByRole("region", { name: "Set up shot recording" });
     await expect(form.or(page.getByRole("button", { name: "Add another shot chart" }))).toBeVisible();
     if (!(await form.isVisible())) await page.getByRole("button", { name: "Add another shot chart" }).click();
@@ -410,11 +401,13 @@ test("assigned recorder advances the quarter and saves a shared shot without a c
   const recorder = await browser.newPage({ viewport: { width: 1024, height: 590 }, hasTouch: true });
   await signed(recorder, "recorder");
   await openShared(recorder, title, "game");
+  await expect(recorder.getByText("Quarter 1", {exact: true})).toBeVisible();
   await recorder.getByRole("button", { name: "Next quarter" }).click();
   await recorder.getByRole("button", { name: "Confirm quarter change" }).click();
   await expect(recorder.getByText("Quarter 2", { exact: true })).toBeVisible();
+  await recorder.getByRole("group", {name: "Quick player selection"}).getByRole("button", {name: /Player A/}).click();
   await recorder.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
-  await recorder.getByRole("img", { name: /Schematic court/ }).tap({ position: { x: 150, y: 170 } });
+  await recorder.getByRole("img", { name: /Schematic court/ }).tap();
   await recorder.getByRole("button", { name: "3 points", exact: true }).tap();
   const make = recorder.getByRole("button", { name: "Make", exact: true });
   const miss = recorder.getByRole("button", { name: "Miss", exact: true });
@@ -556,7 +549,12 @@ test("dirty working buffer is never relabeled accepted when server visibility fa
   await signed(page);
   const title = "TEST ONLY visibility fallback " + randomUUID().slice(0, 8);
   const session = await createShared(page, "practice", title);
-  await assign(page);
+  const setup = await rpc("owner", "web_session_state", {p_team_id: fixture.team, p_session_id: session});
+  await sessionCommand("owner", "assign", session, null, {
+    recorder_user_id: fixture.actors.recorder.id,
+    clock_user_id: setup.session.clock_user_id,
+    assignment_revision: setup.session.assignment_revision,
+  });
   const original = await rpc("recorder", "web_session_state", {
     p_team_id: fixture.team,
     p_session_id: session,
@@ -572,25 +570,36 @@ test("dirty working buffer is never relabeled accepted when server visibility fa
   await sessionCommand("reviewer", "reopen", session);
   const recorder = await browser.newPage();
   await signed(recorder, "recorder");
+  // A previous version could leave an unsaved free-throw tally in this tab.
+  const backup = {...newSession("practice", title, original.session.session_date, original.document.session.players),
+    ...original.document.session, ft: {[player]: {made: "9", attempts: "9"}}};
+  await recorder.evaluate(({url, team, actor, draft}) => {
+    sessionStorage.setItem(`teamstats-web-session-buffer:${encodeURIComponent(url)}:${team}:${actor}`,
+      JSON.stringify({team, actor, session: draft}));
+  }, {url: fixture.apiRoot, team: fixture.team, actor: fixture.actors.recorder.id, draft: backup});
   await openShared(recorder, title);
-  await recorder
-    .getByRole("button", { name: "Free throws", exact: true })
-    .click();
-  await recorder.getByLabel("Free-throw makes", { exact: true }).fill("9");
+  await recovery(recorder);
+  await recorder.getByRole("button", {name: "Restore my unsaved entries"}).click();
+  await recorder.getByText("Earlier activity stats", {exact: true}).click();
+  await expect(recorder.getByRole("cell", {name: "9 / 9", exact: true})).toBeVisible();
   await sessionCommand("recorder", "submit", session);
   await sessionCommand("reviewer", "review", session, null, { approve: false });
   await sessionCommand("owner", "request_edit", session);
   await sessionCommand("reviewer", "reopen", session);
+  // All staff in the shared fixture can review. Feed the polling tab the real
+  // read-only projection to exercise a scope transition without changing team roles.
+  const accepted = await rpc("viewer", "web_session_state", {p_team_id: fixture.team, p_session_id: session});
+  expect(accepted.document_scope).toBe("accepted");
+  await recorder.route("**/rpc/web_session_state", route => route.fulfill({json: accepted}));
   await expect(
-    recorder
-      .locator(".session-banner")
-      .getByText("Shared with team", { exact: true }),
+    recorder.getByText(/The view has changed/),
   ).toBeVisible({
     timeout: 8000,
   });
   await expect(
     recorder.getByRole("cell", { name: "0 / 0", exact: true }),
   ).toBeVisible();
+  await expect(recorder.getByRole("cell", {name: "9 / 9", exact: true})).toHaveCount(0);
   await expect(
     recorder.getByRole("button", {
       name: "Save to team",
@@ -620,13 +629,9 @@ test("committed save with a lost reply reconciles after remount without duplicat
   await signed(page);
   const title = "TEST ONLY lost reply " + randomUUID().slice(0, 8);
   const session = await createShared(page, "practice", title);
-  await page.getByText("Practice notes", {exact: true}).click();
-  await page
-    .getByRole("textbox", {
-      name: "Practice instructions (optional)",
-      exact: true,
-    })
-    .fill("TEST ONLY retained protocol");
+  const activity = "TEST ONLY retained activity";
+  await page.getByRole("button", {name: "Add activity", exact: true}).click();
+  await page.getByRole("textbox", {name: "Activity name"}).fill(activity);
   let writes = 0;
   await page.route(
     "**/rpc/web_session_command",
@@ -640,18 +645,13 @@ test("committed save with a lost reply reconciles after remount without duplicat
     { times: 1 },
   );
   await page
-    .getByRole("button", { name: "Save to team", exact: true })
+    .getByRole("button", { name: "Add to plan", exact: true })
     .click();
   await expect.poll(() => writes).toBe(1);
-  await expect(
-    page.getByText(/We could not confirm whether this saved/),
-  ).toBeVisible();
-  await goToTeamPage(page, "Settings");
-  await page.getByRole("dialog", {name: "Leave without saving?"}).getByRole("button", {name:"Leave without saving"}).click();
-  await page.getByRole("button", { name: "Drafts on this device", exact: true }).click();
-  await page.getByRole("button", { name: "Team", exact: true }).click();
+  await expect(page.getByText("Save unconfirmed.", {exact: true})).toBeVisible();
+  await page.reload();
   await chooseSignedTeam(page, fixture.team);
-  await goToTeamPage(page, "Practices");
+  await page.getByRole("button", {name: "Recover saved entries"}).click();
   await page
     .getByRole("button", {
       name: "Check change status",
@@ -664,7 +664,7 @@ test("committed save with a lost reply reconciles after remount without duplicat
     p_session_id: session,
   });
   expect(saved.session.revision).toBe(2);
-  expect(saved.document.session.protocol).toBe("TEST ONLY retained protocol");
+  expect(saved.document.session.plan.map((row: {name: string}) => row.name)).toEqual([activity]);
   expect(writes).toBe(1);
   expect(
     await page.evaluate(() =>
@@ -1341,10 +1341,7 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
   await goToTeamPage(recorder, "Games");
   const work = recorder.getByRole("region", { name: "Team work" });
   await expect(work).toBeVisible();
-  const expand = work.getByRole("button", { name: "All assignments and reviews" });
-  if (await expand.isVisible()) await expand.click();
-  const assignment = work.getByRole("listitem").filter({ hasText: title });
-  await assignment.getByRole("button", { name: "Shot chart" }).click();
+  await work.getByRole("button", {name: new RegExp("^Resume shot chart for " + title)}).click();
   await expect(recorder.getByRole("heading", { name: title, exact: true })).toBeVisible();
   await recorder.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   await recorder.getByText("Private scratch notes", { exact: true }).click();
@@ -1354,7 +1351,7 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
   await recorder.getByText("Private scratch notes", { exact: true }).click();
   await recorder.context().setOffline(true);
   for (const result of ["Make", "Miss"]) {
-    await recorder.getByRole("img", { name: /Schematic court/ }).click({ position: { x: 130, y: 150 } });
+    await recorder.getByRole("img", { name: /Schematic court/ }).click();
     await recorder.getByRole("button", { name: result, exact: true }).click();
   }
   await expect(recorder.getByText(/Entries held on this tab for your account/)).toBeVisible();
@@ -1376,12 +1373,10 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
   expect(writes).toHaveLength(1);
 
   await recorder.context().setOffline(true);
-  await recorder.getByRole("img", { name: /Schematic court/ }).click({ position: { x: 130, y: 150 } });
+  await recorder.getByRole("img", { name: /Schematic court/ }).click();
   await recorder.getByRole("button", { name: "Make", exact: true }).click();
-  await recovery(page);
-  const refreshed = page.waitForResponse((r) => r.url().endsWith("/rpc/web_session_state"));
-  await page.getByRole("button", { name: "Reload saved entries", exact: true }).click();
-  expect((await refreshed).ok()).toBe(true);
+  await page.reload();
+  await openShared(page, title, "game");
   await assign(page, "owner");
   await recorder.context().setOffline(false);
   await recorder.getByRole("button", { name: "Check change status" }).click();
