@@ -1630,7 +1630,7 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   expect(before).not.toBeNull();
   await recorder.touchscreen.tap(before!.x + before!.width / 2, before!.y + before!.height / 2);
   await expect(recorder.getByText("2 made · 1 missed")).toBeVisible();
-  await recorder.getByRole("button", { name: "Undo", exact: true }).tap();
+  await recorder.getByRole("button", { name: /^Undo .*’s make$/ }).tap();
   await expect(recorder.getByText("1 made · 1 missed")).toBeVisible();
   await recorder.getByRole("button", { name: "Save hoop to practice" }).tap();
   await expect(recorder.getByText(/^Hoop 1 saved to practice/)).toBeVisible();
@@ -2220,7 +2220,7 @@ test("claimed hoop accepts phone taps through a delayed automatic save", async (
     await expect.poll(() => saving).toBe(true);
     await expect(make).toBeEnabled();
     await page.getByRole("button",{name:/^Miss for /}).click();
-    await page.getByRole("button",{name:"Undo",exact:true}).click();
+    await page.getByRole("button",{name:/^Undo .*’s miss$/}).click();
   } finally { release(); }
   await expect(page.getByRole("button",{name:"Save hoop to practice",exact:true})).toHaveAttribute("aria-disabled","true");
   await expect.poll(async () => {
@@ -2228,4 +2228,55 @@ test("claimed hoop accepts phone taps through a delayed automatic save", async (
     const rows = state.document.session.observations as {id:string, supersedes?:string,withdrawn?:boolean,values:{made?:string}}[];
     return rows.filter(r=>r.values.made !== undefined && !r.withdrawn && !rows.some(q=>q.supersedes===r.id)).map(r=>r.values.made);
   }).toEqual(Array(20).fill("1"));
+});
+
+test("phone drill recovery preserves signed hoop shots and the previous shooter on reopen", async ({browser, baseURL}) => {
+  const page = await browser.newPage({baseURL, viewport:{width:390,height:844}, hasTouch:true});
+  await signed(page, "recorder");
+  const practice = await createShared(page, "practice", "TEST ONLY recover shooter " + randomUUID().slice(0,8));
+  const button = (name: string) => page.getByRole("button",{name,exact:true});
+  const state = () => rpc("recorder","web_session_state",{p_team_id:fixture.team,p_session_id:practice});
+  for (const minutes of [12,25]) {
+    await button("Add activity").tap();
+    await button(`Add ${minutes} minute shooting`).tap();
+    const activity = page.locator(".practice-day li").filter({hasText:`${minutes} minute shooting`});
+    const open = () => activity.getByRole("button",{name:/(?:Record|Resume) at a hoop/}).tap();
+    await open();
+    const players = (await state()).document.session.players.slice(0,2);
+    for (const p of players) await page.getByRole("checkbox",{name:`#${p.number} ${p.name}`}).check();
+    const [first,last] = players;
+    await button("Set shooting order").tap();
+    await button(first.name).tap();
+    await button("Start rotation 1").tap();
+    await button("Make for " + first.name).tap();
+    await button("Next shooter").tap();
+    await expect(button(`Undo ${first.name}’s make`)).toBeVisible();
+    await button("Back to " + first.name).tap();
+    await expect(button("Make for " + first.name)).toBeFocused();
+    await button("Next shooter").tap();
+    await button("Miss for " + last.name).tap();
+    await button("Next shooter").tap();
+    await expect(page.getByRole("heading",{name:"Waiting for next rotation"})).toBeVisible();
+    await button("Back to " + last.name).tap();
+    await expect(button("Make for " + last.name)).toBeEnabled();
+    await button("Save hoop to practice").tap();
+    await expect(button("Save hoop to practice")).toHaveAttribute("aria-disabled","true");
+
+    const saved = await state();
+    const occurrence = saved.document.session.plan.find((row: {name:string}) => row.name === `${minutes} minute shooting`).id;
+    type Record = {id:string; supersedes?:string; withdrawn?:boolean; note:string; playerID:string; values:{made?:string}};
+    const attempts = (rows: Record[]) => rows.filter(row => row.note.includes(occurrence) &&
+        row.values.made !== undefined && !row.withdrawn && !rows.some(later=>later.supersedes===row.id))
+      .map(row=>[row.playerID,row.values.made]);
+    expect(attempts(saved.document.session.observations)).toEqual([[first.id,"1"],[last.id,"0"]]);
+    await button("Back to practice").tap();
+    await open();
+    await expect(button("Make for " + last.name)).toBeEnabled();
+    await button(`Undo ${last.name}’s miss`).tap();
+    await button("Save hoop to practice").tap();
+    await expect(button("Save hoop to practice")).toHaveAttribute("aria-disabled","true");
+    expect(attempts((await state()).document.session.observations)).toEqual([[first.id,"1"]]);
+    await button("Back to practice").tap();
+  }
+  await page.close();
 });

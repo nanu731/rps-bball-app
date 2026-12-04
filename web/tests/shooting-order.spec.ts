@@ -22,6 +22,7 @@ for (const minutes of [12, 25])
       </script>`,
         }),
       );
+      await page.setViewportSize({width:390,height:844});
       await page.goto(`/order-fixture?size=${size}&minutes=${minutes}`);
       const b = (name: string) =>
         page.getByRole("button", { name, exact: true });
@@ -37,12 +38,23 @@ for (const minutes of [12, 25])
       await page.reload();
       await expect(b("Make for Jordan")).toBeVisible();
       await b("Next shooter").click();
-      await b("Miss for " + (size === 3 ? "Bryce" : "Avery")).click();
+      await expect(b("Undo Jordan’s make")).toBeVisible();
+      await b("Back to Jordan").click();
+      await expect(b("Make for Jordan")).toBeFocused();
+      await b("Next shooter").click();
+      const next = size === 3 ? "Bryce" : "Avery";
+      await b("Miss for " + next).click();
       await b("Next shooter").click();
       if (size === 3) {
         await expect(b("Make for Avery")).toBeVisible();
         await b("Next shooter").click();
       }
+      await expect(page.getByRole("heading",{name:"Waiting for next rotation"})).toBeVisible();
+      await b("Back to Avery").click();
+      await page.reload();
+      await expect(b("Make for Avery")).toBeVisible();
+      await expect(b(`Undo ${next}’s miss`)).toBeVisible();
+      await b("Next shooter").click();
       await b("Next rotation").click();
       await expect(b("Make for Jordan")).toBeVisible();
       const shots = await page.evaluate(() =>

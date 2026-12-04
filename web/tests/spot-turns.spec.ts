@@ -37,7 +37,7 @@ test("shooters alternate spots, wait together and keep corrected run results", a
   await b("Make for " + other).click();
   await expect(b("Right short corner")).toHaveAttribute("aria-pressed", "true");
   await b("Miss for " + other).click();
-  await b("Undo").click();
+  await b(`Undo ${other}’s miss`).click();
   await expect(b("Right short corner")).toHaveAttribute("aria-pressed", "true");
   await b("Next shooter").click();
   await expect(b("Right elbow")).toHaveAttribute("aria-pressed", "true");

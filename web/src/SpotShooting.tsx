@@ -215,6 +215,7 @@ export function SpotShooting({
   const round = Number(phaseRecord?.values.count ?? 0);
   const index = Number(turnRecord?.values.count ?? 0);
   const shooter = group[index];
+  const previousShooter = group[index - 1];
   const shots = readShots(records, s.observations);
   const hoopShots = shots.filter((shot) => shot.hoop === hoop);
   const spots = rotations[round - 1] ?? [];
@@ -332,6 +333,18 @@ export function SpotShooting({
         : "No attempts at this hoop yet.")}
     </div>
   );
+  const backButton = previousShooter && (
+    <button type="button" onClick={() => {
+      const problem = append([turnAt(index - 1)]);
+      setMessage(problem || "");
+      if (problem) return;
+      focusAfterAdvance.current = true;
+      setSpot("");
+    }}>
+      Back to {previousShooter.name}
+    </button>
+  );
+  const lastShooter = last && s.players.find(player => player.id === last.playerID)?.name;
   const undoButton = (
     <button
       type="button"
@@ -341,11 +354,11 @@ export function SpotShooting({
         if (o) {
           if (append([withdraw(o)])) return;
           setSpot("");
-          setMessage("Last attempt removed.");
+          setMessage(`${lastShooter ?? "Player"} · ${last?.make ? "make" : "miss"} removed.`);
         }
       }}
     >
-      Undo
+      {last ? `Undo ${lastShooter ?? "player"}’s ${last.make ? "make" : "miss"}` : "Undo shot"}
     </button>
   );
   return (
@@ -554,6 +567,7 @@ export function SpotShooting({
                 {phoneSaveStatus && <p className="phone-save-status" role="status">{phoneSaveStatus}</p>}
                 <div className="turn-controls">
                   {undoButton}
+                  {backButton}
                   <button type="button" onClick={advance}>Next shooter</button>
                 </div>
                 {group[index+1] && (group.length > index+2
@@ -600,6 +614,7 @@ export function SpotShooting({
               <button type="button" className="primary" ref={focusAdvanceTarget} onClick={advance}>
                 {round === lastRotation ? "Finish this hoop" : "Next rotation"}
               </button>
+              {backButton}
               {undoButton}
               {lastAttemptStatus}
             </div>

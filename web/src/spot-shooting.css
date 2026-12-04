@@ -292,15 +292,8 @@
   .shared-shooting .drill-title h2 { font-size: 1.65rem; }
   .shared-shooting .drill-shooters {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "shooter shooter"
-      "count count"
-      "spot spot"
-      "actions actions"
-      "last undo"
-      "status status"
-      "upnext advance";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "shooter" "count" "spot" "actions" "last" "controls" "status" "upnext";
     align-items: center;
     gap: .4rem .6rem;
   }
@@ -312,9 +305,8 @@
   .shared-shooting .spot-actions { grid-area: actions; margin-block: .25rem; }
   .shared-shooting .spot-actions button { min-height: 72px; }
   .shared-shooting .drill-station .drill-last { grid-area: last; border: 0; }
-  .shared-shooting .turn-controls { display: contents; }
-  .shared-shooting .turn-controls > :first-child { grid-area: undo; justify-self: end; }
-  .shared-shooting .turn-controls > :last-child { grid-area: advance; }
+  .shared-shooting .turn-controls { grid-area: controls; }
+  .shared-shooting .turn-controls button { max-width: 100%; overflow-wrap: anywhere; }
   .shared-shooting .phone-save-status {
     display: block;
     grid-area: status;
