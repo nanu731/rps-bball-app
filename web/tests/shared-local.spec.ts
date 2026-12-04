@@ -2269,7 +2269,15 @@ test("phone drill recovery preserves signed hoop shots and the previous shooter 
         row.values.made !== undefined && !row.withdrawn && !rows.some(later=>later.supersedes===row.id))
       .map(row=>[row.playerID,row.values.made]);
     expect(attempts(saved.document.session.observations)).toEqual([[first.id,"1"],[last.id,"0"]]);
+    const exit = page.getByRole("dialog");
+    await expect(exit).toHaveCount(0);
+    await page.locator(".rail-head img").tap();
+    await expect(exit.getByRole("button",{name:"Stay here"})).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(exit).toHaveCount(0);
+    await expect(button("Make for " + last.name)).toBeEnabled();
     await button("Back to practice").tap();
+    await exit.getByRole("button",{name:"Leave recorder"}).tap();
     await open();
     await expect(button("Make for " + last.name)).toBeEnabled();
     await button(`Undo ${last.name}’s miss`).tap();
@@ -2277,6 +2285,7 @@ test("phone drill recovery preserves signed hoop shots and the previous shooter 
     await expect(button("Save hoop to practice")).toHaveAttribute("aria-disabled","true");
     expect(attempts((await state()).document.session.observations)).toEqual([[first.id,"1"]]);
     await button("Back to practice").tap();
+    await exit.getByRole("button",{name:"Leave recorder"}).tap();
   }
   await page.close();
 });

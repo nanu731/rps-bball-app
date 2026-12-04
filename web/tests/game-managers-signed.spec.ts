@@ -324,14 +324,15 @@ test("game results resume only the current signed recorder’s station", async (
   await button(box,"Quick entry").click();
   await button(box,"Record Assists: Not entered").click();
   await goToTeamPage(box,"Games");
-  const guard = box.getByRole("dialog", {name:"Leave without saving?"});
-  await guard.getByRole("button",{name:"Keep editing"}).click();
+  const guard = box.getByRole("dialog");
+  await expect(guard).toBeVisible();
+  await box.keyboard.press("Escape");
   await expect(guard).toHaveCount(0);
   await expect(button(box,"Record Assists: 1")).toBeVisible();
   await box.evaluate(hash => { location.hash = hash; }, `#team/${setup.team}/game/${dual.id}`);
   await expect(guard).toBeVisible();
   await box.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await guard.getByRole("button",{name:"Keep editing"}).click();
+  await guard.getByRole("button",{name:/^(Keep editing|Stay here)$/}).click();
   await expect(guard).toHaveCount(0);
   await expect(button(box,"Record Assists: 1")).toBeVisible();
   expect(new URL(box.url()).hash).toBe(`#team/${setup.team}/game/${game.id}`);
@@ -340,6 +341,8 @@ test("game results resume only the current signed recorder’s station", async (
   await button(box,"Save").click();
   expect((await boxSaved).ok()).toBe(true);
   await goToTeamPage(box,"Games");
+  await expect(guard.getByRole("button",{name:"Stay here"})).toBeFocused();
+  await guard.getByRole("button",{name:"Leave recorder"}).click();
   const gamePicker = box.getByRole("combobox", {name:"Game",exact:true});
   await gamePicker.selectOption(dual.id);
   await expect(button(box,"Resume box score")).toHaveCount(0);
@@ -377,6 +380,12 @@ test("game results resume only the current signed recorder’s station", async (
   await jersey(first).tap();
   await court.tap({position:{x:32,y:48}});
   await jersey(first).tap();
+  await expect(chart.getByRole("dialog")).toHaveCount(0);
+  await chart.locator(".rail-head").getByText("Rutgers Prep", {exact:true}).tap();
+  const chartGuard = chart.getByRole("dialog");
+  await expect(chartGuard.getByRole("button",{name:"Stay here"})).toBeFocused();
+  await chart.keyboard.press("Escape");
+  await expect(chartGuard).toHaveCount(0);
   await expect(make).toBeEnabled();
   await jersey(second).tap();
   await expect(make).toHaveAttribute("aria-disabled","true");
@@ -390,6 +399,7 @@ test("game results resume only the current signed recorder’s station", async (
   const receipt = `${second.name} · free throw make · Quarter 2 · Save confirmed`;
   await expect(chart.getByRole("status").filter({hasText:receipt})).toBeVisible();
   await goToTeamPage(chart,"Games");
+  await chartGuard.getByRole("button",{name:"Leave recorder"}).tap();
   await expect(chart.getByRole("combobox", {name:"Game",exact:true})).toHaveValue(game.id);
   const chartReopened = chart.waitForResponse(r => r.url().endsWith("/rpc/web_session_state") &&
     r.request().postDataJSON()?.p_session_id === chartID);

@@ -196,7 +196,19 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await expect(stats.getByText("1/1 made · 100%")).toBeVisible();
     }
     await expect(stats.getByLabel("Games included")).toHaveCount(0);
-    await goToTeamPage(page, "Announcements");
+    const brand = page.locator(".rail-head").getByRole("link", {name:/announcements/i})
+      .or(page.locator(".rail-head").getByRole("button", {name:/announcements/i}));
+    await expect(brand).toHaveCount(1);
+    if (role === "player") {
+      await brand.locator("img").click();
+    } else if (role === "manager") {
+      await brand.focus();
+      await brand.press("Enter");
+    } else {
+      await brand.getByText("Rutgers Prep", {exact:true}).click();
+    }
+    await expect(page.getByRole("heading", {name:"Test announcement"})).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     if (role === "owner") {
       await goToTeamPage(page, "Games");
       const grouping = page.getByRole("button", {name: "Game seasons"});
