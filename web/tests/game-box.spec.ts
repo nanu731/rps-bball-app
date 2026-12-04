@@ -113,8 +113,8 @@ test("court entry updates the same player's box score once and Undo reverses it"
   await expect(row.getByRole("cell").nth(4)).toHaveAccessibleName("1/1");
   await expect(row.getByRole("cell").nth(6)).toHaveAccessibleName("0/1");
   await b("Court").click();
-  await b("Undo last change").click();
-  await b("Undo last change").click();
+  await b("Undo TEST ONLY Player A’s free throw miss").click();
+  await b("Undo TEST ONLY Player A’s 3-point make").click();
   await b("Game results").click();
   await expect(row.getByRole("cell").nth(2)).toHaveAccessibleName("1");
   await expect(row.getByRole("cell").first()).toHaveAccessibleName("–");

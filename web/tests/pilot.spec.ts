@@ -148,6 +148,7 @@ test("court locations automatically select shot value, with manual override and 
 test("game court provisional selection, explicit value, FT, correction Undo and optional quarters", async ({
   page,
 }) => {
+  await page.setViewportSize({width:1024,height:768});
   await demo(page);
   await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
   await expect(
@@ -156,6 +157,23 @@ test("game court provisional selection, explicit value, FT, correction Undo and 
   await page
     .getByRole("img", { name: /Schematic court/ })
     .click({ position: { x: 120, y: 150 } });
+  const players = page.getByRole("group",{name:"Quick player selection"});
+  const first = players.getByRole("button",{name:/Player A/});
+  const second = players.getByRole("button",{name:/Player B/});
+  const make = page.getByRole("button",{name:"Make",exact:true});
+  await first.click();
+  await expect(make).toBeEnabled();
+  const jerseyInput = page.getByRole("searchbox",{name:"Find jersey"});
+  const jersey = (await first.locator("strong").innerText()).slice(1);
+  await jerseyInput.fill(jersey);
+  await jerseyInput.press("Enter");
+  await expect(make).toBeEnabled();
+  await second.click();
+  await expect(make).toBeDisabled();
+  await expect(page.getByRole("status").filter({hasText:"Choose a shot location for TEST ONLY Player B."})).toBeVisible();
+  await first.click();
+  await expect(page.getByRole("status").filter({hasText:"Choose a shot location for TEST ONLY Player A."})).toBeVisible();
+  await page.getByRole("img", { name: /Schematic court/ }).click({position:{x:120,y:150}});
   await page.getByRole("button", { name: "3 points", exact: true }).click();
   await page.getByRole("button", { name: "Make", exact: true }).click();
   await expect(
@@ -168,16 +186,15 @@ test("game court provisional selection, explicit value, FT, correction Undo and 
     page.getByText("TEST ONLY Player A · FT miss", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("Free throw missed · saved.", { exact: true }),
+    page.getByRole("status").filter({hasText:"TEST ONLY Player A · free throw miss · Quarter 1 · Saved in this browser"}),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Undo last change", exact: true })
-    .click();
+  await second.click();
+  await page.getByRole("button", { name: "Undo TEST ONLY Player A’s free throw miss", exact: true }).click();
   await expect(
     page.getByText("TEST ONLY Player A · FT miss", { exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByText("Last change undone.", { exact: true }),
+    page.getByRole("status").filter({hasText:"Undid TEST ONLY Player A · free throw miss · Quarter 1 · Saved in this browser"}),
   ).toBeVisible();
   await expect(page.getByText("Quarter 1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Next quarter" }).click();
@@ -1258,7 +1275,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Undo last change", exact: true })
+    .getByRole("button", { name: /^Undo .*’s free throw make$/ })
     .click();
   await expect(
     page.getByText("No shots recorded for our players yet."),

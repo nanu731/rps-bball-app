@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Capture, Session, Template, Values } from "./domain.ts";
+import type { Capture, Change, Session, Template, Values } from "./domain.ts";
 import {
   entryError,
   id,
@@ -7,6 +7,7 @@ import {
   gamePeriods,
   currentEvents,
   recordChange,
+  lastUndoableChange,
   undoChange,
   count,
   validatePair,
@@ -71,7 +72,8 @@ export function CaptureEntry({
     [note, setNote] = useState(""),
     [correct, setCorrect] = useState<string | null>(null),
     [issue, setIssue] = useState(""),
-    [captureStatus, setCaptureStatus] = useState(""),
+    [selectionNotice, setSelectionNotice] = useState(""),
+    [captureReceipt, setCaptureReceipt] = useState<{ change: Change; status: string } | null>(null),
     [eventValues, setEventValues] = useState<Values>({});
   const correctionAttempt = useRef<{ event: string; change: string } | null>(null);
   useEffect(() => {
@@ -93,25 +95,47 @@ export function CaptureEntry({
   const selected = shooters.find((p) => p.id === player);
   const shotDisabled = blocked || !point || (team === "ours" && !selected) ||
     (correctedKind !== undefined && correctedKind !== "shot");
+  const chooseShooter = (next: Session["players"][number]) => {
+    setIssue("");
+    if (next.id === player) return;
+    setPlayer(next.id);
+    setPoint(null);
+    setSelectionNotice(`Choose a shot location for ${next.name}.`);
+  };
+  const chooseTeam = (next: typeof team) => {
+    if (next === team) return;
+    setTeam(next);
+    setPoint(null);
+    setSelectionNotice(`Choose a shot location for ${next === "opponent" ? "the opponent" : selected?.name ?? "our team"}.`);
+  };
   const choosePoint = (p: { x: number; y: number }) => {
     setPoint(p);
     setValue(shotValueAt(p));
+    setSelectionNotice("");
   };
-  const saveChange = async (
-    changes: Session["changes"],
-    confirmation: string,
-  ) => {
-    setCaptureStatus("Saving change…");
-    const saved = await save({ ...s, changes });
-    setCaptureStatus(
-      saved === "held" ? "Recorded on this tab. Reconnect and check your held entries."
-        : saved ? confirmation
-        : "Save could not be confirmed. Check the save message.",
-    );
-    return saved;
+  const shooterName = (entry: Capture) => entry.team === "opponent" ? "Opponent" :
+    s.players.find(p => p.id === entry.playerID)?.name ?? "Player unavailable";
+  const outcome = (entry: Capture) => entry.kind === "event" ? entry.label :
+    `${entry.kind === "freeThrow" ? "free throw" : `${entry.value}-point`} ${entry.made === null ? "unanswered" : entry.made ? "make" : "miss"}`;
+  const undoTarget = lastUndoableChange(s.changes);
+  const undoEvent = undoTarget?.after ?? undoTarget?.before;
+  const lastChange = captureReceipt?.change ?? s.changes.at(-1);
+  const receiptEvent = lastChange?.undoOf ? lastChange.before ?? lastChange.after : lastChange?.after ?? lastChange?.before;
+  const receiptStatus = shared && confirmedChanges?.some(change => change.id === lastChange?.id)
+    ? "Save confirmed" : captureReceipt?.status ?? (shared ? "Save unconfirmed" : "Saved in this browser");
+  const saveChange = async (changes: Session["changes"]) => {
+    const change = changes.at(-1)!;
+    setCaptureReceipt({change, status: "Saving…"});
+    let saved: boolean | "held" = false;
+    try {
+      saved = await save({ ...s, changes });
+      return saved;
+    } finally {
+      setCaptureReceipt({change, status: saved === "held" ? "Held on this tab" :
+        saved ? shared ? "Save confirmed" : "Saved in this browser" : "Save unconfirmed"});
+    }
   };
   const push = async (kind: Capture["kind"], made: boolean | null) => {
-    setCaptureStatus("");
     try {
       if (team === "ours" && !selected)
         throw Error("Choose a player from this practice or game first.");
@@ -160,37 +184,31 @@ export function CaptureEntry({
         period: prior?.period ?? period,
         clock: prior?.clock ?? null,
       };
-      const confirmation = prior
-        ? "Correction saved."
-        : kind === "event"
-          ? "Event saved."
-          : `${kind === "freeThrow" ? "Free throw" : `${value}-point shot`} ${made ? "made" : "missed"} · saved.`;
       const changes = recordChange(s.changes, e);
       if (shared && prior) correctionAttempt.current = { event: prior.id, change: changes.at(-1)!.id };
       if (shared && kind === "shot") setPoint(null);
-      if (await saveChange(changes, confirmation)) {
+      if (await saveChange(changes)) {
         correctionAttempt.current = null;
         setPoint(null);
         setCorrect(null);
         setIssue("");
       }
     } catch (e) {
-      setCaptureStatus("");
       setIssue(entryError(e));
     }
   };
   const undoLast = async () => {
+    if (blocked || !undoTarget) return;
     setIssue("");
-    setCaptureStatus("");
     try {
-      await saveChange(undoChange(s.changes), "Last change undone.");
+      await saveChange(undoChange(s.changes));
     } catch (e) {
-      setCaptureStatus("");
       setIssue(entryError(e));
     }
   };
   const chooseCorrection = (e: Capture) => {
     correctionAttempt.current = null;
+    setSelectionNotice("");
     setCorrect(e.id);
     setTeam(e.team);
     setPlayer(e.playerID ?? "");
@@ -240,20 +258,14 @@ export function CaptureEntry({
                 <button
                   type="button"
                   aria-pressed={team === "ours"}
-                  onClick={() => {
-                    setTeam("ours");
-                    setPoint(null);
-                  }}
+                  onClick={() => chooseTeam("ours")}
                 >
                   Our team
                 </button>
                 <button
                   type="button"
                   aria-pressed={team === "opponent"}
-                  onClick={() => {
-                    setTeam("opponent");
-                    setPoint(null);
-                  }}
+                  onClick={() => chooseTeam("opponent")}
                 >
                   Opponent
                 </button>
@@ -267,7 +279,7 @@ export function CaptureEntry({
                         if (event.key !== "Enter") return;
                         event.preventDefault();
                         const exact = shooters.filter((p) => p.number === quickJersey.trim());
-                        if (exact.length === 1) { setPlayer(exact[0].id); setQuickJersey(""); setPoint(null); }
+                        if (exact.length === 1) { chooseShooter(exact[0]); setQuickJersey(""); }
                         else setIssue(exact.length > 1 ? "More than one player has this jersey. Select the player by name." : "No player has that jersey.");
                       }} />
                   </label>
@@ -281,10 +293,7 @@ export function CaptureEntry({
                         type="button"
                         key={p.id}
                         aria-pressed={player === p.id}
-                        onClick={() => {
-                          setPlayer(p.id);
-                          setPoint(null);
-                        }}
+                        onClick={() => chooseShooter(p)}
                       >
                         <strong>#{p.number}</strong>
                         <small>{p.name}</small>
@@ -308,6 +317,7 @@ export function CaptureEntry({
               <div className="court-commit">
                 {shared && <strong>{team === "opponent" ? "Opponent" :
                   selected ? `#${selected.number} ${selected.name}` : "Choose a player"}</strong>}
+                {selectionNotice && <p className="capture-feedback" role="status">{selectionNotice}</p>}
                 <fieldset className="entry-fields segmented" disabled={blocked}>
                   <button
                     type="button"
@@ -346,11 +356,11 @@ export function CaptureEntry({
                 </div>
                 <button
                   type="button"
-                  disabled={blocked || !s.changes.length}
+                  disabled={blocked || !undoEvent}
                   onClick={() => void undoLast()}
                 >
                   <Icon name="undo" />
-                  Undo last change
+                  {undoEvent ? `Undo ${undoTarget?.before ? "correction to " : ""}${shooterName(undoEvent)}’s ${outcome(undoEvent)}` : "Undo shot"}
                 </button>
                 <fieldset className="entry-fields court-free-throws" disabled={blocked}>
                   <legend>Free throws</legend>
@@ -379,8 +389,9 @@ export function CaptureEntry({
                 </button>
               </div>
                 </fieldset>
+                <p role="status" aria-atomic="true" className="capture-feedback">{receiptEvent &&
+                  `${lastChange?.undoOf ? "Undid " : lastChange?.before ? "Corrected " : ""}${shooterName(receiptEvent)} · ${outcome(receiptEvent)} · ${receiptEvent.period} · ${receiptStatus}`}</p>
                 {saveStatus}
-                {!saveStatus && <p role="status" className="capture-feedback">{captureStatus}</p>}
                 <p className="muted">
                   {team === "opponent"
                     ? "Make or Miss updates the opponent shot chart."

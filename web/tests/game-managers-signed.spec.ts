@@ -350,6 +350,7 @@ test("game results resume only the current signed recorder’s station", async (
   expect(boxWrites).toBe(1);
 
   const chart = await signed("clock");
+  await chart.setViewportSize({width:1024,height:768});
   await openResults(chart, game);
   await expect(button(chart,"Resume box score")).toHaveCount(0);
   await button(chart,"Resume shot chart").click();
@@ -358,13 +359,36 @@ test("game results resume only the current signed recorder’s station", async (
   await button(chart,"Create team shot chart").click();
   const chartReply = await chartCreated;
   expect(chartReply.ok()).toBe(true);
-  const chartID = (await chartReply.json()).session.id;
+  const createdChart = await chartReply.json();
+  const chartID = createdChart.session.id;
+  const [first, second] = createdChart.document.session.players.filter((p: {id:string}) => players.includes(p.id));
+  const shooterPicker = chart.getByRole("group",{name:"Quick player selection"});
+  const jersey = (p: {name:string}) => shooterPicker.getByRole("button").filter({hasText:p.name});
+  const make = button(chart,"Make");
+  const court = chart.locator(".capture-layout svg.court");
+  await button(chart,"Next quarter").tap();
+  const quarterSaved = chart.waitForResponse(r => r.url().endsWith("/rpc/web_session_command") &&
+    r.request().postDataJSON()?.p_document?.session?.quarter === "Quarter 2");
+  await button(chart,"Confirm quarter change").tap();
+  expect((await quarterSaved).ok()).toBe(true);
+  await expect(chart.getByText("Quarter 2",{exact:true})).toBeVisible();
   let chartWrites = 0;
   chart.on("request", r => { if (r.url().endsWith("/rpc/web_session_command")) chartWrites++; });
-  await chart.getByRole("group", {name:"Quick player selection"}).getByRole("button").first().click();
+  await jersey(first).tap();
+  await court.tap({position:{x:32,y:48}});
+  await jersey(first).tap();
+  await expect(make).toBeEnabled();
+  await jersey(second).tap();
+  await expect(make).toHaveAttribute("aria-disabled","true");
+  await expect(chart.getByRole("status").filter({hasText:`Choose a shot location for ${second.name}.`})).toBeVisible();
   const chartSaved = chart.waitForResponse(r => r.url().endsWith("/rpc/web_session_command"));
-  await button(chart,"Free throw made").click();
-  expect((await chartSaved).ok()).toBe(true);
+  await button(chart,"Free throw made").tap();
+  const recorded = await chartSaved;
+  expect(recorded.ok()).toBe(true);
+  const original = (await recorded.json()).document.session.changes[0];
+  expect(original.after).toMatchObject({playerID:second.id,kind:"freeThrow",made:true,period:"Quarter 2"});
+  const receipt = `${second.name} · free throw make · Quarter 2 · Save confirmed`;
+  await expect(chart.getByRole("status").filter({hasText:receipt})).toBeVisible();
   await goToTeamPage(chart,"Games");
   await expect(chart.getByRole("combobox", {name:"Game",exact:true})).toHaveValue(game.id);
   const chartReopened = chart.waitForResponse(r => r.url().endsWith("/rpc/web_session_state") &&
@@ -373,6 +397,17 @@ test("game results resume only the current signed recorder’s station", async (
   expect((await chartReopened).ok()).toBe(true);
   await expect(chart.getByText(/1 entries · 1 recorded points/)).toBeVisible();
   expect(chartWrites).toBe(1);
+  await expect(chart.getByRole("status").filter({hasText:receipt})).toBeVisible();
+  await jersey(first).tap();
+  const undo = chart.waitForResponse(r => r.url().endsWith("/rpc/web_session_command"));
+  await button(chart,`Undo ${second.name}’s free throw make`).tap();
+  const undoReply = await undo;
+  expect(undoReply.ok()).toBe(true);
+  expect((await undoReply.json()).document.session.changes.at(-1)).toMatchObject({
+    undoOf:original.id,eventID:original.eventID,after:null,
+  });
+  await expect(chart.getByRole("status").filter({hasText:"Undid " + receipt})).toBeVisible();
+  expect(chartWrites).toBe(2);
 
   await openResults(owner, dual);
   await expect(button(owner,"Resume box score")).toBeVisible();

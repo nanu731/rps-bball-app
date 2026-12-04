@@ -461,11 +461,12 @@ export function recordChange(changes: Change[], event: Capture): Change[] {
   currentEvents(next);
   return next;
 }
-export function undoChange(changes: Change[]): Change[] {
+export function lastUndoableChange(changes: Change[]): Change | undefined {
   const undone = new Set(changes.flatMap((c) => (c.undoOf ? [c.undoOf] : [])));
-  const last = [...changes]
-    .reverse()
-    .find((c) => !c.undoOf && !undone.has(c.id));
+  return [...changes].reverse().find(c => !c.undoOf && !undone.has(c.id));
+}
+export function undoChange(changes: Change[]): Change[] {
+  const last = lastUndoableChange(changes);
   if (!last) throw Error("No remaining change to undo.");
   const events = currentEvents(changes);
   const before = events.find((e) => e.id === last.eventID) ?? null;

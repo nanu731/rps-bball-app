@@ -549,7 +549,7 @@ test("assigned recorder advances the quarter and saves a shared shot without a c
     recorder.getByText(/Player A · FT miss/, { exact: false }),
   ).toBeVisible();
   await recorder
-    .getByRole("button", { name: "Undo last change", exact: true })
+    .getByRole("button", { name: /^Undo .*’s free throw miss$/ })
     .click();
   await expect(recorder.getByText(/Saved to team/)).toBeVisible();
   const after = await rpc("recorder", "web_session_state", {
