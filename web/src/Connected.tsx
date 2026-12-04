@@ -2489,9 +2489,10 @@ function SharedGame({
     [chartError, setChartError] = useState(""),
     [manualShooting, setManualShooting] = useState(false),
     [reconciled, setReconciled] = useState(false);
+  const [boxFinished, setBoxFinished] = useState(false);
   const [bufferFailed, setBufferFailed] = useState(false);
   const recordingBox = view === "Draft entry" && kind === "box_scores" && editing && boxAllowed &&
-    access.can_propose_stats && (directSave || editing.status === "draft") && (dirty || !published?.games[0]?.finish_report?.box);
+    access.can_propose_stats && (directSave || editing.status === "draft") && (dirty || !boxFinished);
   const exitMessage = recordingBox ? (dirty && bufferFailed ? "These entries are only in memory. Save or download them before leaving." :
     uncertain ? "Your save is unconfirmed. Return to this game to check its status." :
     busy ? "Wait for the current operation to finish, then try again." :
@@ -3020,7 +3021,7 @@ function SharedGame({
             else if (await navigationGuard.current()) void openWorking("box_scores");
           }} onOpenChart={onOpenCharts} onChange={setSeats}/>}
         {access.can_propose_stats && <GameRosterAdd server={server} game={game} onChange={onRosterChange}/>}
-        <GameEnd roster={roster} server={server} team={game.team_id} game={game} role={boxAllowed ? "box" : null}
+        <GameEnd roster={roster} server={server} team={game.team_id} game={game} role={boxAllowed ? "box" : null} onStationFinished={setBoxFinished}
           disabled={busy || dirty || uncertain} onDenied={onDenied}/>
       </>}
       {access.can_propose_stats && !directSave && <details>

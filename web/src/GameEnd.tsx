@@ -26,6 +26,7 @@ type Props = {
   role: Role | null;
   disabled?: boolean;
   onDenied?: () => void;
+  onStationFinished?: (finished: boolean) => void;
 };
 const roleTitle = { box: "Box score", chart: "Shot chart" } as const;
 const timeLabel = (at: string) => new Date(at).toLocaleString();
@@ -49,6 +50,7 @@ function GameEndPanel({
   disabled,
   roster = [],
   onDenied,
+  onStationFinished,
 }: Props & { id: string }) {
   const [report, setReport] = useState<FinishedGame | null>(null);
   const [review, setReview] = useState<Review | null>(null);
@@ -72,6 +74,7 @@ function GameEndPanel({
     )
       setReceipt(true);
     if (role && next[role]) setReview(null);
+    onStationFinished?.(!!role && !!next[role]);
     lastReport.current = next;
     setReport(next);
   }
