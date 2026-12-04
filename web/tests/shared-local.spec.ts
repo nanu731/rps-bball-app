@@ -2140,7 +2140,9 @@ test("ended practice reports account for a second iPad with offline shots", asyn
   expect(finishedReport).toContain("2/3 made · 66.7%");
   expect(finishedReport).not.toContain("Waiting for hoop saves");
   await report.getByRole("button", {name:"View team shot chart"}).click();
-  await expect(report.getByRole("table", {name:"All attempts by shooting spot"})).toContainText("66.7%");
+  const chart = report.getByRole("table", {name:"All attempts by shooting spot"});
+  await expect(chart.getByRole("row", { name:/Right elbow/ })).toContainText("2/2");
+  await expect(chart.getByRole("row", { name:/Right short corner/ })).toContainText("0/1");
   await report.getByRole("button", {name:"Back to totals"}).click();
   await report.getByRole("button", {name:/View shot chart for /}).first().click();
   await expect(report.getByRole("table", {name:"All attempts by shooting spot"})).toBeVisible();
