@@ -11,7 +11,7 @@ new MutationObserver(records => {
       if (!alert?.textContent?.trim() || !alert.getClientRects().length) continue;
       if (document.querySelector('dialog[open]') && !alert.closest('dialog[open]')) continue;
       // At large text sizes a chart error can fill the viewport. Keep its recovery action reachable.
-      const target = alert.closest(".capture-recovery")?.querySelector("button") ?? alert;
+      const target = alert.closest("#chart-save-status")?.querySelector(".capture-recovery button") ?? alert;
       const bounds = target.getBoundingClientRect();
       if (bounds.top < 0 || bounds.bottom > window.innerHeight) target.scrollIntoView({block: "nearest"});
       return;
