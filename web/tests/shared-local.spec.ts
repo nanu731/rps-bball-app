@@ -1617,7 +1617,7 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   await recorder.getByRole("button", { name: "Start rotation 1" }).tap();
   await expect(recorder.getByText(/Hoop 1 is ready/)).toBeVisible();
   await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
-  await recorder.getByRole("dialog").getByRole("button", { name: "Leave practice recorder", exact: true }).tap();
+  await recorder.getByRole("dialog").getByRole("button", { name: "Leave recorder", exact: true }).tap();
   await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
   await recorder.getByRole("button", { name: new RegExp("Open assigned hoop 1.*" + title) }).tap();
   await expect(recorder.getByText("Recording station · Hoop 1", { exact: true })).toBeVisible();
@@ -1635,6 +1635,7 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   await recorder.getByRole("button", { name: "Save hoop to practice" }).tap();
   await expect(recorder.getByText(/^Hoop 1 saved to practice/)).toBeVisible();
   await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
+  await recorder.getByRole("dialog").getByRole("button", {name:"Leave recorder"}).tap();
   await recorder.getByRole("button", { name: "Back to practices", exact: true }).tap();
   const next = recorder.getByRole("region", { name: "Next practice" });
   await expect(next).toContainText(title);
@@ -1813,7 +1814,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await make.click();
   await miss.click();
   await back.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Leave practice recorder", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Leave recorder", exact: true }).click();
   await recordAtHoop("12 minute shooting", 1).click();
   await expect(page.getByText("25 minute shooting · Activity 2", { exact: true })).toBeVisible();
   await expect(page.getByText(/2 changes held on this tab/)).toBeVisible();
@@ -2002,6 +2003,7 @@ test("signed manager keeps rejected corrections and restores a backed-up corrupt
   expect(await readCount()).toBe(2);
 
   await page.getByRole("button", { name: "Back to practice", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", {name:"Leave recorder"}).click();
   const key = `teamstats-web-session-buffer:${encodeURIComponent(fixture.apiRoot)}:${fixture.team}:${fixture.actors.manager.id}:${practice}:hoop`;
   const corrupt = "{ unreadable TEST ONLY hoop copy";
   await page.evaluate(({ key, corrupt }) => sessionStorage.setItem(key, corrupt), { key, corrupt });

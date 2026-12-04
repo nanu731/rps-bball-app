@@ -1221,7 +1221,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   const chartMode = page.getByRole("navigation", { name: "Box-score entry mode" })
     .getByRole("button", { name: "Shot chart", exact: true });
   await chartMode.click();
-  await page.getByRole("dialog", { name: "Leave without saving?" }).getByRole("button", { name: "Keep editing" }).click();
+  await page.getByRole("dialog", { name: "Leave recorder?" }).getByRole("button", { name: "Stay here" }).click();
   await expect(page.getByRole("button", { name: "Record Assists: 1", exact: true })).toBeVisible();
   await page
     .getByRole("button", { name: "Save", exact: true })
@@ -1230,6 +1230,7 @@ test("team results, recording, roster and saved plan sharing", async ({
     page.getByText("Saved. The team can see these stats.", { exact: true }),
   ).toBeVisible();
   await chartMode.click();
+  await page.getByRole("dialog").getByRole("button", {name:"Leave recorder"}).click();
   await expect(
     page.getByRole("button", { name: /TEST ONLY A chart.*Record shots/ }),
   ).toBeVisible();
@@ -1283,6 +1284,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Back to game shot charts", exact: true })
     .click();
+  await page.getByRole("dialog").getByRole("button", {name:"Leave recorder"}).click();
   await page.getByRole("button", { name: "Back to game", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await openTeamMenu(page);
@@ -1406,7 +1408,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
     .click();
-  await page.getByRole("dialog").getByRole("button", { name: "Leave practice recorder", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Leave recorder", exact: true }).click();
   await recordHoop.click();
   await expect(
     page.getByText("Last: Test Player · Make · Right elbow", { exact: true }),
@@ -1430,6 +1432,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
     .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Leave recorder", exact: true }).click();
   await timeline.getByRole("button",{name:"Add activity",exact:true}).click();
   await timeline.getByLabel("Activity name", {exact:true}).fill("Scrimmage");
   await timeline.getByRole("button", {name:"Log as done",exact:true}).click();
@@ -1493,7 +1496,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   await page
     .getByRole("button", { name: "Back to practice", exact: true })
     .click();
-  await page.getByRole("dialog").getByRole("button", { name: "Leave practice recorder", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Leave recorder", exact: true }).click();
   // A held batch from an earlier release was a staff draft, even if today's recorder can share.
   await page.evaluate(() => {
     const key = Object.keys(sessionStorage).find((k) => k.endsWith(":hoop"))!;
@@ -1516,7 +1519,7 @@ test("team results, recording, roster and saved plan sharing", async ({
   expect(draftSaves).toBe(1);
   await page.getByRole("button", { name: "Miss for Test Player", exact: true }).click();
   await page.getByRole("button", { name: "Back to practice", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Leave practice recorder", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Leave recorder", exact: true }).click();
   await page.evaluate(() => {
     const key = Object.keys(sessionStorage).find((k) => k.endsWith(":hoop"));
     if (!key) throw Error("Expected a buffered hoop");
