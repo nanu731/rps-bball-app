@@ -11,7 +11,7 @@ import {
 } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
 import { SpotShooting, isSpotObservation } from "./SpotShooting.tsx";
-import { download } from "./ui.tsx";
+import { download, useUnsavedGuard, type NavigationGuard } from "./ui.tsx";
 import { isShootingFinished, parseShootingHoop, shootingFormats, shootingHoop, shootingHoopLabel, type ShootingOccurrence } from "./practice-shooting.ts";
 
 export type PracticeFinishStatus = {
@@ -54,6 +54,7 @@ export function SharedSpotRecorder({
   initialHoop,
   occurrence,
   storageKey,
+  navigationGuard,
   back,
   refresh,
 }: {
@@ -70,6 +71,7 @@ export function SharedSpotRecorder({
   initialHoop?: string;
   occurrence?: ShootingOccurrence;
   storageKey: string;
+  navigationGuard: NavigationGuard;
   back: () => void;
   refresh: () => Promise<void>;
 }) {
@@ -140,16 +142,6 @@ export function SharedSpotRecorder({
   const retriedOperation = useRef("");
   const savingOperation = useRef("");
   const [interruptedOperation, setInterruptedOperation] = useState("");
-  const hasHeldChanges = !!batch;
-  useEffect(() => {
-    if (!hasHeldChanges) return;
-    function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [hasHeldChanges]);
   const requested = initialHoop ?? shootingHoop("Hoop 1", 1, occurrence);
   const [opened] = useState(() => parseShootingHoop(batch?.hoop || requested));
   const [resume, setResume] = useState(() =>
@@ -208,12 +200,7 @@ export function SharedSpotRecorder({
   const cannotEdit = !deviceID || needsDevice || ((busy || batch?.sent) && !recordingDuringSave) || batch?.finish || anotherRecorder || waitingForClaim ||
     (shareOnSave && (!finishStatus || closedForNewHoops));
   async function backToPractice() {
-    if (!batch || await confirmAction(
-      "Leave with changes waiting to save?",
-      "Keep this tab open. Return here to save your changes so the team can see them.",
-      "Leave practice recorder",
-      "Keep recording",
-    )) back();
+    if (await navigationGuard.current()) back();
   }
   const known = new Set(session.observations.map((o) => o.id));
   const local = [...(batch?.rows ?? []), ...(batch?.following ?? [])].filter(o => !known.has(o.id));
@@ -221,6 +208,14 @@ export function SharedSpotRecorder({
     ...session,
     observations: [...session.observations, ...local],
   };
+  const stationStarted = displayed.observations.some((o) => isSpotObservation(o) && o.note === key);
+  const finished = displayed.observations.some(o => o.template.id.endsWith("daa02") &&
+    o.note === key && isShootingFinished(o.note, o.values.count));
+  const recording = stationStarted && !finished && !signedOff && !practiceEnded && !anotherRecorder && !deviceError;
+  const recorderMessage = batch
+    ? "Entries are waiting to save. Keep this tab open and return to this hoop to finish saving."
+    : recording ? `Return to ${stationLabel} from Practices to continue recording.` : undefined;
+  useUnsavedGuard(navigationGuard, !!batch, true, recorderMessage);
   function keep(value: Batch | null) {
     if (value) sessionStorage.setItem(storageKey, JSON.stringify(value));
     else sessionStorage.removeItem(storageKey);
@@ -521,7 +516,6 @@ export function SharedSpotRecorder({
     (o) => o.template.id.endsWith("daa02") &&
       o.note === shootingHoop(hoop, latest, drill) && isShootingFinished(o.note, o.values.count),
   );
-  const stationStarted = displayed.observations.some((o) => isSpotObservation(o) && o.note === key);
   const resultsOnly = signedOff || (practiceEnded && stationStarted);
   const accepted = finishStatus?.acknowledged_hoops?.includes(key);
   const recovery = practiceEnded && !batch && (anotherRecorder || (needsDevice && deviceError)) && finishStatus?.acknowledgeable_hoops?.[key];
@@ -569,8 +563,10 @@ export function SharedSpotRecorder({
             Hoop{" "}
             <select
               value={hoop}
-              onChange={(e) => {
-                setHoop(e.target.value);
+              onChange={async (e) => {
+                const next = e.target.value;
+                if (next === hoop || !(await navigationGuard.current())) return;
+                setHoop(next);
                 setNotice("");
               }}
             >
@@ -587,8 +583,10 @@ export function SharedSpotRecorder({
               Drill run{" "}
               <select
                 value={run}
-                onChange={(e) => {
-                  setRun(Number(e.target.value));
+                onChange={async (e) => {
+                  const next = Number(e.target.value);
+                  if (next === run || !(await navigationGuard.current())) return;
+                  setRun(next);
                   setNotice("");
                 }}
               >

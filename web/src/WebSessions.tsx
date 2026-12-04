@@ -199,6 +199,7 @@ export function WebSessions({
   const [creating, setCreating] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const followedSession=useRef("");
+  const [chartFinished, setChartFinished] = useState(false);
   const [chartSeat, setChartSeat] = useState<GameSeats["chart"] | null>(null);
   useEffect(() => {
     let active = true;
@@ -269,7 +270,8 @@ export function WebSessions({
     [recorder, setRecorder] = useState(""),
     [available, setAvailable] = usePageValue("practice-available", false),
     [receiptMissing, setReceiptMissing] = useState(false);
-  useUnsavedGuard(navigationGuard, dirty);
+  const inactiveGuard = useRef(async () => true);
+  const draftBackupFailed = useRef(false);
   const gate = useRef(false),
     generation = useRef(0),
     confirmingRead = useRef(0),
@@ -440,16 +442,6 @@ export function WebSessions({
     }, 5000);
     return () => clearInterval(timer);
   }, [selected, pending?.id]);
-  useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => {
-      if (dirtyRef.current) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, []);
   const change = (s: Session) => {
     setDraft(s);
     setDirty(true);
@@ -460,7 +452,9 @@ export function WebSessions({
         bufferKey,
         JSON.stringify({ actor, team, base, session: s }),
       );
+      draftBackupFailed.current = false;
     } catch {
+      draftBackupFailed.current = true;
       setError(
         "This browser could not back up your unsaved entries. Keep this tab open and download them before leaving.",
       );
@@ -933,6 +927,15 @@ export function WebSessions({
     }
   }, [pending]);
   const courtStatus = !!(canRecord && withClock?.kind === "game" && tab === "Court");
+  const recordingHoop = !!(selected && station?.practice === selected && canUseHoop && displayed);
+  const unprotectedDraft = dirty && draftBackupFailed.current;
+  const courtMessage = courtStatus && (!chartFinished || dirty || pending)
+    ? unprotectedDraft ? "Keep this tab open and save or download your entries before leaving. This device could not keep a backup."
+      : pending || dirty ? "Entries are waiting to save. Return to this shot chart in the same tab to finish saving."
+      : `Return to the ${chartGame?.opponent ?? current!.title} shot chart from Games to continue recording.`
+    : undefined;
+  // The hoop owns navigation while mounted, including its separate pending shot batch.
+  useUnsavedGuard(recordingHoop ? inactiveGuard : navigationGuard, dirty, true, courtMessage, !!courtMessage && unprotectedDraft);
   const lastSaved = reply?.document?.session.savedAt;
   const recovery = pending && (
     <div className={courtStatus ? "capture-recovery" : "notice"}>
@@ -975,10 +978,11 @@ export function WebSessions({
   const resumeStation = (key: string) => {
     if (selected) setStation({ practice: selected, assignedHoop: key, occurrence: parseShootingHoop(key)?.drill });
   };
-  if (selected && station?.practice === selected && canUseHoop && displayed)
+  if (recordingHoop && selected && station && displayed)
     return (
       <SharedSpotRecorder
         key={scope}
+        navigationGuard={navigationGuard}
         session={displayed}
         actor={actor}
         claims={reply?.spot_hoops}
@@ -1006,7 +1010,7 @@ export function WebSessions({
   }
   const refreshList = () => { void loadList(); if (!chartGame) onPracticeList(false); };
   const endGame = chartGame?.game_roster && current?.box_shooting && <GameEnd roster={displayRoster} server={server} team={team} game={chartGame}
-                role={canRecord ? "chart" : null} disabled={busy || dirty || !!pending} onDenied={onDenied}/>;
+                role={canRecord ? "chart" : null} onStationFinished={setChartFinished} disabled={busy || dirty || !!pending} onDenied={onDenied}/>;
   const finishAtCourt = courtStatus && (withClock?.quarter === "Quarter 4" || withClock?.quarter === "Overtime");
   const endPractice = current && withClock?.kind === "practice" && (
     <PracticeEnd key={scope} server={server} team={team} practice={current.id} date={practiceDate(current.session_date)} status={finishStatus}
@@ -1179,12 +1183,17 @@ export function WebSessions({
             type="button"
             className="back"
             disabled={busy}
-            onClick={() => {
-              if (dirty) {
+            onClick={async () => {
+              if (courtStatus && !(await navigationGuard.current())) return;
+              if (dirty && !courtStatus) {
                 setError(
                   "Save or download your unsaved entries before leaving.",
                 );
                 return;
+              }
+              if (dirty) {
+                setDirty(false);
+                dirtyRef.current = false;
               }
               setSelected(null);
               setReply(null);
@@ -1345,7 +1354,10 @@ export function WebSessions({
                     </>
                   ) : editableSession && (canRecord || can("sessions.manage")) ? (
                     <>
-                      <Tabs items={["Court", "Results"]} value={tab} onChange={setTab}
+                      <Tabs items={["Court", "Results"]} value={tab} onChange={async next => {
+                        if (next === tab || (courtStatus && !(await navigationGuard.current()))) return;
+                        setTab(next);
+                      }}
                         label="Game shot-chart section" labels={canRecord ? { Court: "Record shots" } : undefined} />
                       <>
                           {tab === "Court" ? (
