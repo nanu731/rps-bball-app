@@ -2838,3 +2838,24 @@ dialog.action-dialog {
 }
 .hoop-save-action { margin-block: .5rem .75rem; }
 .hoop-save-action > button { min-height: 44px; }
+
+.report-court { position: relative; }
+.report-court .court { cursor: default; }
+.report-court .report-mark {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 44px; height: 44px; min-height: 0; padding: 0;
+  border: 0; border-radius: 50%; background: transparent;
+}
+.report-mark:focus-visible { z-index: 1; outline: 2px solid var(--accent); outline-offset: -8px; }
+.shot-detail {
+  position: absolute; z-index: 2; width: min(17rem, 100%); box-sizing: border-box;
+  padding: .75rem; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: .35rem;
+}
+.shot-detail.above { transform: translateY(calc(-100% - .6rem)); }
+.shot-detail.below { transform: translateY(.6rem); }
+.shot-detail p { margin: .3rem 0; }
+.shot-detail strong { display: block; padding-right: 2rem; }
+.shot-detail .close-shot { position: absolute; right: 0; top: 0; min-width: 44px; background: transparent; border: 0; }
+.shot-detail > button:last-child:not(.close-shot) { margin-top: .4rem; }
+@media print { .report-mark, .shot-detail { display: none; } }

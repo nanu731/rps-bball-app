@@ -76,7 +76,9 @@ test("the printed scorebook contains only the selected published game or season"
         snapshot_id: "test-published-chart", players: [], events: [
           { id: "court", kind: "shot", team: "ours", playerID: player, made: false, value: 2, x: .4, y: .6 },
           { id: "line", kind: "freeThrow", team: "ours", playerID: player, made: true, value: 1 },
-          { id: "visitor", kind: "shot", team: "opponent", made: true, value: 2, x: .7, y: .6 },
+          { id: "visitor", kind: "shot", team: "opponent", made: true, value: 2, x: .7, y: .6, period: "Q1" },
+          { id: "visitor-miss", kind: "shot", team: "opponent", made: false, value: 3, x: .7, y: .6, period: "Q3" },
+          { id: "visitor-near", kind: "shot", team: "opponent", made: true, value: 2, x: .705, y: .6 },
         ] }], versions: [{ id: "test-published", game_id: game.id,
         dataset_type: "box_scores", records: [{ playerID: player.toUpperCase(), values: { points: 0, assists: null } }, { playerID: "test-former-player", values: {} }] }] },
     };
@@ -117,7 +119,19 @@ test("the printed scorebook contains only the selected published game or season"
   const jump = page.getByRole("link", { name: "View shot chart", exact: true });
   await expect(page.locator(".published-court figcaption")).toContainText("0 of 1 field goals made");
   await page.getByRole("button", { name: "Opponent", exact: true }).click();
-  await expect(page.locator(".published-court figcaption")).toContainText("1 of 1 field goals made");
+  const spot = page.getByRole("button", { name: "2 shots at this location" });
+  await spot.focus();
+  await spot.press("Enter");
+  const detail = page.getByRole("dialog", { name: "Shot details" });
+  await expect(detail).toContainText("2-point make · Q1");
+  await expect(detail).toContainText("TEST ONLY updated opponent · 2037-01-02");
+  await detail.getByRole("button", { name: "Next shot" }).click();
+  await expect(detail).toContainText("3-point miss · Q3");
+  await detail.getByRole("button", { name: "Next shot" }).click();
+  await expect(detail).toContainText("Quarter not recorded");
+  await page.keyboard.press("Escape");
+  await expect(spot).toBeFocused();
+  await expect(page.locator(".published-court figcaption")).toContainText("2 of 3 field goals made");
   await page.getByRole("button", { name: "Our team", exact: true }).click();
   await jump.focus();
   await jump.press("Enter");
@@ -278,9 +292,9 @@ test("the printed scorebook contains only the selected published game or season"
   await categories.getByRole("button", { name: "Game stats" }).click();
   await expect(stats.getByRole("row", { name: /athlete with no published row/ }).getByRole("cell").first()).toHaveText("0");
   await stats.getByRole("combobox", {name:"Shooter",exact:true}).selectOption("opponent");
-  await expect(stats.locator("figcaption")).toContainText("1 of 1 field goals made");
+  await expect(stats.locator("figcaption")).toContainText("2 of 3 field goals made");
   await stats.getByRole("combobox", {name:"Show",exact:true}).selectOption("misses");
-  await expect(stats.locator("figcaption")).toContainText("0 shown");
+  await expect(stats.locator("figcaption")).toContainText("1 shown");
   await stats.getByRole("button",{name:"Totals",exact:true}).click();
   await expect(stats.locator("tfoot td").first()).toHaveText("8");
   await stats.getByLabel("Games included").selectOption("game:"+game.id);

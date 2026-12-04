@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { boxFigures } from "./box-score.ts";
-import { CourtDiagram } from "./Capture.tsx";
+import { ReportCourt } from "./ReportCourt.tsx";
+import type { Game } from "./server.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import { mergeGameFinish, type GameFinishInput } from "./game-finish.ts";
 import { Scroller } from "./ui.tsx";
 
-export function GameFinishReport(input: GameFinishInput) {
+export function GameFinishReport(input: GameFinishInput & { game?: Pick<Game, "date" | "opponent"> }) {
   const [team, setTeam] = useState<"ours" | "opponent">("ours");
   const { rows, totals, opponent, discrepancies } = mergeGameFinish(input);
   if (!input.boxFinished && !input.chartFinished)
@@ -119,7 +120,7 @@ export function GameFinishReport(input: GameFinishInput) {
               {shots.filter((e) => e.made).length} of {shots.length} field goals
               made · ○ Make · × Miss
             </figcaption>
-            <CourtDiagram events={shots} team={team} />
+            <ReportCourt key={team} team={team} shots={shots.map(s => ({ ...s, game: input.game, shooter: input.players.find(p => p.id.toLowerCase() === s.playerID?.toLowerCase())?.name }))} />
           </figure>
           <details>
             <summary>Recorded attempts</summary>

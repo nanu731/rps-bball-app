@@ -4,7 +4,7 @@ import { averageMetrics, shootingAverages, defaultRanking, playerAverages, ranke
 import { StatHeader } from "./StatHeader.tsx";
 import { StatsCsvExport } from "./StatsCsvExport.tsx";
 import { StatTrends } from "./StatTrends.tsx";
-import { CourtDiagram } from "./Capture.tsx";
+import { ReportCourt } from "./ReportCourt.tsx";
 import { entryError, type Player } from "./domain.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import {
@@ -496,7 +496,7 @@ function StatsCourt({
           (value === "all" || String(e.value) === value) &&
           typeof e.made === "boolean",
       )
-      .map((e) => ({ ...e, id: c.id + ":" + e.id })),
+      .map((e) => ({ ...e, id: c.id + ":" + e.id, game: data.games.find(g => g.id === c.game_id), shooter: players.get(e.playerID?.toLowerCase() ?? "") })),
   );
   const made = shots.filter((s) => s.made).length;
   const visible = shots.filter(
@@ -578,7 +578,7 @@ function StatsCourt({
               </strong>
               <span>● Make · × Miss · {visible.length} shown</span>
             </figcaption>
-            <CourtDiagram events={visible} team={team} />
+            <ReportCourt key={[scope, who, value, outcome, ...selected.charts.map(c => c.id)].join(":")} shots={visible} team={team} />
             {visible.length > 0 && <ol className="visually-hidden" aria-label="Shot locations">{visible.map(shot => {
                 const x = shot.x, y = shot.y;
                 const location = x == null || y == null ? "Location unavailable" :

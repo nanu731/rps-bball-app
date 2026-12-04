@@ -7,7 +7,7 @@ import { readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { boxFigures } from "./box-score.ts";
 import { BoxScoreHeading, GameBoxScore } from "./GameBoxScore.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Player, Capture } from "./domain.ts";
+import type { Player } from "./domain.ts";
 import { BOX_FIELDS, POS_FIELDS, entryError, id } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
 import type { Access, Game } from "./server.ts";
@@ -18,7 +18,7 @@ import {
   summarizeEvents,
 } from "./results.ts";
 import type { Results as ResultData, Subtotal } from "./results.ts";
-import { CourtDiagram } from "./Capture.tsx";
+import { ReportCourt } from "./ReportCourt.tsx";
 import { CopyTeamLink, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
 type Season = { id: string; name: string };
 type Assignment = { game_id: string; season_id: string };
@@ -232,7 +232,7 @@ export function Results({
             e.team === side &&
             (side === "opponent" || !player || e.playerID?.toLowerCase() === player.toLowerCase()),
         )
-        .map((event) => ({ ...event, id: chart.game_id + ":" + event.id })),
+        .map((event) => ({ ...event, id: chart.game_id + ":" + event.id, game: data?.games.find(g => g.id === chart.game_id), shooter: (roster.find(p => p.id.toLowerCase() === event.playerID?.toLowerCase()) ?? chart.players.find(p => p.id.toLowerCase() === event.playerID?.toLowerCase()))?.name })),
     ) ?? [];
   let eventGroups: ReturnType<typeof summarizeEvents> = [];
   try {
@@ -438,7 +438,7 @@ export function Results({
           <>
             {scope === "Game" && !player && data.games[0]?.finish_report?.started && (
               <details><summary>{data.games[0].finish_report.status === "final" ? "Coach report and shooting comparison" : "Partial coach report"}</summary>
-                <GameFinishReport {...gameFinishInput(data.games[0].finish_report, roster)} />
+                <GameFinishReport game={data.games[0]} {...gameFinishInput(data.games[0].finish_report, roster)} />
               </details>
             )}
             {scope === "Season" && <p>{data.games.length} {data.games.length === 1 ? "game" : "games"} included.</p>}
@@ -697,7 +697,7 @@ export function Results({
                           <strong>{chartPlayerName && <>{chartPlayerName} · </>}{courtShots.filter(shot => shot.made).length} of {courtShots.length} field goals made</strong>
                           <span><b aria-hidden="true">●</b> Make · <b aria-hidden="true">×</b> Miss</span>
                         </figcaption>
-                        <CourtDiagram events={events as Capture[]} team={side} />
+                        <ReportCourt key={[side, player, ...charts.charts.map(c => c.id)].join(":")} shots={courtShots} team={side} />
                       </figure>
                     ) : (
                       <p>No court shots recorded for this selection.</p>

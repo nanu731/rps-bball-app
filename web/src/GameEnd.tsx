@@ -44,6 +44,7 @@ function GameEndPanel({
   server,
   team,
   id,
+  game,
   role,
   disabled,
   roster = [],
@@ -212,7 +213,7 @@ function GameEndPanel({
           End game
         </button>
       )}
-      {input && report && <GameFinishReport {...input} />}
+      {input && report && <GameFinishReport game={typeof game === "string" ? undefined : game} {...input} />}
       {latest && (
         <div className="muted">
           <p>
