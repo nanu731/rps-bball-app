@@ -783,6 +783,7 @@ test("manual game saves independently share box scores, paired possessions and p
   expect(box[0].records.some((r:{values:{assists?:number}})=>r.values.assists===4)).toBe(true);
   const sheet = page.getByRole("combobox",{name:"Stat sheet",exact:true});
   await sheet.selectOption("our_possessions");
+  await page.getByRole("dialog").getByRole("button",{name:"Leave recorder"}).click();
   await page.getByRole("button",{name:"Open stat sheet",exact:true}).click();
   await page.getByRole("button",{name:"Add next our-team possession",exact:true}).click();
   await page.getByRole("button",{name:"Add next opponent possession",exact:true}).click();
@@ -1137,6 +1138,7 @@ test("manual game correction preserves historical published stats and distinguis
   expect(current.id).not.toBe(v.id);
   expect(current.records.find((r:{values:{assists:number}})=>r.values.assists===1).values).not.toHaveProperty("blocks");
   await page.getByRole("button",{name:"History",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Leave recorder"}).click();
   await expect(page.getByRole("button",{name:"Request a correction",exact:true})).toHaveCount(0);
   const changed=page.locator(".version-list section").filter({hasText:"Correction · earlier results kept"});
   await changed.getByText("View saved stats and changes",{exact:true}).click();
@@ -1483,6 +1485,7 @@ test("coach opens the preassigned box and shot stations from Home after visiting
   for (const station of ["box", "new chart", "existing chart"] as const) {
     const seat = station === "box" ? "box" : "chart";
     await goToTeamPage(page, "Announcements");
+    if (station !== "box") await page.getByRole("dialog").getByRole("button", {name:"Leave recorder"}).click();
     await goToTeamPage(page, "Games");
     await page.getByRole("button", { name: "Record stats", exact: true }).click();
     const back = page.getByRole("button", { name: "Back to team games", exact: true });
@@ -1507,7 +1510,10 @@ test("coach opens the preassigned box and shot stations from Home after visiting
   }
   const feedRead = () => page.waitForResponse(response =>
     response.request().method() === "POST" && response.url().endsWith("/rpc/web_team_work"));
-  await Promise.all([feedRead(), goToTeamPage(page, "Announcements")]);
+  const refreshed = feedRead();
+  await goToTeamPage(page, "Announcements");
+  await page.getByRole("dialog").getByRole("button", {name:"Leave recorder"}).click();
+  await refreshed;
   await Promise.all([feedRead(), page.getByRole("button", { name: "View my assignments" }).click()]);
   const previousBox = page.getByRole("region", { name: "Team work" }).getByRole("listitem").filter({ hasText: titles.box });
   await expect(previousBox).toBeVisible();
