@@ -1106,7 +1106,8 @@ test("practice dates open from Practices and game charts open from Games", async
   await expect(page.getByRole("heading",{name:"Activities",exact:true})).toBeVisible();
   await page.setViewportSize({width:1024,height:900});
   await openGameCharts(page);
-  await expect(page.getByRole("region",{name:"Game shot charts"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Shot recording · "+fixture.gameRow.opponent,exact:true})).toBeVisible();
+  await expect(page.getByRole("region",{name:"Set up shot recording"})).toBeVisible();
   await expect(page.getByRole("region",{name:"Team practices"})).toHaveCount(0);
 });
 
