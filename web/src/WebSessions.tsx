@@ -954,6 +954,7 @@ export function WebSessions({
           }}>
           {receiptMissing ? (pending.held ? "Send held entries" : "Retry this same change") : "Check change status"}
         </button>
+        {courtStatus && error && <Notice error>{error}</Notice>}
         <details>
           <summary>Recovery options</summary>
           {receiptMissing && <button type="button" disabled={busy || !online} onClick={() => void recover()}>
@@ -1035,7 +1036,7 @@ export function WebSessions({
           </button>}
         </div>
       )}
-      {error && <Notice error>{error}</Notice>}
+      {error && !(courtStatus && pending) && <Notice error>{error}</Notice>}
       {receipt && !courtStatus && (
         <p role="status" className="receipt">
           {receipt}

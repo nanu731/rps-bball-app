@@ -10,8 +10,10 @@ new MutationObserver(records => {
         (node !== record.target && element ? element.querySelector('[role="alert"]') : null);
       if (!alert?.textContent?.trim() || !alert.getClientRects().length) continue;
       if (document.querySelector('dialog[open]') && !alert.closest('dialog[open]')) continue;
-      const bounds = alert.getBoundingClientRect();
-      if (bounds.top < 0 || bounds.bottom > window.innerHeight) alert.scrollIntoView({block: "nearest"});
+      // At large text sizes a chart error can fill the viewport. Keep its recovery action reachable.
+      const target = alert.closest(".capture-recovery")?.querySelector("button") ?? alert;
+      const bounds = target.getBoundingClientRect();
+      if (bounds.top < 0 || bounds.bottom > window.innerHeight) target.scrollIntoView({block: "nearest"});
       return;
     }
   }

@@ -377,6 +377,11 @@ export const gamePeriods = [
   "Quarter 4",
   "Overtime",
 ];
+export function recordingPeriod(session: Pick<Session, "quarter" | "clock">) {
+  if (session.quarter) return session.quarter;
+  if (!session.clock.configured) return gamePeriods[0];
+  return session.clock.period.replace(/^Period ([1-4])$/, "Quarter $1");
+}
 export function parseScoreboardTime(value: string): number | null {
   const parts = /^(\d+):([0-5]\d)$/.exec(value.trim());
   if (!parts) return null;

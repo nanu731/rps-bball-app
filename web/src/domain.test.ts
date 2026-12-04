@@ -6,6 +6,7 @@ import {
   scoring,
   rebound,
   clockSeconds,
+  recordingPeriod,
   parseScoreboardTime,
   emptyLedger,
   newSession,
@@ -84,6 +85,18 @@ test("partial scoring is a lower bound, never a fabricated match; misses are irr
     rebound({ offensiveRebounds: "2", defensiveRebounds: "0" }),
     "2",
   );
+});
+
+test("recording resumes legacy numbered periods without changing stored readings", () => {
+  const clock = {period: "Period 1", configured: true, seconds: 12, length: 480, startedAt: null};
+  for (const n of [1, 2, 3, 4]) {
+    const historical = {...clock, period: "Period " + n};
+    assert.equal(recordingPeriod({clock: historical}), "Quarter " + n);
+    assert.equal(historical.period, "Period " + n);
+  }
+  assert.equal(recordingPeriod({clock: {...clock, period: "Overtime"}}), "Overtime");
+  assert.equal(recordingPeriod({clock: {...clock, period: "Custom period"}}), "Custom period");
+  assert.equal(recordingPeriod({clock, quarter: "Quarter 4"}), "Quarter 4");
 });
 
 test("clock recovers elapsed running time without rewriting historical event readings", () => {
