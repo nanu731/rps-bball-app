@@ -1349,6 +1349,7 @@ function SharedTeam({
       if (g === generation.current) setBusy(false);
     }
   };
+  const homeFromHistory = useRef<() => Promise<boolean>>(async () => false);
   useEffect(() => {
     void load();
     const focus = () => {
@@ -1356,6 +1357,10 @@ function SharedTeam({
     };
     const link = async (event: HashChangeEvent) => {
       const hash = location.hash;
+      if (!hash && readTeamLink(new URL(event.oldURL).hash)?.team === team.id) {
+        if (!(await homeFromHistory.current()) && !location.hash) history.pushState(history.state, "", event.oldURL);
+        return;
+      }
       if (readTeamLink(hash)?.team !== team.id || followedLink.current === hash) return;
       const previous = followedLink.current;
       // Suppress focus-triggered loads of this link while the user decides whether to leave.
@@ -1668,7 +1673,7 @@ function SharedTeam({
   }, [section]);
   const navigate = async (next: string) => {
     if (section !== next || (next === "Published results" && chartGame)) {
-      if (!(await navigationGuard.current())) return;
+      if (!(await navigationGuard.current())) return false;
       setChartGame(null);
       setShowSeasons(false);
       setCreatingGame(false);
@@ -1686,7 +1691,9 @@ function SharedTeam({
     }
     setMenuOpen(false);
     requestAnimationFrame(() => mainContent.current?.focus({preventScroll:true}));
+    return true;
   };
+  homeFromHistory.current = () => navigate("Announcements");
   const pageMemory = useMemo(() => new Map(), [server, team.id, actor, access?.access_revision]);
   const currentPage = section === "Game stats" ? "Published results" : section;
   const openPersonalStats = () => {
@@ -2496,7 +2503,7 @@ function SharedGame({
   const exitMessage = recordingBox ? (dirty && bufferFailed ? "These entries are only in memory. Save or download them before leaving." :
     uncertain ? "Your save is unconfirmed. Return to this game to check its status." :
     busy ? "Team stats are updating. Return to this game to check what saved." :
-    dirty ? "Your changes are backed up in this tab. Return to this box score and choose Restore my unsaved entries before recording again." :
+    dirty ? "Your changes are backed up in this tab. Return to this box score here to continue." :
     "Leaving won’t end the game. You can return to this box score from Games.") : undefined;
   useUnsavedGuard(navigationGuard, dirty, true, exitMessage, dirty && bufferFailed);
   const busyRef = useRef(false),
@@ -2710,6 +2717,19 @@ function SharedGame({
         ? labelsFor(editing)
         : roster
       : roster;
+  function readHeldDraft(version: Version): Manual | null {
+    const raw = sessionStorage.getItem(recoveryKey);
+    if (!raw) return null;
+    const held = JSON.parse(raw);
+    if (held.actor !== actor || held.team !== game.team_id || held.game !== game.id ||
+        held.version?.id !== version.id || held.version?.revision !== version.revision ||
+        (rostered && version.dataset_type === "box_scores" && (!boxAllowed || held.seatRevision !== seats?.box.revision))) return null;
+    const covered = !rostered && version.covered_roster.length ? labelsFor(version) : roster;
+    if (version.dataset_type === "box_scores") {
+      for (const player of covered) validateBoxValues(held.manual.box[player.id] ?? {});
+    } else encodeRecords(held.manual, version.dataset_type, game.id, covered);
+    return held.manual;
+  }
   const buffer = (m: Manual) => {
     setManual(m);
     setMessage("");
@@ -2876,10 +2896,18 @@ function SharedGame({
         sessionStorage.removeItem(pendingKey);
         pendingOp.current = null;
       }
-      begin(
-        found.find((v) => v.dataset_type === target)!,
-        found,
-      );
+      const working = found.find(v => v.dataset_type === target)!;
+      begin(working, found);
+      if (target === "box_scores") {
+        try {
+          const held = readHeldDraft(working);
+          if (held) {
+            setManual(held);
+            setDirty(true);
+            setMessage("Unsaved box score restored on this tab. Save to share it with the team.");
+          }
+        } catch (e) { setError(entryError(e)); }
+      }
       await load();
     } catch (e) {
       if (!(e instanceof ServerError) || e.uncertain) setUncertain(true);
@@ -3305,27 +3333,9 @@ function SharedGame({
                       disabled={busy}
                       onClick={() => {
                         try {
-                          const raw = sessionStorage.getItem(recoveryKey);
-                          if (!raw)
-                            throw Error(
-                              "No unsaved entries were found for this account and game.",
-                            );
-                          const b = JSON.parse(raw);
-                          if (
-                            b.actor !== actor ||
-                            b.team !== game.team_id ||
-                            b.game !== game.id ||
-                            b.version?.id !== editing.id || b.version?.revision !== editing.revision ||
-                            (rostered && kind === "box_scores" && (b.seatRevision !== boxEpoch || !boxAllowed || boxEpoch !== seats?.box.revision))
-                          )
-                            throw Error(
-                              "These unsaved entries belong to a different draft. Nothing was imported.",
-                            );
-                          if (kind === "box_scores")
-                            for (const player of players)
-                              validateBoxValues(b.manual.box[player.id] ?? {});
-                          else encodeRecords(b.manual, kind, game.id, players);
-                          buffer(b.manual);
+                          const held = readHeldDraft(editing);
+                          if (!held) throw Error("No matching unsaved entries were found for this account and game.");
+                          buffer(held);
                           setMessage(
                             "Unsaved entries restored. Save them to your team when ready.",
                           );
