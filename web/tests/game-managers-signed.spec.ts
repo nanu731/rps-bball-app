@@ -329,6 +329,23 @@ test("game results resume only the current signed recorder’s station", async (
   await box.keyboard.press("Escape");
   await expect(guard).toHaveCount(0);
   await expect(button(box,"Record Assists: 1")).toBeVisible();
+  await box.goBack();
+  await expect(guard.getByRole("button",{name:"Stay here"})).toBeFocused();
+  await box.keyboard.press("Escape");
+  await expect(box).toHaveURL(new RegExp(game.id + "$"));
+  await expect(button(box,"Record Assists: 1")).toBeVisible();
+  await box.goBack();
+  await guard.getByRole("button",{name:"Leave recorder"}).click();
+  await expect(box.getByRole("heading",{name:"Announcements",exact:true})).toBeVisible();
+  expect(new URL(box.url()).hash).toBe("");
+  expect(boxWrites).toBe(0);
+  await openResults(box, game);
+  await button(box,"Resume box score").click();
+  await button(box,"Quick entry").click();
+  await expect(button(box,"Record Assists: 1")).toBeVisible();
+  await button(box,"Record Steals: Not entered").click();
+  await expect(button(box,"Record Assists: 1")).toBeVisible();
+  await expect(button(box,"Record Steals: 1")).toBeVisible();
   await box.evaluate(hash => { location.hash = hash; }, `#team/${setup.team}/game/${dual.id}`);
   await expect(guard).toBeVisible();
   await box.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -339,7 +356,10 @@ test("game results resume only the current signed recorder’s station", async (
   expect(boxWrites).toBe(0);
   const boxSaved = box.waitForResponse(r=> r.url().endsWith("/rpc/web_save_game_stats"));
   await button(box,"Save").click();
-  expect((await boxSaved).ok()).toBe(true);
+  const savedBox = await boxSaved;
+  expect(savedBox.ok()).toBe(true);
+  const records = savedBox.request().postDataJSON().p_items[0].records;
+  expect(records.some((r: {values?:{assists?:number; steals?:number}}) => r.values?.assists === 1 && r.values?.steals === 1)).toBe(true);
   await goToTeamPage(box,"Games");
   await expect(guard.getByRole("button",{name:"Stay here"})).toBeFocused();
   await guard.getByRole("button",{name:"Leave recorder"}).click();
@@ -350,6 +370,7 @@ test("game results resume only the current signed recorder’s station", async (
   await button(box,"Resume box score").click();
   await button(box,"Quick entry").click();
   await expect(button(box,"Record Assists: 1")).toBeVisible();
+  await expect(button(box,"Record Steals: 1")).toBeVisible();
   expect(boxWrites).toBe(1);
 
   const chart = await signed("clock");
