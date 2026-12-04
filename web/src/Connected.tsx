@@ -1667,9 +1667,14 @@ function SharedTeam({
   const targetMember = members.find(m => m.user_id === adminTarget);
   const rosterLabel = roster.find(player => player.id === linkedPlayer)?.name;
   const gameMatches = games.filter((g) => (g.opponent + " " + g.date).toLowerCase().includes(gameSearch.trim().toLowerCase()));
+  const focusSection = useRef(false);
   const scrollPositions = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     window.scrollTo(0, scrollPositions.current.get(section) ?? 0);
+    if (focusSection.current) {
+      focusSection.current = false;
+      mainContent.current?.focus({preventScroll:true});
+    }
   }, [section]);
   const navigate = async (next: string) => {
     if (section !== next || (next === "Published results" && chartGame)) {
@@ -1678,6 +1683,7 @@ function SharedTeam({
       setShowSeasons(false);
       setCreatingGame(false);
       setManage(false); setShowRequests(false); setRequestedApplicants(null);
+      focusSection.current = section !== next;
       scrollPositions.current.set(section, window.scrollY);
       if (next === "Game stats") { setGame(null); setGameShortcut(null); }
       setSection(next);
@@ -1690,7 +1696,7 @@ function SharedTeam({
       followedLink.current = "";
     }
     setMenuOpen(false);
-    requestAnimationFrame(() => mainContent.current?.focus({preventScroll:true}));
+    if (section === next) mainContent.current?.focus({preventScroll:true});
     return true;
   };
   homeFromHistory.current = () => navigate("Announcements");

@@ -1294,9 +1294,28 @@ test("coach opens the preassigned box and shot stations from Home after visiting
     await page.getByRole("button", { name: new RegExp(titles.other) }).click();
     await expect(page.getByRole("heading", { name: titles.other, exact: true })).toBeVisible();
     await goToTeamPage(page, "Announcements");
+    if (station === "box") {
+      // Simulate keyboard focus entering the assignment list immediately when it opens.
+      await page.evaluate(title => {
+        const observer = new MutationObserver(() => {
+          const row = Array.from(document.querySelectorAll('[aria-label="Team work"] li'))
+            .find(item => item.textContent?.includes(title));
+          const button = row?.querySelector("button");
+          if (button) { observer.disconnect(); button.focus(); }
+        });
+        observer.observe(document.body, {childList: true, subtree: true});
+      }, titles.box);
+    }
     await page.getByRole("button", { name: "View my assignments" }).click();
     const row = page.getByRole("region", { name: "Team work" }).getByRole("listitem").filter({ hasText: titles[seat] });
-    await row.getByRole("button", { name: seat === "box" ? "Box score" : "Shot chart" }).press("Enter");
+    const stationButton = row.getByRole("button", {name: seat === "box" ? "Box score" : "Shot chart"});
+    if (station === "box") {
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await expect(stationButton).toBeFocused();
+      await page.keyboard.press("Enter");
+    } else {
+      await stationButton.press("Enter");
+    }
     if (seat === "box") {
       await expect(page.getByRole("heading", { name: titles.box, exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Quick entry", exact: true })).toBeVisible();
