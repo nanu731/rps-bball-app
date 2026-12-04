@@ -796,10 +796,13 @@ test("a box score kept only in memory survives a failed backup and attempted nav
 test("actual SDK account switch and browser sign-out conceal the previous account workspace", async ({
   page,
 }) => {
-  test.skip(
-    !fixture?.actors.switchviewer,
-    "Requires a separate actual session for the existing synthetic viewer.",
-  );
+  // Sign-out consumes this session. The regular viewer must remain signed in for later checks.
+  const viewer = fixture.actors.viewer;
+  const switchSession = fixture.actors.switchviewer?.session;
+  if (switchSession?.user?.id !== viewer.id || !switchSession.refresh_token ||
+      switchSession.refresh_token === viewer.session.refresh_token || !(switchSession.expires_at > Date.now() / 1000 + 60)) {
+    throw Error("Provide a fresh, separate switchviewer session for the same synthetic viewer in the signed fixture.");
+  }
   await signed(page);
   const title = "TEST ONLY account boundary " + randomUUID().slice(0, 8);
   await createShared(page, "practice", title);
@@ -819,7 +822,7 @@ test("actual SDK account switch and browser sign-out conceal the previous accoun
     {
       url: fixture.apiRoot,
       key: fixture.publishableKey,
-      session: fixture.actors.switchviewer.session,
+      session: switchSession,
     },
   );
   expect(switched).toBe(true);
