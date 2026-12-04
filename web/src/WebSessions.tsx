@@ -429,6 +429,7 @@ export function WebSessions({
       );
     return () => {
       generation.current++;
+      followedSession.current = "";
     };
   }, [team]);
   useEffect(() => {

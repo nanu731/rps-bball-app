@@ -4,7 +4,7 @@ import { confirmAction } from "./Dialog.tsx";
 import { PageMemory, PageSkeleton } from "./PageMemory.tsx";
 import { OpponentShootingEntry } from "./OpponentShootingEntry.tsx";
 import { encodeOpponentBox } from "./server.ts";
-import { CreateGameAssignments, GameAssignments, type GameSeats } from "./GameAssignments.tsx";
+import { CreateGameAssignments, GameAssignments, GameRecordingResume, type GameSeats } from "./GameAssignments.tsx";
 import { GameEnd } from "./GameEnd.tsx";
 import { GameRosterAdd } from "./GameRosterAdd.tsx";
 import { shootingHoopLabel } from "./practice-shooting.ts";
@@ -1354,8 +1354,17 @@ function SharedTeam({
     const focus = () => {
       void load();
     };
-    const link = async () => {
-      if (readTeamLink(location.hash)?.team === team.id && await navigationGuard.current()) void load();
+    const link = async (event: HashChangeEvent) => {
+      const hash = location.hash;
+      if (readTeamLink(hash)?.team !== team.id || followedLink.current === hash) return;
+      const previous = followedLink.current;
+      // Suppress focus-triggered loads of this link while the user decides whether to leave.
+      followedLink.current = hash;
+      const leave = await navigationGuard.current();
+      if (location.hash !== hash) return;
+      followedLink.current = previous;
+      if (leave) void load();
+      else history.replaceState(history.state, "", event.oldURL);
     };
     window.addEventListener("focus", focus);
     window.addEventListener("hashchange", link);
@@ -1658,7 +1667,7 @@ function SharedTeam({
     window.scrollTo(0, scrollPositions.current.get(section) ?? 0);
   }, [section]);
   const navigate = async (next: string) => {
-    if (section !== next) {
+    if (section !== next || (next === "Published results" && chartGame)) {
       if (!(await navigationGuard.current())) return;
       setChartGame(null);
       setShowSeasons(false);
@@ -1688,6 +1697,62 @@ function SharedTeam({
     <button key={value} type="button" aria-current={currentPage === value ? "page" : undefined}
       onClick={() => navigate(value)}><Icon name={icon} /><span>{label}</span></button>
   );
+  const showWorkPanel = access && !manage && !creatingGame && !chartGame &&
+    (!game || (retained && section === "Published results")) &&
+    ((section === "Announcements" && retained) || section === "Published results" || section === "Game stats") &&
+    (retained || gameWork.size || otherWork.length || workIssue);
+  const workPanel = showWorkPanel ? (
+    <section aria-label="Team work">
+      {retained ? <>
+        <h2>Check an unconfirmed save</h2>
+        <p>Check the saved version before recording again.</p>
+        <button type="button" onClick={async () => {
+          if (!(await navigationGuard.current())) return;
+          if (!retained.session && retained.game) {
+            setGameShortcut(null);
+            setGame(retained.game);
+            setSection("Game stats");
+          } else {
+            setChartShortcut("");
+            setChartGame(retained.game ?? null);
+            if (retained.practice && retained.hoop) {
+              setPracticeLink(retained.practice);
+              setHoopLink({ practice: retained.practice, name: retained.hoop, recover: true });
+            }
+            setSection("Practices & shots");
+          }
+        }}>Recover saved entries</button>
+      </> : <>
+        <div className="section-heading">
+          <h2>Your assignments</h2>
+          <button type="button" onClick={() => void loadWork().then(setWork).then(() => setWorkIssue(false))
+            .catch((problem) => {
+              if (problem instanceof ServerError && ["401", "403", "42501"].includes(problem.code)) conceal();
+              else setWorkIssue(true);
+            })}>Refresh</button>
+        </div>
+        {workIssue && <Notice error>Team work could not be checked. Tap Refresh to try again.</Notice>}
+        <ul className="game-assignment-list">{Array.from(gameWork, ([id, items]) => {
+          const first = items[0];
+          const date = new Date(first.date + "T12:00:00");
+          return <li key={id}><time dateTime={first.date}>
+            {date.toLocaleDateString("en-US", { month: "short" })}<b>{date.getDate()}</b>
+          </time><div><strong>vs. {first.title}</strong><small>{date.toLocaleDateString("en-US", { weekday: "long" })}</small></div>
+            <div className="actions">{items.map(item => {
+              const station = item.kind === "box" ? "box score" : "shot chart";
+              const label = `Resume ${station}`;
+              return <button key={workKey(item)} onClick={() => void openWork(item)}
+                aria-label={section === "Published results" ? `${label} for ${first.title}, ${first.date}` : undefined}>
+                {section === "Published results" ? label : item.kind === "box" ? "Box score" : "Shot chart"}
+              </button>;
+            })}</div></li>;
+        })}</ul>
+        {otherWork.length > 0 && <details><summary>Other team work</summary>{otherWork.map(item =>
+          <button key={workKey(item)} onClick={() => void openWork(item)}>{item.title} · {workAction(item)}</button>)}</details>}
+
+      </>}
+    </section>
+  ) : null;
   return (
     <PageMemory.Provider value={pageMemory}><section className={access ? "shared-team team-hub" : "shared-team"}>
       {access && <aside className="team-rail" onKeyDown={(event) => {
@@ -2091,54 +2156,7 @@ function SharedTeam({
           }}>{section === "Game stats" ? "View results" : "Record stats"}</button>
         </nav></header>
       )}
-      {access && !manage && !creatingGame && !chartGame && !game && ((section === "Announcements" && retained) || section === "Published results" || section === "Game stats") &&
-        (retained || gameWork.size || otherWork.length || workIssue) ? (
-        <section aria-label="Team work">
-          {retained ? <>
-            <h2>Check an unconfirmed save</h2>
-            <p>Check the saved version before recording again.</p>
-            <button type="button" onClick={async () => {
-              if (!(await navigationGuard.current())) return;
-              if (!retained.session && retained.game) {
-                setGameShortcut(null);
-                setGame(retained.game);
-                setSection("Game stats");
-              } else {
-                setChartShortcut("");
-                setChartGame(retained.game ?? null);
-                if (retained.practice && retained.hoop) {
-                  setPracticeLink(retained.practice);
-                  setHoopLink({ practice: retained.practice, name: retained.hoop, recover: true });
-                }
-                setSection("Practices & shots");
-              }
-            }}>Recover saved entries</button>
-          </> : <>
-            <div className="section-heading">
-              <h2>Your assignments</h2>
-              <button type="button" onClick={() => void loadWork().then(setWork).then(() => setWorkIssue(false))
-                .catch((problem) => {
-                  if (problem instanceof ServerError && ["401", "403", "42501"].includes(problem.code)) conceal();
-                  else setWorkIssue(true);
-                })}>Refresh</button>
-            </div>
-            {workIssue && <Notice error>Team work could not be checked. Tap Refresh to try again.</Notice>}
-            <ul className="game-assignment-list">{Array.from(gameWork, ([id, items]) => {
-              const first = items[0];
-              const date = new Date(first.date + "T12:00:00");
-              return <li key={id}><time dateTime={first.date}>
-                {date.toLocaleDateString("en-US", { month: "short" })}<b>{date.getDate()}</b>
-              </time><div><strong>vs. {first.title}</strong><small>{date.toLocaleDateString("en-US", { weekday: "long" })}</small></div>
-                <div className="actions">{items.map(item => <button key={workKey(item)} onClick={() => void openWork(item)}>
-                  {item.kind === "box" ? "Box score" : "Shot chart"}
-                </button>)}</div></li>;
-            })}</ul>
-            {otherWork.length > 0 && <details><summary>Other team work</summary>{otherWork.map(item =>
-              <button key={workKey(item)} onClick={() => void openWork(item)}>{item.title} · {workAction(item)}</button>)}</details>}
-
-          </>}
-        </section>
-      ) : null}
+      {section !== "Published results" && workPanel}
       {section === "Settings" || section === "My profile" ? null : section === "Announcements" && access ? (
         <Announcements
           actor={actor}
@@ -2173,6 +2191,29 @@ function SharedTeam({
           )}
           games={games}
           initialGame={game?.id}
+          workPanel={workPanel}
+          recordingActions={gameTools && !retained ? gameID => {
+            const selected = games.find(g => g.id === gameID);
+            if (!selected) return null;
+            if (!selected.game_roster) {
+              const assigned = gameWork.get(selected.id)?.filter(item => item.kind === "chart");
+              return assigned?.length ? <div className="actions" role="group" aria-label="Resume recording">
+                {assigned.map(item => <button type="button" key={workKey(item)} onClick={() => void openWork(item)}>
+                  {assigned.length === 1 ? "Resume shot chart" : `Resume ${item.title}`}
+                </button>)}
+              </div> : null;
+            }
+            if (selected.box_user_id !== actor && selected.chart_user_id !== actor) return null;
+            return <GameRecordingResume key={`${selected.id}:${accessRevision}`} server={server} team={team.id}
+              game={selected.id} match={`${selected.opponent} · ${selected.date}`} actor={actor} onOpen={(seat, session) => {
+                if (retainedWrite()) return;
+                setGame(selected);
+                setGameShortcut(seat === "box" ? "box" : null);
+                setChartGame(seat === "chart" ? selected : null);
+                setChartShortcut(session ?? "");
+                setSection(seat === "box" ? "Game stats" : "Published results");
+              }} />;
+          } : undefined}
           onOpenGameCharts={
             (selectedGame) => {
                   setGame(selectedGame);

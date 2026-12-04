@@ -6,7 +6,7 @@ import { gameFinishInput } from "./game-finish.ts";
 import { readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { boxFigures } from "./box-score.ts";
 import { BoxScoreHeading, GameBoxScore } from "./GameBoxScore.tsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Player, Capture } from "./domain.ts";
 import { BOX_FIELDS, POS_FIELDS, entryError, id } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
@@ -32,6 +32,8 @@ export function Results({
   initialGame,
   initialPersonal,
   onOpenGameCharts,
+  recordingActions,
+  workPanel,
   onDenied,
 }: {
   server: CoreServer;
@@ -42,6 +44,8 @@ export function Results({
   initialGame?: string;
   initialPersonal?: boolean;
   onOpenGameCharts?: (game: Game) => void;
+  recordingActions?: (gameID: string) => ReactNode;
+  workPanel?: ReactNode;
   onDenied: () => void;
 }) {
   const prefs = `teamstats-results:${server.namespace}:${team}:${access.user_id}`;
@@ -63,6 +67,7 @@ export function Results({
     [choices, setChoices] = useState<Record<string, string>>({}),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  useEffect(() => { if (initialGame) setScope("Game"); }, [initialGame]);
   const myStats = personal && !!ownPlayer;
   const player = myStats ? ownPlayer : selectedPlayer;
   const scope = setupLoaded && !seasons.length ? "Game" :
@@ -290,6 +295,7 @@ export function Results({
         </button>}
 
       </div>
+      {!myStats && scope === "Game" && selectedGame && recordingActions?.(selectedGame.id)}
       {!error && data && nowFigures && (
         <BoxScoreHeading points={nowFigures.PTS} player={!!player} matchup={reportedGame} />
       )}
@@ -362,6 +368,7 @@ export function Results({
             </>
           )}
       </div>
+      {workPanel}
       {compareEarlier && (
         <section aria-label="Personal game comparison">
           <label className="field">Compare with an earlier game

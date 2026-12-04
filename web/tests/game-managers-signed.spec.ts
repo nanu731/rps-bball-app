@@ -263,3 +263,124 @@ test("signed managers create, claim, hand off, cross-check and reopen one game",
     [owner, box, chart, viewer].map((p) => p.context().close()),
   );
 });
+
+test("game results resume only the current signed recorder’s station", async ({browser, baseURL}) => {
+  const file = process.env.TEAMSTATS_SIGNED_GAME_FIXTURE;
+  test.skip(!file, "Requires synthetic accounts in an isolated local Auth/PostgREST stack.");
+  const setup = JSON.parse(readFileSync(file!, "utf8"));
+  if (!setup.syntheticOnly || new URL(setup.apiRoot).hostname !== "127.0.0.1" ||
+    new URL(baseURL!).hostname !== "127.0.0.1") throw Error("Synthetic loopback fixture required.");
+
+  test.setTimeout(90000);
+  const suffix = new Date().toISOString().slice(11, 23);
+  const game = {id: crypto.randomUUID(), name: "TEST ONLY resume " + suffix};
+  const dual = {id: crypto.randomUUID(), name: "TEST ONLY both seats " + suffix};
+  const headers = {
+    apikey: setup.publishableKey,
+    Authorization: "Bearer " + setup.actors.owner.session.access_token,
+  };
+  const button = (p: Page, name: string) => p.getByRole("button", {name, exact:true});
+  async function signed(role: "owner" | "recorder" | "clock" | "viewer") {
+    const page = await browser.newPage({baseURL,viewport:{width:390,height:844},hasTouch:true});
+    page.setDefaultTimeout(8500);
+    await page.addInitScript(({url, key, team, session}) => {
+      localStorage.setItem("teamstats-web-public-config", JSON.stringify({url,key}));
+      localStorage.setItem("teamstats-web-auth:" + url, JSON.stringify(session));
+      localStorage.setItem(`teamstats-team:${url}:${session.user.id}`, team);
+    }, {url:setup.apiRoot,key:setup.publishableKey,team:setup.team,session:setup.actors[role].session});
+    await page.goto("/");
+    await chooseSignedTeam(page,setup.team);
+    return page;
+  }
+  async function openResults(p: Page, selected: typeof game) {
+    await p.evaluate(hash => { location.hash = hash; }, `#team/${setup.team}/game/${selected.id}`);
+    await expect(p.getByRole("combobox", {name:"Game",exact:true})).toHaveValue(selected.id);
+  }
+
+  const owner = await signed("owner");
+  const roster = await owner.request.get(setup.apiRoot + "/rest/v1/roster_entries", { headers, params: {
+    team_id:"eq." + setup.team, archived_at:"is.null", select:"id", order:"id", limit:2,
+  }});
+  expect(roster.ok()).toBe(true);
+  const players = (await roster.json()).map((row: {id: string}) => row.id);
+  expect(players).toHaveLength(2);
+  for (const [selected, box, chart] of [[game,"recorder","clock"],[dual,"owner","owner"]] as const) {
+    const saved = await owner.request.post(setup.apiRoot + "/rest/v1/rpc/web_create_assigned_game", {
+      headers, data: {p_team_id:setup.team,p_game_id:selected.id,p_opponent:selected.name,
+        p_date:new Date().toISOString().slice(0,10),p_home_away:"home",p_game_type:"regularSeason",
+        p_player_ids:players,p_box_user_id:setup.actors[box].id,p_chart_user_id:setup.actors[chart].id},
+    });
+    expect(saved.ok()).toBe(true);
+  }
+
+  const box = await signed("recorder");
+  let boxWrites = 0;
+  box.on("request", r => { if (r.url().endsWith("/rpc/web_save_game_stats")) boxWrites++; });
+  await openResults(box, game);
+  await expect(box.getByText("No results published yet", {exact:true})).toBeVisible();
+  await expect(button(box,"Resume shot chart")).toHaveCount(0);
+  await expect(button(box,"Resume box score")).toBeInViewport();
+  await button(box,"Resume box score").click();
+  await button(box,"Quick entry").click();
+  await button(box,"Record Assists: Not entered").click();
+  await goToTeamPage(box,"Games");
+  const guard = box.getByRole("dialog", {name:"Leave without saving?"});
+  await guard.getByRole("button",{name:"Keep editing"}).click();
+  await expect(guard).toHaveCount(0);
+  await expect(button(box,"Record Assists: 1")).toBeVisible();
+  await box.evaluate(hash => { location.hash = hash; }, `#team/${setup.team}/game/${dual.id}`);
+  await expect(guard).toBeVisible();
+  await box.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await guard.getByRole("button",{name:"Keep editing"}).click();
+  await expect(guard).toHaveCount(0);
+  await expect(button(box,"Record Assists: 1")).toBeVisible();
+  expect(new URL(box.url()).hash).toBe(`#team/${setup.team}/game/${game.id}`);
+  expect(boxWrites).toBe(0);
+  const boxSaved = box.waitForResponse(r=> r.url().endsWith("/rpc/web_save_game_stats"));
+  await button(box,"Save").click();
+  expect((await boxSaved).ok()).toBe(true);
+  await goToTeamPage(box,"Games");
+  const gamePicker = box.getByRole("combobox", {name:"Game",exact:true});
+  await gamePicker.selectOption(dual.id);
+  await expect(button(box,"Resume box score")).toHaveCount(0);
+  await gamePicker.selectOption(game.id);
+  await button(box,"Resume box score").click();
+  await button(box,"Quick entry").click();
+  await expect(button(box,"Record Assists: 1")).toBeVisible();
+  expect(boxWrites).toBe(1);
+
+  const chart = await signed("clock");
+  await openResults(chart, game);
+  await expect(button(chart,"Resume box score")).toHaveCount(0);
+  await button(chart,"Resume shot chart").click();
+  const chartCreated = chart.waitForResponse(r => r.url().endsWith("/rpc/web_session_command") &&
+    r.request().postDataJSON()?.p_action === "create_shared");
+  await button(chart,"Create team shot chart").click();
+  const chartReply = await chartCreated;
+  expect(chartReply.ok()).toBe(true);
+  const chartID = (await chartReply.json()).session.id;
+  let chartWrites = 0;
+  chart.on("request", r => { if (r.url().endsWith("/rpc/web_session_command")) chartWrites++; });
+  await chart.getByRole("group", {name:"Quick player selection"}).getByRole("button").first().click();
+  const chartSaved = chart.waitForResponse(r => r.url().endsWith("/rpc/web_session_command"));
+  await button(chart,"Free throw made").click();
+  expect((await chartSaved).ok()).toBe(true);
+  await goToTeamPage(chart,"Games");
+  await expect(chart.getByRole("combobox", {name:"Game",exact:true})).toHaveValue(game.id);
+  const chartReopened = chart.waitForResponse(r => r.url().endsWith("/rpc/web_session_state") &&
+    r.request().postDataJSON()?.p_session_id === chartID);
+  await button(chart,"Resume shot chart").click();
+  expect((await chartReopened).ok()).toBe(true);
+  await expect(chart.getByText(/1 entries · 1 recorded points/)).toBeVisible();
+  expect(chartWrites).toBe(1);
+
+  await openResults(owner, dual);
+  await expect(button(owner,"Resume box score")).toBeVisible();
+  await expect(button(owner,"Resume shot chart")).toBeVisible();
+  const viewer = await signed("viewer");
+  await openResults(viewer, game);
+  await expect(viewer.getByRole("heading",{name:"Game results"})).toBeVisible();
+  await expect(viewer.getByRole("group",{name:"Resume recording"})).toHaveCount(0);
+
+  await Promise.all([owner,box,chart,viewer].map(p => p.context().close()));
+});
