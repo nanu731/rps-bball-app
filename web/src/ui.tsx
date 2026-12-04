@@ -285,9 +285,11 @@ export function download(
 }
 
 export type NavigationGuard = { current: () => Promise<boolean> };
-export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean, warnOnReload = false) {
+export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean, warnOnReload = false, recorderMessage?: string, blockExit = false) {
   useEffect(() => {
-    const check = async () => !dirty || confirmAction(
+    const check = async () => recorderMessage ? confirmAction(
+      blockExit ? "Keep the recorder open" : "Leave recorder?", recorderMessage, blockExit ? null : "Leave recorder", "Stay here",
+    ) : !dirty || confirmAction(
       "Leave without saving?",
       "Your latest changes have not been saved.",
       "Leave without saving",
@@ -298,12 +300,12 @@ export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean, warnOnRe
       event.preventDefault();
       event.returnValue = "";
     };
-    if (dirty && warnOnReload) window.addEventListener("beforeunload", beforeReload);
+    if ((dirty || recorderMessage) && warnOnReload) window.addEventListener("beforeunload", beforeReload);
     return () => {
       if (warnOnReload) window.removeEventListener("beforeunload", beforeReload);
       if (guard.current === check) guard.current = async () => true;
     };
-  }, [guard, dirty, warnOnReload]);
+  }, [guard, dirty, warnOnReload, recorderMessage, blockExit]);
 }
 
 export function GameChoices({venue, setVenue, gameType, setGameType}: {

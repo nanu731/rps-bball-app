@@ -1758,10 +1758,15 @@ function SharedTeam({
       {access && <aside className="team-rail" onKeyDown={(event) => {
         if (event.key === "Escape" && menuOpen) { setMenuOpen(false); menuButton.current?.focus(); }
       }}>
-        <div className="rail-head"><div className="rail-brand">
+        <div className="rail-head"><a className="rail-brand" href={location.pathname} aria-label="Rutgers Prep Basketball — Announcements"
+          onClick={event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            void navigate("Announcements");
+          }}>
           <TeamLogo />
           <span><strong>Rutgers Prep</strong><small>Basketball</small></span>
-        </div>
+        </a>
         <button ref={menuButton} type="button" className="rail-toggle" aria-expanded={menuOpen}
           aria-controls="team-menu" onClick={() => setMenuOpen(!menuOpen)}><Icon name="menu" />Menu</button></div>
         <div id="team-menu" className={"rail-menu" + (menuOpen ? " is-open" : "")}>
@@ -2484,7 +2489,15 @@ function SharedGame({
     [chartError, setChartError] = useState(""),
     [manualShooting, setManualShooting] = useState(false),
     [reconciled, setReconciled] = useState(false);
-  useUnsavedGuard(navigationGuard, dirty);
+  const [bufferFailed, setBufferFailed] = useState(false);
+  const recordingBox = view === "Draft entry" && kind === "box_scores" && editing && boxAllowed &&
+    access.can_propose_stats && (directSave || editing.status === "draft") && (dirty || !published?.games[0]?.finish_report?.box);
+  const exitMessage = recordingBox ? (dirty && bufferFailed ? "These entries are only in memory. Save or download them before leaving." :
+    uncertain ? "Your save is unconfirmed. Return to this game to check its status." :
+    busy ? "Wait for the current operation to finish, then try again." :
+    dirty ? "Your changes are backed up in this tab. Return to this box score and choose Restore my unsaved entries before recording again." :
+    "Leaving won’t end the game. You can return to this box score from Games.") : undefined;
+  useUnsavedGuard(navigationGuard, dirty, true, exitMessage, (dirty && bufferFailed) || busy);
   const busyRef = useRef(false),
     generation = useRef(0),
     recoveryKey = `teamstats-shared-buffer:${actor}:${game.team_id}:${game.id}`,
@@ -2595,16 +2608,6 @@ function SharedGame({
       generation.current++;
     };
   }, [game.id]);
-  useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => {
-      if (dirty) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [dirty]);
   const mutate = async <T,>(
     name: string,
     args: Record<string, unknown>,
@@ -2722,7 +2725,9 @@ function SharedGame({
           manual: m,
         }),
       );
+      setBufferFailed(false);
     } catch {
+      setBufferFailed(true);
       setError(
         "This browser could not back up your unsaved entries. Keep this tab open and download them before leaving.",
       );
@@ -3039,7 +3044,7 @@ function SharedGame({
           "Review & history",
         ]}
         value={view}
-        onChange={setView}
+        onChange={async next => { if (next !== view && await navigationGuard.current()) setView(next); }}
         labels={directSave || (!access.can_propose_stats && !canReview) ? { "Draft entry": "Enter stats", "Review & history": "History", "Accepted summary": "Results" } : undefined}
         label="Team game section"
       />
@@ -3149,8 +3154,9 @@ function SharedGame({
               <select
                 value={kind}
                 disabled={dirty || busy}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const k = e.target.value as Kind;
+                  if (k === kind || !(await navigationGuard.current())) return;
                   setKind(k);
                   const v = paired.find((v) => v.dataset_type === k);
                   setEditing(v ?? null);

@@ -119,7 +119,7 @@ let asking = false;
 export function confirmAction(
   title: string,
   body: string,
-  confirmLabel: string,
+  confirmLabel: string | null,
   cancelLabel = "Cancel",
 ): Promise<boolean> {
   if (asking) return Promise.resolve(false);
@@ -140,14 +140,14 @@ export function confirmAction(
       <ActionDialog title={title} body={body} onClose={() => finish(false)}>
         <div className="actions">
           <DialogBack>{cancelLabel}</DialogBack>
-          <button
+          {confirmLabel && <button
             className="primary"
             onClick={(e) =>
               afterExit(e.currentTarget.closest("dialog"), () => finish(true))
             }
           >
             {confirmLabel}
-          </button>
+          </button>}
         </div>
       </ActionDialog>,
     );
