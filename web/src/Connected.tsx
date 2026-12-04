@@ -2495,10 +2495,10 @@ function SharedGame({
     access.can_propose_stats && (directSave || editing.status === "draft") && (dirty || !boxFinished);
   const exitMessage = recordingBox ? (dirty && bufferFailed ? "These entries are only in memory. Save or download them before leaving." :
     uncertain ? "Your save is unconfirmed. Return to this game to check its status." :
-    busy ? "Wait for the current operation to finish, then try again." :
+    busy ? "Team stats are updating. Return to this game to check what saved." :
     dirty ? "Your changes are backed up in this tab. Return to this box score and choose Restore my unsaved entries before recording again." :
     "Leaving won’t end the game. You can return to this box score from Games.") : undefined;
-  useUnsavedGuard(navigationGuard, dirty, true, exitMessage, (dirty && bufferFailed) || busy);
+  useUnsavedGuard(navigationGuard, dirty, true, exitMessage, dirty && bufferFailed);
   const busyRef = useRef(false),
     generation = useRef(0),
     recoveryKey = `teamstats-shared-buffer:${actor}:${game.team_id}:${game.id}`,
