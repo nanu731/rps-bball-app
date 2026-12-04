@@ -8,18 +8,25 @@ const fixture =
   path && existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 const load = (name: string) =>
   JSON.parse(readFileSync(join(dirname(path), name), "utf8"));
+const filesGateway =
+  process.env.TEAMSTATS_LOCAL_FILES_GATEWAY ?? "http://127.0.0.1:55878";
+const filesRelay =
+  process.env.TEAMSTATS_LOCAL_FILES_RELAY ?? "http://127.0.0.1:55880/functions/v1/teamstats-files";
+if (fixture && (!fixture.syntheticOnly ||
+  [fixture.apiRoot, filesGateway, filesRelay].some(url => new URL(url).hostname !== "127.0.0.1")))
+  throw Error("Synthetic loopback fixtures and file services required");
+
 test.use({ actionTimeout: 10000 });
 test.skip(!fixture, "Requires private signed local synthetic team fixture.");
+test.beforeEach(({ baseURL }) => {
+  if (new URL(baseURL!).hostname !== "127.0.0.1")
+    throw Error("Synthetic loopback web app required");
+});
 async function signed(
   page: Page,
   role: string,
-  filesGateway = process.env.TEAMSTATS_LOCAL_FILES_GATEWAY ?? "http://127.0.0.1:55878",
+  gateway = filesGateway,
 ) {
-  if (
-    !fixture?.syntheticOnly ||
-    new URL(fixture.apiRoot).hostname !== "127.0.0.1"
-  )
-    throw Error("Synthetic loopback fixture required");
   await page.addInitScript(
     ({ f, role, filesGateway }) => {
       localStorage.setItem(
@@ -35,7 +42,7 @@ async function signed(
         JSON.stringify(f.actors[role].session),
       );
     },
-    { f: fixture, role, filesGateway },
+    { f: fixture, role, filesGateway: gateway },
   );
   await page.goto("/");
   const nav = await openTeamMenu(page);
@@ -43,12 +50,20 @@ async function signed(
   await expect(nav.getByRole("button", { name: "Announcements", exact: true })).toHaveAttribute("aria-current", "page");
 
 }
-async function plans() {
+async function openPlanPractice(page: Page) {
+  const date = load("plan-journey.local.json").date ?? "2037-02-01";
+  await goToTeamPage(page, "Practices");
+  await page.getByRole("region", { name: "Team practices" })
+    .getByRole("button", { name: /Open practice/ })
+    .filter({ has: page.locator(`time[datetime="${date}"]`) })
+    .click();
+}
+
+async function plans(role = "player") {
   const reply = await fetch(fixture.apiRoot + "/rest/v1/rpc/web_plan_list", {
     method: "POST",
     headers: {
-      apikey: fixture.publishableKey,
-      Authorization: "Bearer " + fixture.actors.player.session.access_token,
+      ...fileHeaders(role),
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -57,7 +72,7 @@ async function plans() {
     }),
   });
   if (!reply.ok) throw Error("Synthetic plan fixture read failed");
-  return (await reply.json()) as { revision: number }[];
+  return (await reply.json()) as { revision: number; pdf_version_id: string | null; operation_id: string | null }[];
 }
 async function screenshot(page: Page, name: string) {
   const root = process.env.TEAMSTATS_EVIDENCE;
@@ -69,15 +84,11 @@ async function screenshot(page: Page, name: string) {
 test("player opens independently shared PDF and retained history without editing controls", async ({
   page,
 }) => {
-  const plan = load("plan-journey.local.json");
   const current = (await plans())[0].revision;
   await signed(page, "player");
-  await goToTeamPage(page, "Practices");
-  await page.getByRole("button").filter({ hasText: plan.title }).click();
+  await openPlanPractice(page);
+  await page.getByText("Saved plans and attachments", { exact: true }).click();
   const section = page.locator(".shared-practice-plan");
-  await expect(
-    section.getByRole("heading", { name: "Shared practice plan", exact: true }),
-  ).toBeVisible();
   await expect(
     section.getByText("Current shared plan", { exact: false }),
   ).toBeVisible();
@@ -102,90 +113,169 @@ test("player opens independently shared PDF and retained history without editing
   ).toBeVisible();
   await screenshot(page, "player-retained-plan");
 });
-for (const mode of ["in one click", "after recovering a lost upload reply", "after explicitly sharing an older private upload"]) test(`manager saves PDF to team ${mode} and a player can open it`, async ({ page, browser }) => {
-  const loseReply = mode !== "in one click";
-  test.setTimeout(90000);
-  const plan = load("plan-journey.local.json");
-  const current = (await plans())[0].revision;
-  await signed(page, "manager");
-  await goToTeamPage(page, "Practices");
-  await page.getByRole("button").filter({ hasText: plan.title }).click();
-  let section = page.locator(".shared-practice-plan");
-  await section
-    .locator("summary")
-    .filter({ hasText: "Upload a practice plan PDF" })
-    .click();
-  const uploadTitle = "TEST ONLY recovered PDF " + randomUUID().slice(0, 8);
-  await section.getByLabel("PDF plan title", { exact: true }).fill(uploadTitle);
-  await section
-    .getByLabel("Practice plan PDF · maximum 5 MB", { exact: true })
-    .setInputFiles(join(dirname(path), "../pdf-spike/fixtures/valid.pdf"));
-  let intercepted = false;
-  if (loseReply) await page.route("**/uploads/*", async (route) => {
-    if (!intercepted && !route.request().url().endsWith("/reconcile")) {
-      intercepted = true;
-      await route.fetch();
-      await route.abort("failed");
-    } else await route.continue();
+
+function fileHeaders(role: string) {
+  return {
+    apikey: fixture.publishableKey,
+    Authorization: "Bearer " + fixture.actors[role].session.access_token,
+  };
+}
+
+// Set up the receipt a prior browser would have retained, using the real signed
+// reservation and Storage endpoints. No new-upload control is available in the archive.
+async function legacyReservation(storeBytes: boolean) {
+  const { practice, resource, revision } = load("plan-journey.local.json");
+  const role = "manager";
+  const headers = fileHeaders(role);
+  const resourceReply = await fetch(
+    `${fixture.apiRoot}/rest/v1/file_resources?select=published_version_id&id=eq.${resource}`,
+    { headers },
+  );
+  expect(resourceReply.ok).toBe(true);
+  const [{ published_version_id: base }] = await resourceReply.json();
+  const pdf = readFileSync(join(dirname(path), "../pdf-spike/fixtures/valid.pdf"));
+  const operation = randomUUID();
+  const title = "TEST ONLY legacy upload " + operation.slice(0, 8);
+  const reserve = await fetch(fixture.apiRoot + "/rest/v1/rpc/file_reserve", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      p_team_id: fixture.team,
+      p_kind: "practice_plan",
+      p_resource_id: resource,
+      p_target_id: practice,
+      p_operation_id: operation,
+      p_declared_bytes: pdf.length,
+      p_title: title,
+      p_base_published_version_id: base,
+    }),
   });
-  await section
-    .getByRole("button", { name: "Save PDF to team", exact: true }).first()
-    .click();
-  if (loseReply) {
-    await expect(section.getByText(/could not finish/)).toBeVisible({ timeout: 30000 });
-    if (mode.includes("private")) await page.evaluate(() => {
-      const key = Object.keys(sessionStorage).find((k) => k.endsWith(":upload"))!;
-      const ticket = JSON.parse(sessionStorage.getItem(key)!);
-      delete ticket.teamSave;
-      sessionStorage.setItem(key, JSON.stringify(ticket));
+  expect(reserve.ok, `Signed test reservation returned ${reserve.status}`).toBe(true);
+  const { id: version } = await reserve.json();
+  if (storeBytes) {
+    const stored = await fetch(`${filesGateway}/uploads/${operation}`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/pdf" },
+      body: new Uint8Array(pdf),
     });
-    await page.reload();
-    await signed(page, "manager");
-    await goToTeamPage(page, "Practices");
-    await page.getByRole("button").filter({ hasText: plan.title }).click();
-    section = page.locator(".shared-practice-plan");
-    await section
-      .locator("summary")
-      .filter({ hasText: "Upload a practice plan PDF" })
-      .click();
-    await section
-      .getByRole("button", { name: "Check PDF upload status", exact: true })
-      .click();
+    expect(stored.ok).toBe(true);
+    expect(await stored.json()).toMatchObject({ id: version, status: "ready" });
   }
-  if (mode.includes("private")) {
-    const recovered = section.getByRole("region", { name: "Validated PDF draft" }).filter({ hasText: uploadTitle });
-    const save = recovered.getByRole("button", { name: "Save PDF to team", exact: true });
-    await expect(save).toBeEnabled();
-    expect((await plans())[0].revision).toBe(current);
-    await save.click();
-  }
-  await expect(section.getByRole("status").filter({ hasText: "Plan saved to team." })).toBeVisible({ timeout: 30000 });
-  await expect(
-    section.getByRole("button", {
-      name: "Open PDF version " + (current + 1),
-      exact: true,
-    }),
-  ).toBeVisible();
-  await section
-    .locator("summary")
-    .filter({ hasText: "Earlier shared plans" })
-    .click();
-  await expect(
-    section.getByRole("button", {
-      name: "Open PDF version " + current,
-      exact: true,
-    }),
-  ).toBeVisible();
-  expect((await plans())[0].revision).toBe(current + 1);
-  const viewer = await browser.newPage();
-  await signed(viewer, "player");
-  await goToTeamPage(viewer, "Practices");
-  await viewer.getByRole("button").filter({ hasText: plan.title }).click();
-  await viewer.getByRole("button", { name: "Open PDF version " + (current + 1), exact: true }).click();
-  await expect(viewer.locator("iframe[title='Shared practice plan PDF']")).toHaveAttribute("src", /^blob:/);
-  await viewer.close();
-  if (loseReply) await screenshot(page, "manager-pdf-recovery");
+  return {
+    operation, version, resource, base, title, bytes: pdf.length,
+    teamSave: { operation: randomUUID(), revision },
+  };
+}
+
+type LegacyReservation = Awaited<ReturnType<typeof legacyReservation>>;
+type RecoveryTicket = Omit<LegacyReservation, "teamSave" | "version"> &
+  Partial<Pick<LegacyReservation, "teamSave" | "version">>;
+
+async function openRecovery(page: Page, ticket: RecoveryTicket) {
+  const { practice } = load("plan-journey.local.json");
+  const storageKey = `teamstats-plan:${encodeURIComponent(fixture.apiRoot)}:${fixture.team}:${fixture.actors.manager.id}:${practice}:upload`;
+  await page.addInitScript(({ storageKey, ticket }) => {
+    // Retain the same tab's receipt on the first load, including on a fresh test retry.
+    if (!sessionStorage.getItem("test-only-legacy-receipt-seeded")) {
+      sessionStorage.setItem(storageKey, JSON.stringify(ticket));
+      sessionStorage.setItem("test-only-legacy-receipt-seeded", "yes");
+    }
+  }, { storageKey, ticket });
+  await signed(page, "manager");
+  await openPlanPractice(page);
+  await page.getByText("Recover practice plan", { exact: true }).click();
+  const panel = page.locator(".shared-practice-plan");
+  await panel.getByText("Upload a practice plan PDF", { exact: true }).click();
+  return { panel, storageKey };
+}
+
+test("staff can inspect the PDF archive and have no new-upload controls without a recovery receipt", async ({ page }) => {
+  await signed(page, "owner");
+  await openPlanPractice(page);
+  await page.getByText("Saved plans and attachments", { exact: true }).click();
+  const panel = page.locator(".shared-practice-plan");
+  await expect(panel.getByRole("button", { name: /Open PDF version/ })).toBeVisible();
+  await expect(panel.getByText("Upload a practice plan PDF", { exact: true })).toHaveCount(0);
 });
+
+for (const shareIntent of [true, false]) {
+  test(`reconcile a stored legacy PDF ${shareIntent ? "using its original share intent" : "before explicit sharing"}`, async ({ page, browser }) => {
+    const ticket = await legacyReservation(true);
+    const current = (await plans())[0].revision;
+    const { teamSave, ...unshared } = ticket;
+    const { panel, storageKey } = await openRecovery(page, shareIntent ? ticket : unshared);
+    const mutations: string[] = [];
+    page.on("request", request => {
+      if (request.method() === "POST" && request.url().includes("/uploads/"))
+        mutations.push(new URL(request.url()).pathname);
+    });
+    await panel.getByRole("button", { name: "Check PDF upload status" }).click();
+    if (!shareIntent) {
+      const draft = panel.getByRole("region", { name: "Validated PDF draft" }).filter({ hasText: ticket.title });
+      await expect(draft).toBeVisible();
+      expect((await plans())[0].revision).toBe(current);
+      await draft.getByRole("button", { name: "Save PDF to team", exact: true }).click();
+    }
+    await expect.poll(async () => (await plans("manager"))[0]).toMatchObject({
+      revision: current + 1, pdf_version_id: ticket.version,
+      ...(shareIntent ? { operation_id: teamSave.operation } : {}),
+    });
+    expect((await plans())[0].operation_id).toBeNull();
+    expect(mutations).toEqual([new URL(`${filesGateway}/uploads/${ticket.operation}/reconcile`).pathname]);
+    expect(await page.evaluate(key => sessionStorage.getItem(key), storageKey)).toBeNull();
+
+    const viewer = await browser.newPage();
+    try {
+      await signed(viewer, "player");
+      await openPlanPractice(viewer);
+      await viewer.getByText("Saved plans and attachments", { exact: true }).click();
+      await viewer.getByRole("button", { name: "Open PDF version " + (current + 1), exact: true }).click();
+      await expect(viewer.locator("iframe[title='Shared practice plan PDF']")).toHaveAttribute("src", /^blob:/);
+    } finally {
+      await viewer.close();
+    }
+  });
+}
+
+test("a legacy upload confirmed absent clears only the local recovery marker", async ({ page }) => {
+  const ticket = await legacyReservation(false);
+  const current = (await plans())[0].revision;
+  const { panel, storageKey } = await openRecovery(page, ticket);
+  await panel.getByRole("button", { name: "Check PDF upload status" }).click();
+  await expect.poll(() => page.evaluate(key => sessionStorage.getItem(key), storageKey)).toBeNull();
+  const response = await fetch(
+    `${fixture.apiRoot}/rest/v1/file_resource_versions?select=id,status&operation_id=eq.${ticket.operation}`,
+    { headers: fileHeaders("manager") },
+  );
+  expect(response.ok).toBe(true);
+  expect(await response.json()).toEqual([{ id: ticket.version, status: "uploading" }]);
+  expect((await plans())[0].revision).toBe(current);
+});
+
+test("a conflicting legacy reservation cannot replace its original signed operation", async ({ page }) => {
+  const ticket = await legacyReservation(false);
+  const { version, ...unresolved } = ticket;
+  try {
+    const { panel, storageKey } = await openRecovery(page, { ...unresolved, bytes: unresolved.bytes + 1 });
+    const conflict = page.waitForResponse(response => response.url().endsWith("/rpc/file_reserve"));
+    await panel.getByRole("button", { name: "Retry same upload reservation" }).click();
+    expect((await conflict).status()).toBe(409);
+    await expect.poll(() => page.evaluate(key => sessionStorage.getItem(key), storageKey)).toBeNull();
+    const response = await fetch(
+      `${fixture.apiRoot}/rest/v1/file_resource_versions?select=id,status&operation_id=eq.${ticket.operation}`,
+      { headers: fileHeaders("manager") },
+    );
+    expect(response.ok).toBe(true);
+    expect(await response.json()).toEqual([{ id: version, status: "uploading" }]);
+  } finally {
+    const absent = await fetch(`${filesGateway}/uploads/${ticket.operation}/reconcile`, {
+      method: "POST",
+      headers: fileHeaders("manager"),
+    });
+    expect(await absent.json()).toMatchObject({ error: "upload_not_stored_start_new_operation" });
+  }
+});
+
 for (const width of [390, 1024, 1440])
   test(`published season results preserve missingness and weighted ratios at ${width}px`, async ({
     page,
@@ -270,62 +360,20 @@ for (const width of [390, 1024, 1440])
 test("actual local Edge relay supports browser preflight and verified PDF viewing", async ({
   page,
 }) => {
-  const plan = load("plan-journey.local.json");
   const current = (await plans())[0].revision;
   await signed(
     page,
     "player",
-    "http://127.0.0.1:55880/functions/v1/teamstats-files",
+    filesRelay,
   );
-  await goToTeamPage(page, "Practices");
-  await page.getByRole("button").filter({ hasText: plan.title }).click();
+  await openPlanPractice(page);
+  await page.getByText("Saved plans and attachments", { exact: true }).click();
   await page
     .getByRole("button", { name: "Open PDF version " + current, exact: true })
     .click();
   await expect(
     page.locator("iframe[title='Shared practice plan PDF']"),
   ).toHaveAttribute("src", /^blob:/);
-});
-test("a refused PDF reservation releases pending controls without blind writes", async ({
-  page,
-}) => {
-  const plan = load("plan-journey.local.json");
-  await signed(page, "manager");
-  await goToTeamPage(page, "Practices");
-  await page.getByRole("button").filter({ hasText: plan.title }).click();
-  const section = page.locator(".shared-practice-plan");
-  await expect(section.getByRole("button", { name: "Share saved builder plan" })).toHaveCount(0);
-  await page.route("**/rpc/file_reserve", (r) =>
-    r.fulfill({
-      status: 409,
-      contentType: "application/json",
-      body: JSON.stringify({ code: "PT409" }),
-    }),
-  );
-  await section
-    .getByText("Upload a practice plan PDF", { exact: true })
-    .click();
-  await section
-    .getByLabel("PDF plan title", { exact: true })
-    .fill("TEST ONLY rejected reservation");
-  await section
-    .getByLabel("Practice plan PDF · maximum 5 MB", { exact: true })
-    .setInputFiles(join(dirname(path), "../pdf-spike/fixtures/valid.pdf"));
-  await section
-    .getByRole("button", { name: "Save PDF to team", exact: true }).first()
-    .click();
-  await expect(
-    section.getByLabel("PDF plan title", { exact: true }),
-  ).toBeEnabled();
-  await expect(
-    section.getByRole("button", { name: "Save PDF to team", exact: true }).first(),
-  ).toBeEnabled();
-  await expect(
-    section.getByRole("button", {
-      name: "Check PDF upload status",
-      exact: true,
-    }),
-  ).toHaveCount(0);
 });
 test("responsive sign-in has one rendered root and reachable primary action", async ({
   page,
@@ -376,87 +424,6 @@ test("responsive sign-in has one rendered root and reachable primary action", as
         fullPage: false,
       });
   }
-});
-
-test("confirmed absent pre-storage upload releases controls and starts a fresh operation without deleting history", async ({
-  page,
-}) => {
-  const plan = load("plan-journey.local.json");
-  await signed(page, "manager");
-  await goToTeamPage(page, "Practices");
-  await page.getByRole("button").filter({ hasText: plan.title }).click();
-  const section = page.locator(".shared-practice-plan");
-  await section
-    .locator("summary")
-    .filter({ hasText: "Upload a practice plan PDF" })
-    .click();
-  await section
-    .getByLabel("PDF plan title", { exact: true })
-    .fill("TEST ONLY interrupted before Storage " + randomUUID().slice(0, 8));
-  await section
-    .getByLabel("Practice plan PDF · maximum 5 MB", { exact: true })
-    .setInputFiles(join(dirname(path), "../pdf-spike/fixtures/valid.pdf"));
-  let interrupted = true;
-  const operations: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().endsWith("/rpc/file_reserve"))
-      operations.push(request.postDataJSON().p_operation_id);
-  });
-  await page.route("http://127.0.0.1:55878/uploads/*", async (route) => {
-    if (interrupted && !route.request().url().endsWith("/reconcile")) {
-      interrupted = false;
-      await route.abort("failed");
-    } else await route.continue();
-  });
-  await section
-    .getByRole("button", { name: "Save PDF to team", exact: true }).first()
-    .click();
-  await expect(
-    section.getByRole("button", {
-      name: "Check PDF upload status",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await section
-    .getByRole("button", { name: "Check PDF upload status", exact: true })
-    .click();
-  await expect(section.getByText(/confirmed absent/)).toBeVisible();
-  await expect(
-    section.getByRole("button", { name: "Save PDF to team", exact: true }).first(),
-  ).toBeEnabled();
-  await section
-    .getByRole("button", { name: "Save PDF to team", exact: true }).first()
-    .click();
-  await expect(
-    section
-      .getByRole("region", { name: "Validated PDF draft", exact: true })
-      .filter({ hasText: /TEST ONLY interrupted before Storage/ })
-      .getByRole("button", { name: "Share validated PDF", exact: true }),
-  ).toBeVisible();
-  expect(operations.length).toBe(2);
-  expect(operations[0]).not.toBe(operations[1]);
-  const query =
-    fixture.apiRoot +
-    "/rest/v1/file_resource_versions?select=operation_id,status&operation_id=in.(" +
-    operations.join(",") +
-    ")";
-  const response = await fetch(query, {
-    headers: {
-      apikey: fixture.publishableKey,
-      Authorization: "Bearer " + fixture.actors.manager.session.access_token,
-    },
-  });
-  expect(response.ok).toBe(true);
-  const rows = await response.json();
-  expect(rows.length).toBe(2);
-  expect(
-    rows.find((r: { operation_id: string }) => r.operation_id === operations[0])
-      .status,
-  ).toBe("uploading");
-  expect(
-    rows.find((r: { operation_id: string }) => r.operation_id === operations[1])
-      .status,
-  ).toBe("ready");
 });
 
 test("unconfirmed season creation retains its identity across navigation until authoritative readback", async ({
