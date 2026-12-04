@@ -1385,15 +1385,27 @@ test("recorder holds a bounded chart draft offline and reconciles before sending
   await recorder.getByRole("button", { name: "Check change status" }).click();
   await expect(recorder.getByRole("button", { name: "Send held entries" })).toBeVisible();
   expect(writes).toHaveLength(0);
-  await recorder.getByRole("button", { name: "Send held entries" }).click();
-  await expect(recorder.getByText(/Saved to team/)).toBeVisible();
-  const after = await rpc("owner", "web_session_state", { p_team_id: fixture.team, p_session_id: session });
-  expect(after.document.session.changes).toHaveLength(2);
-  expect(writes).toHaveLength(1);
+  // A slow list refresh must not swallow a court tap after the save receipt appears.
+  let releaseList!: () => void;
+  const listDelay = new Promise<void>((resolve) => { releaseList = resolve; });
+  await recorder.route("**/rest/v1/web_sessions?*", async route => {
+    const response = await route.fetch();
+    await listDelay;
+    await route.fulfill({ response });
+  });
+  try {
+    await recorder.getByRole("button", { name: "Send held entries" }).click();
+    await expect(recorder.getByText(/Saved to team/)).toBeVisible();
+    const after = await rpc("owner", "web_session_state", { p_team_id: fixture.team, p_session_id: session });
+    expect(after.document.session.changes).toHaveLength(2);
+    expect(writes).toHaveLength(1);
 
-  await recorder.context().setOffline(true);
-  await recorder.getByRole("img", { name: /Schematic court/ }).click();
-  await recorder.getByRole("button", { name: "Make", exact: true }).click();
+    await recorder.context().setOffline(true);
+    await recorder.getByRole("img", { name: /Schematic court/ }).click();
+    await recorder.getByRole("button", { name: "Make", exact: true }).click();
+  } finally {
+    releaseList();
+  }
   await page.reload();
   await openShared(page, title, "game");
   await assign(page, "owner");

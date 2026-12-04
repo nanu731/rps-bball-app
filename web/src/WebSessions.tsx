@@ -466,7 +466,7 @@ export function WebSessions({
     if (session.kind !== "practice") return;
     setTitle((current) => current.trim() === session.title ? "" : current);
   };
-  const apply = (r: Reply, action: string) => {
+  const apply = async (r: Reply, action: string) => {
     validateReply(r);
     setReply(r);
     rowRef.current = r.session;
@@ -508,6 +508,12 @@ export function WebSessions({
             ? "Recorder assigned."
             : action.startsWith("clock") ? "Team clock updated." : "Your change was saved.",
     );
+    if (r.session.kind === "game" && isSave(action)) {
+      // The confirmed chart row is authoritative. Keep the next court tap available immediately.
+      setRows(previous => previous.map(row => row.id === r.session.id ? r.session : row));
+    } else {
+      await loadList();
+    }
   };
   const clearPending = () => {
     sessionStorage.removeItem(bufferKey + ":pending");
@@ -554,8 +560,7 @@ export function WebSessions({
         throw Error(
           "The reply could not be matched to this change. Check change status before trying again.",
         );
-      apply(r, action);
-      await loadList();
+      await apply(r, action);
       return true;
     } catch (e) {
       if (e instanceof ServerError && !e.uncertain) {
@@ -611,8 +616,7 @@ export function WebSessions({
         );
         return;
       }
-      apply(r, pending.action);
-      await loadList();
+      await apply(r, pending.action);
     } catch (e) {
       fail(e);
     } finally {
@@ -686,8 +690,7 @@ export function WebSessions({
             setReceipt("The change was saved, but your account no longer has access to those entries.");
             return;
           }
-          apply(currentReceipt, pending.action);
-          await loadList();
+          await apply(currentReceipt, pending.action);
           return;
         }
         const check = await server.command<Reply>(team, "web_session_state", { p_session_id: pending.session });
@@ -718,8 +721,7 @@ export function WebSessions({
         throw Error(
           "The saved result could not be matched to this change. Keep your backup and check again.",
         );
-      apply(r, pending.action);
-      await loadList();
+      await apply(r, pending.action);
     } catch (e) {
       fail(e);
     } finally {
