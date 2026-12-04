@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 const file = process.env.TEAMSTATS_FINISHED_FIXTURE;
 const f =
   file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+test.use({ actionTimeout: 10000 });
 test.skip(
   !f,
   "Requires the private finished-experience synthetic loopback fixture.",
@@ -14,9 +15,14 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   page,
   context,
   browser,
+  baseURL,
 }) => {
   test.setTimeout(120000);
-  if (!f.syntheticOnly || f.apiRoot !== "http://127.0.0.1:55873")
+  if (
+    !f.syntheticOnly ||
+    new URL(f.apiRoot).hostname !== "127.0.0.1" ||
+    new URL(baseURL!).hostname !== "127.0.0.1"
+  )
     throw Error("Isolated fixture required");
   const email =
     "test-only-password-" + randomUUID().slice(0, 8) + "@example.invalid";
@@ -108,7 +114,8 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     .locator("form")
     .getByRole("button", { name: "Create account", exact: true })
     .click();
-  await expect(page.getByRole("status")).toContainText("Check your email");
+  await expect(page.getByRole("dialog", { name: "Check your email" })).toContainText("Verification link requested");
+  await page.getByRole("button", { name: "Got it", exact: true }).click();
   await signIn(page, email, password);
   await expect(page.getByRole("alert")).toContainText(
     "Verify your email first",
@@ -127,12 +134,20 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   };
   page.on("request", recordProtected);
   await mailLink("Confirm");
+  const receipt = page.getByRole("dialog", {
+    name: "Team access request received",
+  });
+  await expect(receipt).toBeVisible();
+  await receipt.getByRole("button", { name: "Got it", exact: true }).click();
   const pendingAccount = page.locator(".account-details > summary");
   await expect(pendingAccount).toContainText("verified");
   if (!await page.getByText("Account verified", { exact: true }).isVisible()) await pendingAccount.click();
   await expect(page.getByText("Account verified", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Team access request received", exact: true }),
+    page.locator(".pending-access > .section-heading").getByRole("heading", {
+      name: "Team access request received",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Check sign-in", exact: true }),
@@ -162,7 +177,10 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   expect(firstRequest.has_access).toBe(false);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Team access request received", exact: true }),
+    page.locator(".pending-access > .section-heading").getByRole("heading", {
+      name: "Team access request received",
+      exact: true,
+    }),
   ).toBeVisible();
   expect((await ownRequest()).request.id).toBe(firstRequest.request.id);
   const evidence = process.env.TEAMSTATS_EVIDENCE;
@@ -310,7 +328,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   await page
     .getByRole("button", { name: "Send reset link", exact: true })
     .click();
-  await expect(page.getByRole("status")).toContainText("reset link");
+  await expect(page.getByRole("dialog", { name: "Check your email" })).toContainText("reset link");
   const requestTab = page;
   page = await context.newPage();
   await mailLink("Reset");
@@ -367,7 +385,7 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
     .getByRole("button", { name: "Send reset link", exact: true })
     .click();
   expect((await resetReply).status()).toBe(200);
-  await expect(page.getByRole("status")).toContainText("reset link");
+  await expect(page.getByRole("dialog", { name: "Check your email" })).toContainText("reset link");
   await expect
     .poll(
       () =>

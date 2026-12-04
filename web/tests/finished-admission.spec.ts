@@ -4,16 +4,20 @@ import { dirname } from "node:path";
 const file = process.env.TEAMSTATS_ADMISSION_FIXTURE;
 const f =
   file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+test.use({ actionTimeout: 10000 });
 test.skip(!f, "Requires a fresh private synthetic Auth/TLS SMTP fixture.");
 test("uncertain owner email requires explicit recovery; authenticated review link never grants access", async ({
   page,
   browser,
+  baseURL,
 }) => {
   test.setTimeout(60000);
   if (
     !f.syntheticOnly ||
-    f.apiRoot !== "http://127.0.0.1:55945" ||
-    !f.applicant.email.endsWith("@example.invalid")
+    new URL(f.apiRoot).hostname !== "127.0.0.1" ||
+    new URL(baseURL!).hostname !== "127.0.0.1" ||
+    !f.applicant.email.endsWith("@example.invalid") ||
+    !f.owner.email.endsWith("@example.invalid")
   )
     throw Error("Isolated fixture required");
   const root = dirname(file!),
@@ -67,8 +71,16 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
   await configure(page);
   await page.goto("/");
   await login(page, f.applicant.email, f.applicant.password);
+  const receipt = page.getByRole("dialog", {
+    name: "Team access request received",
+  });
+  await expect(receipt).toBeVisible();
+  await receipt.getByRole("button", { name: "Got it", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Team access request received", exact: true }),
+    page.locator(".pending-access > .section-heading").getByRole("heading", {
+      name: "Team access request received",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect
     .poll(async () => (await status()).request.notification)
@@ -93,12 +105,18 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
   const reviewURL = text.match(/Sign in to review: (http[^\s]+)/)?.[1];
   expect(reviewURL).toBeTruthy();
   const target = new URL(reviewURL!);
-  expect(target.origin).toBe("http://127.0.0.1:4173");
+  expect(target.origin).toBe(new URL(baseURL!).origin);
   expect(target.searchParams.get("reviewTeam")).toBe(f.team);
   expect(target.hash).toBe("#access-requests");
   await page.reload();
+  await expect(page.locator(".pending-access")).toBeVisible();
+  if (await receipt.isVisible())
+    await receipt.getByRole("button", { name: "Got it", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Team access request received", exact: true }),
+    page.locator(".pending-access > .section-heading").getByRole("heading", {
+      name: "Team access request received",
+      exact: true,
+    }),
   ).toBeVisible();
   expect((await status()).request.id).toBe(request.id);
   expect(messages().length).toBe(1);
@@ -115,6 +133,7 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
     .locator("article")
     .filter({ hasText: f.applicant.last_name });
   await expect(row).toHaveCount(1);
+  await row.getByText("Owner notification", { exact: true }).click();
   await expect(
     row.getByRole("button", { name: "Allow notification retry", exact: true }),
   ).toBeDisabled();
@@ -125,7 +144,7 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
   await row
     .getByRole("button", { name: "Allow notification retry", exact: true })
     .click();
-  await expect(row).toContainText("Notification accepted by the mail server");
+  await expect(section.getByRole("status")).toContainText("Notification accepted by the mail server");
   expect(messages().length).toBe(2);
   expect((await status()).has_access).toBe(false);
   const evidence = process.env.TEAMSTATS_EVIDENCE;
@@ -144,12 +163,12 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
-  await row.getByRole("combobox").scrollIntoViewIfNeeded();
-  await row.getByRole("combobox").focus();
-  await expect(row.getByRole("combobox")).toBeFocused();
+  await row.getByRole("combobox", { name: "Role to approve" }).scrollIntoViewIfNeeded();
+  await row.getByRole("combobox", { name: "Role to approve" }).focus();
+  await expect(row.getByRole("combobox", { name: "Role to approve" })).toBeFocused();
   if (evidence)
     await row.screenshot({ path: evidence + "/owner-request-390-large.png" });
-  await row.getByRole("combobox").selectOption("player");
+  await row.getByRole("combobox", { name: "Role to approve" }).selectOption("player");
   await row
     .getByRole("checkbox", { name: /I verified this applicant/ })
     .check();
