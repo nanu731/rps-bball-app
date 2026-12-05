@@ -24,7 +24,8 @@ test("shooters alternate spots, wait together and keep corrected run results", a
   await drill.getByRole("checkbox", { name: new RegExp(a) }).check();
   await b("Set shooting order").click();
   await b(other).click();
-  await b("Start rotation 1").click();
+  await page.getByRole("radio", { name: "Start from right side" }).check();
+  await page.getByRole("button", { name: /^Start rotation 1/ }).click();
   await drill
     .getByRole("combobox", { name: "Hoop", exact: true })
     .selectOption("Hoop 2");

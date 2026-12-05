@@ -1373,9 +1373,8 @@ test("team results, recording, roster and saved plan sharing", async ({
     exact: true,
   });
   await page.getByRole("checkbox", { name: /Test Player/ }).check();
-  await page
-    .getByRole("button", { name: "Start rotation 1", exact: true })
-    .click();
+  await page.getByRole("radio", { name: "Start from right side" }).check();
+  await page.getByRole("button", { name: /^Start rotation 1/ }).click();
   const make = page.getByRole("button", {
     name: "Make for Test Player",
     exact: true,
@@ -1554,7 +1553,8 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
   await page.getByRole("checkbox", { name: /TEST ONLY Player B/ }).check();
   await button("Set shooting order").click();
   await button("TEST ONLY Player A").click();
-  await button("Start rotation 1").click();
+  await page.getByRole("radio", { name: "Start from right side" }).check();
+  await page.getByRole("button", { name: /^Start rotation 1/ }).click();
   for (let i = 0; i < 40; i++)
     await button("Make for TEST ONLY Player A").click();
   await button("Next shooter").click();

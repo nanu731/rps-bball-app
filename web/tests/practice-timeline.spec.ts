@@ -49,7 +49,8 @@ test("planned drills and recorded activities remain separate when the practice i
   await page.getByRole("button", { name: "Shooting", exact: true }).click();
   await page.getByRole("button", { name: "Record 12 minute shooting", exact: true }).first().click();
   await page.getByRole("checkbox", { name: /TEST ONLY Player A/ }).check();
-  await page.getByRole("button", { name: "Start rotation 1" }).click();
+  await page.getByRole("radio", { name: "Start from right side" }).check();
+  await page.getByRole("button", { name: /^Start rotation 1/ }).click();
   await page.getByRole("button", { name: "Plan", exact: true }).click();
   await page
     .getByRole("button", { name: "Save in this browser", exact: true })

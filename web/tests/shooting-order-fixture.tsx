@@ -27,6 +27,7 @@ function Fixture() {
       occurrence={{
         id: "00000000-0000-4000-8000-000000000001",
         format: params.get("minutes") === "25" ? 25 : 12,
+        ...(params.get("minutes") === "25" ? { version: 2 as const } : {}),
       }}
       onChange={(next) => {
         sessionStorage.setItem("fixture", JSON.stringify(next));

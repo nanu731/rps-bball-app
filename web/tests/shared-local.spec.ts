@@ -1448,7 +1448,8 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   await openShared(recorder, title);
   await recorder.getByRole("button", { name: "Record at a hoop" }).tap();
   await recorder.getByRole("checkbox", { name: /Player A/ }).check();
-  await recorder.getByRole("button", { name: "Start rotation 1" }).tap();
+  await recorder.getByRole("radio", { name: "Start from right side" }).check();
+  await recorder.getByRole("button", { name: /^Start rotation 1/ }).tap();
   await expect(recorder.getByText(/Hoop 1.*is ready/)).toBeVisible();
   await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
   await recorder.getByRole("dialog").getByRole("button", { name: "Leave recorder", exact: true }).tap();
@@ -1594,7 +1595,8 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   const start = async (name: string, position: number) => {
     await recordAtHoop(name, position).click();
     await page.getByRole("checkbox", { name: new RegExp(player.name) }).check();
-    await page.getByRole("button", { name: "Start rotation 1", exact: true }).click();
+    await page.getByRole("radio", { name: "Start from right side" }).check();
+    await page.getByRole("button", { name: /^Start rotation 1/ }).click();
     await expect(page.getByRole("button", { name: "Make for " + player.name, exact: true })).toBeEnabled();
   };
   const make = page.getByRole("button", { name: "Make for " + player.name, exact: true });
@@ -1657,7 +1659,8 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await page.getByRole("combobox", { name: "Hoop", exact: true }).selectOption("Hoop 2");
   const secondPlayer = planned.document.session.players[1];
   await page.getByRole("checkbox", { name: new RegExp(secondPlayer.name) }).check();
-  await page.getByRole("button", { name: "Start rotation 1", exact: true }).click();
+  await page.getByRole("radio", { name: "Start from left side" }).check();
+  await page.getByRole("button", { name: /^Start rotation 1/ }).click();
   await page.getByRole("button", { name: "Make for " + secondPlayer.name, exact: true }).click();
   for (let index = 0; index < 8; index++) await finishTurn(index === 7);
   await expect(page.getByText("This hoop’s shots are confirmed for the practice report.", { exact: true })).toBeVisible();
@@ -1675,7 +1678,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   const saved = await rpc("owner", "web_session_state", args);
   const shots = saved.document.session.observations.filter(attempted);
   expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 1 / Drill " + long.id + " / 25v2 · "))).toHaveLength(16);
-  expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 2 / Drill " + long.id + " / 25v2 · "))).toHaveLength(1);
+  expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 2 / Drill " + long.id + " / 25v2 / Left · "))).toHaveLength(1);
   expect(shots.filter((row: {note: string}) => row.note.startsWith("Hoop 1 / Drill " + short.id + " / 12 · "))).toHaveLength(4);
 
   await expect(page.getByRole("button", {name:"Copy plan to a new practice"})).toHaveCount(0);
@@ -1694,7 +1697,14 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
     await viewer.getByRole("button", { name: "View shot chart for " + player.name, exact: true }).click();
     const chart = viewer.getByRole("table", { name: "All attempts by shooting spot" });
     await expect(chart.getByRole("rowheader", { name: chartLocation, exact: true })).toBeVisible();
-    await viewer.getByRole("button", { name: "Back to totals", exact: true }).click();
+    const backToTotals = viewer.getByRole("button", { name: "Back to totals", exact: true });
+    await backToTotals.click();
+    if (name === "25 minute shooting") {
+      await viewer.getByRole("button", { name: "View shot chart for " + secondPlayer.name, exact: true }).click();
+      const leftElbow = chart.getByRole("row").filter({ has: viewer.getByRole("rowheader", { name: "Left elbow", exact: true }) });
+      await expect(leftElbow.getByRole("cell").first()).toHaveText("1/1");
+      await backToTotals.click();
+    }
   }
 });
 
@@ -1775,7 +1785,8 @@ test("signed manager keeps rejected corrections and restores a backed-up corrupt
   const record = page.getByRole("button", { name: /^(?:Record|Resume) at a hoop$/ });
   await record.click();
   await page.getByRole("checkbox", { name: new RegExp(player.name) }).check();
-  await page.getByRole("button", { name: "Start rotation 1" }).click();
+  await page.getByRole("radio", { name: "Start from right side" }).check();
+  await page.getByRole("button", { name: /^Start rotation 1/ }).click();
   const make = page.getByRole("button", { name: "Make for " + player.name, exact: true });
   await expect(make).toBeEnabled();
   const save = page.getByRole("button", { name: "Save hoop to practice" });
@@ -1876,7 +1887,8 @@ test("ended practice reports account for a second iPad with offline shots", asyn
     await row.getByRole("button", {name: /(?:Resume|Record) at a hoop/}).click();
     await p.locator(".station-setup select").first().selectOption("Hoop " + number);
     await p.getByRole("checkbox").nth(number - 1).check();
-    await p.getByRole("button", {name:"Start rotation 1"}).click();
+    await p.getByRole("radio", { name: "Start from right side" }).check();
+    await p.getByRole("button", { name: /^Start rotation 1/ }).click();
     await expect(p.getByRole("button", {name:/^Make for /})).toBeEnabled();
   }
   await station(manager, "manager", 1);
@@ -2010,7 +2022,8 @@ test("claimed hoop accepts phone taps through a delayed automatic save", async (
   await addShooting(page,25);
   await page.getByRole("button",{name:"Record at a hoop",exact:true}).click();
   await page.getByRole("checkbox").first().check();
-  await page.getByRole("button",{name:"Start rotation 1",exact:true}).click();
+  await page.getByRole("radio", { name: "Start from right side" }).check();
+  await page.getByRole("button", { name: /^Start rotation 1/ }).click();
   const make = page.getByRole("button",{name:/^Make for /});
   await expect(make).toBeEnabled();
   let release!: () => void;
@@ -2053,7 +2066,8 @@ test("phone drill recovery preserves signed hoop shots and the previous shooter 
     const [first,last] = players;
     await button("Set shooting order").tap();
     await button(first.name).tap();
-    await button("Start rotation 1").tap();
+    await page.getByRole("radio", { name: "Start from right side" }).check();
+    await page.getByRole("button", { name: /^Start rotation 1/ }).tap();
     await button("Make for " + first.name).tap();
     await button("Next shooter").tap();
     await expect(button(`Undo ${first.name}’s make`)).toBeVisible();
