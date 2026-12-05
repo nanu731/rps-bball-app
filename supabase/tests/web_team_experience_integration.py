@@ -156,11 +156,17 @@ def run(sql):
     rejected('PT409',lambda:save_roster(coach))
     entry=next(p for p in roster_for(player)['players'] if p['id']==player_id)
     assert entry['number']=='00' and entry['last_name']=='Player' and entry['photo'] is None
-    # JPEG marker envelope for SQL checks; browser tests exercise a decoded image.
+    # Seed a historical image directly. A normal edit must preserve it privately.
     photo='/9j/4P/Z'
-    assert save_roster(owner,p_expected_version=1,p_first_name='Updated',p_photo=photo)==player_id
+    where=f"team_id='{team}' and roster_id='{player_id}'"
+    sql(f"update team_private.web_roster_profiles set photo_jpeg=decode('{photo}','base64') where {where};")
+    for actor in (owner, coach, manager, player):
+        assert next(p for p in roster_for(actor)['players'] if p['id']==player_id)['photo'] is None
+    rejected('22023',lambda:save_roster(owner,p_expected_version=1,p_first_name='Updated',p_photo=photo))
+    assert save_roster(owner,p_expected_version=1,p_first_name='Updated')==player_id
     entry=next(p for p in roster_for(manager)['players'] if p['id']==player_id)
-    assert entry['photo']==photo and entry['version']==2 and entry['first_name']=='Updated'
+    assert entry['photo'] is None and entry['version']==2 and entry['first_name']=='Updated'
+    assert sql(f"select encode(photo_jpeg,'base64') from team_private.web_roster_profiles where {where};")==photo
     assert sql(f"select display_name from public.roster_entry_revisions where roster_id='{player_id}' and version=1;")=='Test Player'
     rejected('PT409',lambda:save_roster(coach,p_expected_version=1))
     preset(coach,'manager')
@@ -168,7 +174,7 @@ def run(sql):
     denied('coach demotion ends roster editing',lambda:save_roster(coach,p_expected_version=2))
     assert save_roster(owner,p_expected_version=2)==player_id
     assert next(p for p in roster_for(player)['players'] if p['id']==player_id)['photo'] is None
-    print('PASS roster names, photos, role fences, and preserved player revisions',flush=True)
+    print('PASS roster names, disabled photo reads and writes, role fences, and preserved player revisions',flush=True)
     sql(f"update public.team_memberships set status='removed' where team_id='{team}' and user_id='{coach}';")
     denied('removed staff member denied current access',lambda:access(coach))
     denied('removed staff member cannot read roster',lambda:roster_for(coach))
