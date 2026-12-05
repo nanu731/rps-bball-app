@@ -348,7 +348,7 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
                  4: ('turn', 'count', "Position in the hoop's shooting order.")}
         name, field, definition = names[kind]
         long_rotation = kind == 2 and hoop.endswith(' / 25')
-        fixed_rotation = kind == 2 and hoop.endswith(' / 25v2')
+        fixed_rotation = kind == 2 and hoop.removesuffix(' / Left').endswith(' / 25v2')
         if fixed_rotation:
             definition = 'Rotations 1 to 8; 9 means the group finished.'
         elif long_rotation:
@@ -606,6 +606,27 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     denied('old perimeter location rejected for new rotations', '22023',
            lambda: save(manager, repeat_hoop, len(repeated), [attempt(repeat_hoop, roster, suffix=' · 4 · Right corner three')]))
     capture_rounds(manager, repeat_hoop, roster, repeated, fixed_rotations)
+    left_short = short_hoop.replace('Hoop 1', 'Hoop 2') + ' / Left'
+    left_fixed = repeat_hoop.replace('Hoop 1', 'Hoop 2') + ' / Left'
+    left_midrange = [('Left elbow', 'Left short corner'), ('Left elbow', 'Right elbow'), ('Right elbow', 'Right short corner')]
+    left_short_rounds = left_midrange + [('Top of the key',)]
+    left_fixed_rounds = left_midrange + [(spot,) for spot in ('Right corner three', 'Right wing three', 'Top of key three', 'Left wing three', 'Left corner three')]
+    for key in (long_hoop + ' / Left', 'Hoop 3 / Left', 'Hoop 3 / Run 2 / Left', short_hoop + ' / Right'):
+        denied('unsupported side key', '22023', lambda: save(coach, key, 0, start_group(key, second)))
+    for key, rotations in [(left_short, left_short_rounds), (left_fixed, left_fixed_rounds)]:
+        initial = start_group(key, second)
+        denied('player at another physical hoop in this occurrence', 'PT409',
+               lambda: save(manager, key, 0, start_group(key, roster)))
+        save(manager, key, 0, initial)
+        opposite = key.removesuffix(' / Left')
+        denied('opposite start at occupied station', 'PT409',
+               lambda: save(coach, opposite, 0, start_group(opposite, roster)))
+        denied('left-start rejects right-side first rotation', '22023',
+               lambda: save(manager, key, len(initial), [attempt(key, second)]))
+        if key == left_fixed:
+            denied('left-start rejects right-start perimeter direction', '22023',
+                   lambda: save(manager, key, len(initial), [attempt(key, second, suffix=' · 4 · Left corner three')]))
+        capture_rounds(manager, key, second, initial, rotations)
     first = capture_rounds(coach, long_hoop, roster, first, long_rotations, end=4)
     assert first[-2]['values']['count'] == '5'
     denied('long round five is active and blocks publication', 'PT409',
@@ -616,7 +637,7 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     published = command(manager, 'review', result['session']['revision'], arg={'approve':True})
     assert state(viewer)['document_snapshot_id'] == published['session']['accepted_snapshot_id']
     accepted_rows = records(state(viewer))
-    for hoop, rotation_set in [(long_hoop, long_rotations), (partner, long_rotations), (short_hoop, short_rotations), (repeat_hoop, fixed_rotations)]:
+    for hoop, rotation_set in [(long_hoop, long_rotations), (partner, long_rotations), (short_hoop, short_rotations), (repeat_hoop, fixed_rotations), (left_short, left_short_rounds), (left_fixed, left_fixed_rounds)]:
         assert [row['note'] for row in accepted_rows if row['note'].startswith(hoop+' · ')] == [
             f'{hoop} · {number} · {spot}' for number, spots in enumerate(rotation_set, 1) for spot in spots
         ]
@@ -626,6 +647,24 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     copied['session'].update(id=copy_id, title='TEST ONLY copied shooting practice')
     command(coach, 'create', 0, copied, session=copy_id)
     assert save(coach, long_hoop, 0, start_group(long_hoop, roster), session=copy_id)['count'] == 3
+    def race_starts(stations):
+        def claim(candidate):
+            actor, key, player = candidate
+            try:
+                save(actor, key, 0, start_group(key, player), session=copy_id)
+                return key
+            except RuntimeError as error:
+                assert str(error) == 'SQLSTATE PT409'
+                return None
+        with ThreadPoolExecutor(max_workers=2) as writers:
+            winners = [key for key in writers.map(claim, stations) if key]
+        assert len(winners) == 1
+        return winners[0]
+
+    winner = race_starts([(coach, short_hoop, roster), (manager, short_hoop + ' / Left', second)])
+    other_left = repeat_hoop.replace('Hoop 1', 'Hoop 2') + ' / Left'
+    player_winner = race_starts([(coach, repeat_hoop, roster), (manager, other_left, roster)])
+    assert set(rpc(owner, 'web_session_state', p_team_id=team, p_session_id=copy_id)['spot_hoops']) == {long_hoop, winner, player_winner}
     assert len(records(state(viewer))) == len(accepted_rows)
     assert records(rpc(owner,'web_session_state',p_team_id=team,p_session_id=legacy_practice)) == records(legacy_snapshot)
     print('PASS planned 12/25 minute occurrences, seven and eight rotations, isolated copy and accepted player readback', flush=True)
@@ -648,6 +687,15 @@ def spot_hoop_contract(sql, rpc, access, team, owner, coach, manager, viewer, ou
     activity_receipt=rpc(manager,'web_append_shared_practice_activity',**activity)
     assert rpc(manager,'web_append_shared_practice_activity',**activity)==activity_receipt
     assert records(state(viewer))[-1]['note']=='Walk-through'
+    pending = state(owner)['practice_finish']['pending_hoops']
+    rpc(owner, 'web_end_practice', p_team_id=team, p_session_id=practice,
+        p_expected_revision=state(owner)['session']['revision'], p_allow_pending=True,
+        p_expected_pending='{' + ','.join(pending) + '}')
+    tally = dict(player_id=second, spot='Right corner three', makes=2, misses=1)
+    assert rpc(owner, 'web_save_practice_shooting_tallies', p_team_id=team, p_session_id=practice,
+               p_hoop=left_fixed, p_tallies=[tally]) == 1
+    assert sql(f"select spot from public.web_practice_shooting_tallies where session_id='{practice}' and hoop='{left_fixed}'") == 'Right corner three'
+    print('PASS left-start 12/25 rotation locations, opposite-side races, accepted chart inputs and historical tally', flush=True)
 
     practice=uid()
     new=deepcopy(plan);new['session']['id']=practice
