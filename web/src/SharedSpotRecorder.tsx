@@ -145,7 +145,7 @@ export function SharedSpotRecorder({
   const requested = initialHoop ?? shootingHoop("Hoop 1", 1, occurrence);
   const [opened] = useState(() => parseShootingHoop(batch?.hoop || requested));
   const [resume, setResume] = useState(() =>
-    batch?.operation && batch.hoop !== requested ? parseShootingHoop(requested) : undefined,
+    batch?.operation && batch.hoop.replace(/ \/ Left$/, "") !== requested.replace(/ \/ Left$/, "") ? parseShootingHoop(requested) : undefined,
   );
   const [drill, setDrill] = useState(opened?.drill);
   const [backupStarted, setBackupStarted] = useState(false);
@@ -156,7 +156,10 @@ export function SharedSpotRecorder({
     gate = useRef(false);
   const [{notice, failed}, updateNotice] = useState({notice: "", failed: false});
   function setNotice(notice: string, failed = false) { updateNotice({notice, failed}); }
-  const key = shootingHoop(hoop, run, drill);
+  const baseKey = shootingHoop(hoop, run, drill);
+  const leftKey = shootingHoop(hoop, run, drill, "left");
+  const key = drill && (batch?.hoop === leftKey || claims?.[leftKey] !== undefined ||
+    session.observations.some(o => o.note === leftKey && isSpotObservation(o))) ? leftKey : baseKey;
   const stationLabel = shootingHoopLabel(key);
   const anotherRecorder = claims?.[key] === false;
   const confirmed = session.observations.filter(
@@ -241,7 +244,7 @@ export function SharedSpotRecorder({
       const pending: Batch = {
         finish: finishing,
         hoopVersion: batch?.hoopVersion ?? finishStatus?.hoop_versions[key],
-        hoop: key,
+        hoop: !batch && !confirmed.length && added[0].note === leftKey ? leftKey : key,
         expected: batch?.expected ?? confirmed.length,
         operation: batch?.operation ?? id(),
         shareOnSave: sharedBatch,
@@ -651,7 +654,7 @@ export function SharedSpotRecorder({
         className="entry-fields"
       >
         <SpotShooting
-          key={key}
+          key={baseKey}
           hoopKey={key}
           session={displayed}
           tallies={tallies}

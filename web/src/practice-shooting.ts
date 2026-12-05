@@ -32,7 +32,19 @@ export const shootingFormats = {
   },
 };
 
-export function shootingProtocol(drill?: ShootingOccurrence) {
+export type StartingSide = "left" | "right";
+
+function mirrorLocation(spot: string) {
+  return spot.replace(/^Left|^Right/, side => side === "Left" ? "Right" : "Left");
+}
+
+function mirrorProtocol(protocol: typeof shootingFormats[12]) {
+  return { ...protocol, rotations: protocol.rotations.map(row => row.map(mirrorLocation)), starts: protocol.starts.map(mirrorLocation) };
+}
+const leftFormats = { 12: mirrorProtocol(shootingFormats[12]), 25: mirrorProtocol(shootingFormats[25]) };
+
+export function shootingProtocol(drill?: ShootingOccurrence, side: StartingSide = "right") {
+  if (drill && side === "left" && (drill.format === 12 || drill.version === 2)) return leftFormats[drill.format];
   return drill?.format === 25 && !drill.version ? legacyLong : shootingFormats[drill?.format ?? 12];
 }
 
@@ -43,18 +55,19 @@ export function shootingOccurrence(row: Pick<PlanItem, "id" | "template">): Shoo
 
 export function parseShootingHoop(note: string) {
   const key = note.split(" · ", 1)[0];
-  const match = /^(Hoop [1-9]\d?)(?: \/ Run ([1-9]\d{0,15})| \/ Drill ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) \/ (12|25|25v2))?$/.exec(key);
-  if (!match) return undefined;
+  const match = /^(Hoop [1-9]\d?)(?: \/ Run ([1-9]\d{0,15})| \/ Drill ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) \/ (12|25|25v2)( \/ Left)?)?$/.exec(key);
+  if (!match || (match[5] && match[4] === "25")) return undefined;
   const drill: ShootingOccurrence | undefined = match[3]
     ? { id: match[3], format: match[4] === "12" ? 12 : 25, ...(match[4] === "25v2" ? { version: 2 as const } : {}) }
     : undefined;
   const run = Number(match[2] ?? 1);
   if (!Number.isSafeInteger(run)) return undefined;
-  return { key, hoop: match[1], run, drill, scope: drill ? drill.id : "run-" + run };
+  const side: StartingSide = match[5] ? "left" : "right";
+  return { key, side, hoop: match[1], run, drill, scope: drill ? drill.id : "run-" + run };
 }
 
-export function shootingHoop(hoop: string, run: number, drill?: ShootingOccurrence) {
-  return drill ? `${hoop} / Drill ${drill.id} / ${drill.format}${drill.version === 2 ? "v2" : ""}` : run === 1 ? hoop : `${hoop} / Run ${run}`;
+export function shootingHoop(hoop: string, run: number, drill?: ShootingOccurrence, side: StartingSide = "right") {
+  return drill ? `${hoop} / Drill ${drill.id} / ${drill.format}${drill.version === 2 ? "v2" : ""}${side === "left" && (drill.format === 12 || drill.version === 2) ? " / Left" : ""}` : run === 1 ? hoop : `${hoop} / Run ${run}`;
 }
 
 export function shootingHoopLabel(key: string) {

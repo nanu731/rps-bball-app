@@ -36,3 +36,23 @@ test("the long drill shares the original midrange rotations and uses five fixed 
   ]);
   assert.deepEqual(shootingFormats[25].starts.slice(3), shootingFormats[25].rotations.slice(3).map((rotation) => rotation[0]));
 });
+
+test("each planned hoop retains its starting side and crosses from rotation three to the same corner", () => {
+  const id = "70e67501-71e7-4499-a383-299e66f8b0cd";
+  for (const template of [spotShootingDrill, longShootingDrill]) {
+    const drill = shootingOccurrence({id, template})!;
+    for (const side of ["left", "right"] as const) {
+      const key = shootingHoop("Hoop 2", 1, drill, side);
+      const parsed = parseShootingHoop(key)!;
+      assert.equal(parsed.side, side);
+      const protocol = shootingProtocol(parsed.drill, parsed.side);
+      const near = side === "left" ? "Left" : "Right";
+      const far = side === "left" ? "Right" : "Left";
+      assert.equal(protocol.starts[0], near + " elbow");
+      assert.ok(protocol.rotations[2].includes(far + " short corner"));
+      assert.deepEqual(protocol.starts.slice(3), drill.format === 12 ? ["Top of the key"] :
+        [far + " corner three", far + " wing three", "Top of key three", near + " wing three", near + " corner three"]);
+      assert.ok(isShootingFinished(key, drill.format === 12 ? "5" : "9"));
+    }
+  }
+});

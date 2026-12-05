@@ -4,7 +4,7 @@ import { currentObservations, id } from "./domain.ts";
 import "./spot-shooting.css";
 import { orderedShootingLocations, shootingSpotLabel, shootingPercent, SpotChart, SpotLocationCourt } from "./SpotChart.tsx";
 import { chartTallies, shotCounts, type ShootingTally } from "./practice-tallies.ts";
-import { parseShootingHoop, shootingProtocol, shootingHoop, shootingHoopLabel, type ShootingOccurrence } from "./practice-shooting.ts";
+import { parseShootingHoop, shootingProtocol, shootingHoop, shootingHoopLabel, type ShootingOccurrence, type StartingSide } from "./practice-shooting.ts";
 
 // Fixed template identities keep the built-in drill distinct from coach-named drills in existing practice snapshots.
 const member: Template = {
@@ -70,7 +70,7 @@ export function readShots(records: Observation[], history: Observation[]) {
         return [];
       const [hoop, rotation, spot, estimate] = o.note.split(" · ");
       const scope = parseShootingHoop(hoop);
-      if (!scope || !shootingProtocol(scope.drill).rotations[Number(rotation) - 1]?.includes(spot)) return [];
+      if (!scope || !shootingProtocol(scope.drill, scope.side).rotations[Number(rotation) - 1]?.includes(spot)) return [];
       return [
         {
           id: o.id,
@@ -123,14 +123,20 @@ export function SpotShooting({
   const drill = explicitHoop?.drill ?? occurrence;
   const run = explicitHoop?.run ?? selectedRun;
   const format = drill?.format ?? 12;
-  const { title, rotations, starts } = shootingProtocol(drill);
+  const [chosenSide, setChosenSide] = useState<StartingSide | null>(null);
+  const station = explicitHoop?.hoop ?? localHoop;
+  const leftKey = shootingHoop(station, run, drill, "left");
+  const baseKey = shootingHoop(station, run, drill);
+  const savedPhase = drill && s.observations.find(o => o.template.id === phase.id && (o.note === baseKey || o.note === leftKey));
+  const side = savedPhase ? parseShootingHoop(savedPhase.note)!.side : explicitHoop?.side === "left" ? "left" : chosenSide ?? "right";
+  const hoop = shootingHoop(station, run, drill, side);
+  const { title, rotations, starts } = shootingProtocol(drill, side);
   const lastRotation = rotations.length;
   const phaseTemplate = format === 25 ? {
     ...phase,
     version: drill?.version === 2 ? 3 : 2,
     definition: `Rotations 1 to ${lastRotation}; ${lastRotation + 1} means the group finished.`,
   } : phase;
-  const hoop = hoopKey ?? shootingHoop(localHoop, run, drill);
   const records = currentObservations(s.observations).filter(isSpotObservation);
   const inRun = (note: string) => {
     const parsed = parseShootingHoop(note);
@@ -213,6 +219,8 @@ export function SpotShooting({
   const remaining = picked.filter(id => !ranked?.includes(id));
   const lineup = [...(ranked ?? []), ...remaining];
   const round = Number(phaseRecord?.values.count ?? 0);
+  const needsSide = !round && !!drill && (drill.format === 12 || drill.version === 2);
+  const choosingSide = needsSide && (picked.length === 1 || (ranked !== null && remaining.length <= 1));
   const index = Number(turnRecord?.values.count ?? 0);
   const shooter = group[index];
   const previousShooter = group[index - 1];
@@ -234,6 +242,7 @@ export function SpotShooting({
       return onChange?.({ ...s, observations: [...s.observations, ...fresh] });
   }
   function reset() {
+    setChosenSide(null);
     setRanked(null);
     setEditingGroup(false);
     setPicked([]);
@@ -242,7 +251,7 @@ export function SpotShooting({
     setMessage("");
   }
   function start() {
-    if (!validSelection) return;
+    if (!validSelection || (needsSide && !chosenSide)) return;
     if (round) {
       const kept = group.filter((p) => picked.includes(p.id));
       const added = picked.filter((id) => !kept.some((p) => p.id === id));
@@ -502,23 +511,30 @@ export function SpotShooting({
               {remaining.length > 1 && remaining.map(id => <button type="button" key={id} onClick={() => setRanked([...ranked,id])}>{s.players.find(p => p.id === id)?.name}</button>)}
               <button type="button" onClick={() => setRanked(null)}>Back to players</button>
             </fieldset>}
+            {choosingSide && <fieldset className="starting-side"><legend>Starting side</legend>
+              <div>{(["left", "right"] as const).map(value => <label key={value}>
+                <input type="radio" name={baseKey} checked={chosenSide === value} onChange={() => setChosenSide(value)} />
+                Start from {value} side
+              </label>)}</div>
+              <p aria-live="polite">{chosenSide ? `First two spots: ${starts[0]} → ${rotations[0][1].toLowerCase()}` : "Choose a side to start rotation 1."}</p>
+            </fieldset>}
             <button
               type="button"
               className="primary"
-              disabled={!validSelection || (ranked !== null && remaining.length > 1)}
+              disabled={!validSelection || (ranked !== null && remaining.length > 1) || (choosingSide && !chosenSide)}
               onClick={() => !round && picked.length > 1 && ranked === null ? setRanked([]) : start()}
             >
-              {round ? "Resume rotation" : picked.length > 1 && ranked === null ? "Set shooting order" : "Start rotation 1"}
+              {round ? "Resume rotation" : picked.length > 1 && ranked === null ? "Set shooting order" : choosingSide && chosenSide ? `Start rotation 1 from ${chosenSide}` : "Start rotation 1"}
             </button>
           </div>
-          <aside>
+          {(!needsSide || chosenSide) && <aside>
             <h3>Shooting rotations</h3>
             <ol>
               {rotations.map((places, i) => (
                 <li key={i}>{places.join(" & ")}</li>
               ))}
             </ol>
-          </aside>
+          </aside>}
         </div>
       ) : (
         <>
@@ -656,7 +672,7 @@ function Corrections({
   append: (items: Observation[]) => string | void;
   shared: boolean;
 }) {
-  const { rotations, starts } = shootingProtocol(drill);
+  const { rotations, starts } = shootingProtocol(drill, parseShootingHoop(hoop)?.side);
   const [player, setPlayer] = useState(players[0]?.id ?? "");
   const [rotation, setRotation] = useState(Math.min(round, rotations.length));
   const [shotID, setShotID] = useState("");
