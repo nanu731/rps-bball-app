@@ -11,7 +11,7 @@ Choose your team if prompted. You’ll land on **Announcements**. If the sidebar
 
 ## Set up the roster
 
-Tap **Roster → Add player**. Enter the player’s **First name**, **Last name** and **Jersey number**. To add a picture, choose a file under **Profile photo (optional)**. Tap **Save player** and check the name and number in the list. The team owner handles account approval and links each player’s login to this entry.
+Tap **Roster → Add player**. Enter the player’s **First name**, **Last name** and **Jersey number**. Tap **Save player** and check the name and number in the list. The team owner handles account approval and links each player’s login to this entry.
 
 ## Post a team update
 

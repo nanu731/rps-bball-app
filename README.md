@@ -18,7 +18,7 @@ For step-by-step iPad instructions, open the [player guide](docs/team-member-gui
 | **Games** | Pick a game to see the box score and shot chart. During a game, staff use the **Box score stats** and **Shot chart** assignments to record from the sideline. |
 | **Practices** | Pick a date to see the activities. Coaches and managers can plan practice, log what the team did, and record makes and misses at each hoop during **12 minute shooting** or **25 minute shooting**. Open the practice report for shooting percentages and player charts. |
 | **Stats** | Compare per-game averages and totals. The player table starts with the leader in points + rebounds + assists (PRA). Choose a column to sort by another stat. Follow a player’s points across games, or choose a different stat on the trend chart. |
-| **Roster** | Look up a teammate’s name and jersey number. Coaches and the owner can add players, edit their details, and attach a profile photo. |
+| **Roster** | Look up a teammate’s name and jersey number. Coaches and the owner can add players and edit their names and jersey numbers. |
 
 ## Read a shooting chart
 

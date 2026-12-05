@@ -1318,30 +1318,13 @@ test("team results, recording, roster and saved plan sharing", async ({
     .click();
   await expect(page.locator(".roster-row").filter({hasText:"Test Player"}).locator(".roster-form")).toBeVisible();
   await expect(last).toHaveValue("Player");
-  const png = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 12;
-    canvas.height = 16;
-    return canvas.toDataURL("image/png").split(",")[1];
-  });
-  await form.getByLabel("Profile photo (optional)").setInputFiles({
-    name: "test-profile.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(png, "base64"),
-  });
-  const preview = form.getByRole("img", { name: "Selected profile photo" });
-  await expect
-    .poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth))
-    .toBe(192);
+  await expect(form.locator('input[type="file"]')).toHaveCount(0);
+  await expect(page.locator(".roster-row svg.roster-avatar")).toHaveCount(1);
+  await number.fill("14");
   await form.getByRole("button", { name: "Save player", exact: true }).click();
-  await expect
-    .poll(() =>
-      page
-        .locator(".roster-row img")
-        .evaluate((img: HTMLImageElement) => img.naturalWidth),
-    )
-    .toBe(192);
-
+  await expect(page.locator(".roster-row")).toContainText("#14");
+  // An older server can still include a photo in its reply.
+  rosterRows[0].photo = "bGVnYWN5";
   canEditRoster = false;
   await goToTeamPage(page, "Games");
   await goToTeamPage(page, "Roster");
@@ -1352,6 +1335,8 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(
     page.getByRole("button", { name: "Edit Test Player", exact: true }),
   ).toHaveCount(0);
+  await expect(page.locator(".roster-row img")).toHaveCount(0);
+  await expect(page.locator(".roster-row svg.roster-avatar")).toHaveCount(1);
   expect(rosterWrites).toBe(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,

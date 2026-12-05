@@ -15,7 +15,6 @@ type RosterPlayer = {
   version: number;
   first_name: string | null;
   last_name: string | null;
-  photo: string | null;
 };
 type RosterReply = { can_edit: boolean; players: RosterPlayer[] };
 type Draft = {
@@ -24,46 +23,7 @@ type Draft = {
   first: string;
   last: string;
   number: string;
-  photo: string | null;
 };
-
-async function preparePhoto(file: File) {
-  if (
-    !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-    file.size > 8 * 1024 * 1024
-  )
-    throw Error("Choose a JPEG, PNG or WebP photo under 8 MB.");
-  const image = await createImageBitmap(file).catch(() => {
-    throw Error("This photo could not be opened. Choose another image.");
-  });
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 192;
-    const context = canvas.getContext("2d");
-    if (!context) throw Error("This browser could not prepare the photo.");
-    const side = Math.min(image.width, image.height);
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, 192, 192);
-    context.drawImage(
-      image,
-      (image.width - side) / 2,
-      (image.height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      192,
-      192,
-    );
-    const jpeg = canvas.toDataURL("image/jpeg", 0.8);
-    const prefix = "data:image/jpeg;base64,";
-    if (!jpeg.startsWith(prefix) || jpeg.length - prefix.length > 65536)
-      throw Error("This photo could not be prepared. Try a smaller image.");
-    return jpeg.slice(prefix.length);
-  } finally {
-    image.close();
-  }
-}
 
 function AccountLink({ server, team, player, onLinked, onDenied }: {
   server: CoreServer; team: string; player: RosterPlayer;
@@ -167,8 +127,7 @@ export function Roster({
   const duplicate = !!draft && !!data && rosterDuplicate(draft, data.players.filter((p) => p.id !== draft.id));
   const original = data?.players.find(player => player.id === draft?.id);
   const changed = !!draft && (draft.first !== (original?.first_name ?? "") ||
-    draft.last !== (original?.last_name ?? "") || draft.number !== (original?.number ?? "") ||
-    draft.photo !== (original?.photo ?? null));
+    draft.last !== (original?.last_name ?? "") || draft.number !== (original?.number ?? ""));
   useUnsavedGuard(navigationGuard, changed, true);
 
   const fail = (problem: unknown) => {
@@ -226,7 +185,6 @@ export function Roster({
       first: player?.first_name ?? "",
       last: player?.last_name ?? "",
       number: player?.number ?? "",
-      photo: player?.photo ?? null,
     });
   };
   const save = async () => {
@@ -255,7 +213,7 @@ export function Roster({
             p_first_name: first,
             p_last_name: last,
             p_jersey_number: number,
-            p_photo: draft.photo,
+            p_photo: null,
           },
         );
         if (saved !== draft.id) throw new ServerError("response", true);
@@ -270,8 +228,7 @@ export function Roster({
               p.version === (draft.version ?? 0) + 1 &&
               p.first_name === first &&
               p.last_name === last &&
-              p.number === number &&
-              p.photo === draft.photo,
+              p.number === number,
           )
         )
           throw Error(
@@ -378,42 +335,6 @@ export function Roster({
                 />
               </label>
             </div>
-            <label className="field">
-              Profile photo (optional)
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (!file) return;
-                  setBusy("Preparing photo…");
-                  setError("");
-                  try {
-                    setDraft({ ...draft, photo: await preparePhoto(file) });
-                  } catch (problem) {
-                    fail(problem);
-                  } finally {
-                    setBusy("");
-                  }
-                }}
-              />
-            </label>
-            {draft.photo && (
-              <div className="actions roster-photo-preview">
-                <img
-                  className="roster-avatar"
-                  src={`data:image/jpeg;base64,${draft.photo}`}
-                  alt="Selected profile photo"
-                />
-                <button
-                  type="button"
-                  onClick={() => setDraft({ ...draft, photo: null })}
-                >
-                  Remove photo
-                </button>
-              </div>
-            )}
             {duplicate && <Notice>A player already has this name or jersey number. Check the roster before saving.</Notice>}
             <div className="actions">
               <button type="submit" className="primary">
@@ -489,18 +410,10 @@ export function Roster({
               <li className="roster-row" key={player.id}>
                 <button type="button" className="roster-profile-link" aria-label={`Open profile for ${player.display_name}`} onClick={() => setProfileId(player.id)}>
                 <span className="roster-number">#{player.number}</span>
-                {player.photo ? (
-                  <img
-                    className="roster-avatar"
-                    src={`data:image/jpeg;base64,${player.photo}`}
-                    alt=""
-                    loading="lazy"
-                  />
-                ) : (
-                  <span className="roster-avatar" aria-hidden="true">
-                    {player.display_name.trim()[0]?.toUpperCase()}
-                  </span>
-                )}
+                <svg className="roster-avatar" viewBox="0 0 32 32" aria-hidden="true" focusable="false" fill="currentColor">
+                  <circle cx="16" cy="11" r="6" />
+                  <path d="M1 32a15 13 0 0 1 30 0" />
+                </svg>
                 <strong>{player.display_name}</strong>
                 <span aria-hidden="true">›</span>
                 </button>

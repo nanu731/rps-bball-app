@@ -163,7 +163,7 @@ they are requirements, not claims that the current app implements them.
   access. Roles must not be mutually exclusive.
 - Every approved team member can view the Roster. Only coaches and the owner
   can add or edit entries. First name, last name and jersey number are required
-  when saving a player. A profile photo is optional and team-only. Keep existing
+  when saving a player. Every player uses the same neutral roster icon. Keep existing
   roster identities and recorded stat history. Signup never creates a roster entry.
   During Player approval the owner may link an existing player, or leave the account
   unlinked and link it later. Stats defaults to My stats for players and Team stats for coaches, managers and the owner.

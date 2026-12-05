@@ -1999,15 +1999,9 @@ button {
 }
 .roster-row strong { overflow-wrap: anywhere; }
 .roster-avatar {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  object-fit: cover;
   border-radius: 50%;
-  background: var(--soft);
-  color: var(--accent);
-  font-weight: 700;
+  background: #69696d;
+  color: #dadadd;
 }
 .roster-number {
   color: var(--muted);
