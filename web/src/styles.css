@@ -1990,8 +1990,8 @@ button {
 .roster-row > .roster-form, .roster-row > .receipt { grid-column: 1 / -1; width: 100%; margin: 0 0 6px; }
 @media (max-width: 360px) {
   .roster-list .roster-row { grid-template-columns: minmax(0, 1fr); }
-  .roster-row > button.roster-profile-link { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) auto; gap: .4rem; }
-  .roster-row .roster-avatar { display: none; }
+  .roster-row > button.roster-profile-link { grid-column: 1 / -1; grid-template-columns: auto 28px minmax(0, 1fr) auto; gap: .4rem; }
+  .roster-row .roster-avatar { width: 28px; height: 28px; }
   .roster-row > .actions, .roster-row > button:not(.roster-profile-link) { justify-self: start; }
 }
 @media (min-width: 720px) {
