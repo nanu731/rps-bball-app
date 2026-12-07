@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { chooseSignedTeam, goToTeamPage } from "./team-navigation";
 
-test("signed managers create, claim, hand off, cross-check and reopen one game", async ({
+test("signed managers create, claim, hand off, cross-check and reopen a scrimmage", async ({
   browser,
   baseURL,
 }) => {
@@ -67,7 +67,15 @@ test("signed managers create, claim, hand off, cross-check and reopen one game",
   await owner
     .getByRole("combobox", { name: "Box score stats manager", exact: true })
     .selectOption(setup.actors.recorder.id);
+  await expect(owner.getByRole("radio", { name: "Regular season" })).toBeChecked();
+  await owner.getByRole("radio", { name: "Scrimmage" }).check();
+  const created = owner.waitForResponse(response =>
+    new URL(response.url()).pathname.endsWith("/rpc/web_create_assigned_game"),
+  );
   await button(owner, "Create team game").click();
+  const result = await created;
+  expect(result.ok()).toBe(true);
+  expect((await result.json()).game_type).toBe("scrimmage");
   const assignments = owner.getByRole("region", {
     name: "Game recording assignments",
   });

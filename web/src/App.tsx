@@ -5,7 +5,7 @@ import {
   withCourtShooting,
 } from "./chart-box.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Ledger, Session, Template } from "./domain.ts";
+import type { GameType, Ledger, Session, Template } from "./domain.ts";
 import {
   entryError,
   currentEvents,
@@ -17,6 +17,7 @@ import {
   validateLedger,
   saveLedger,
   writeLedger,
+  GAME_TYPES,
 } from "./domain.ts";
 import { ManualEntry, ManualSummary } from "./Manual.tsx";
 import { CaptureEntry, ShotResults } from "./Capture.tsx";
@@ -581,7 +582,7 @@ export default function App() {
                         {session.date} ·{" "}
                         {session.kind === "practice"
                           ? "Practice"
-                          : `${session.venue === "home" ? "Home" : "Away"} · ${session.season === "playoff" ? "Playoff" : "Regular season"}`}
+                          : `${session.venue === "home" ? "Home" : "Away"} · ${GAME_TYPES[session.season]}`}
                       </p>
                     </div>
                     <span>Draft on this device</span>
@@ -864,13 +865,13 @@ function CreateSession({
     title: string,
     date: string,
     venue: "home" | "away",
-    season: "regularSeason" | "playoff",
+    season: GameType,
   ) => Promise<void>;
 }) {
   const [title, setTitle] = useState(""),
     [date, setDate] = useState(new Date().toLocaleDateString("en-CA")),
     [venue, setVenue] = useState<"home" | "away">("home"),
-    [season, setSeason] = useState<"regularSeason" | "playoff">(
+    [season, setSeason] = useState<GameType>(
       "regularSeason",
     ),
     [pending, setPending] = useState(false);

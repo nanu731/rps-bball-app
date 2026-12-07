@@ -30,7 +30,7 @@ import { Roster } from "./Roster.tsx";
 import { WebSessions } from "./WebSessions.tsx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import type { Manual, Player } from "./domain.ts";
+import type { GameType, Manual, Player } from "./domain.ts";
 import { id, entryError, validateBoxValues } from "./domain.ts";
 import {
   approvalDeadline,
@@ -1096,7 +1096,7 @@ function SharedTeam({
     [opponent, setOpponent] = useState(""),
     [date, setDate] = useState(new Date().toLocaleDateString("en-CA")),
     [venue, setVenue] = useState("home"),
-    [type, setType] = useState("regularSeason"),
+    [type, setType] = useState<GameType>("regularSeason"),
     [newID, setNewID] = useState(id),
     [boxUser, setBoxUser] = useState(""),
     [chartUser, setChartUser] = useState(""),

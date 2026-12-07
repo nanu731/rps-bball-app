@@ -174,6 +174,9 @@ export type Manual = {
   ours: Possession[];
   opponent: Possession[];
 };
+export const GAME_TYPES = { regularSeason: "Regular season", playoff: "Playoff", scrimmage: "Scrimmage" } as const;
+export type GameType = keyof typeof GAME_TYPES;
+
 export type Session = {
   courtBox?: true;
   quarter?: string;
@@ -182,7 +185,7 @@ export type Session = {
   title: string;
   date: string;
   venue: "home" | "away";
-  season: "regularSeason" | "playoff";
+  season: GameType;
   players: Player[];
   spots: string[];
   protocol: string;

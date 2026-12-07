@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { confirmAction } from "./Dialog.tsx";
 import type { ReactNode } from "react";
-import { count, validCount } from "./domain.ts";
+import { count, GAME_TYPES, validCount, type GameType } from "./domain.ts";
 import teamLogo from "./rutgers-prep-helmet.png";
 
 export function CopyTeamLink({href, subject}: {href: string; subject: string}) {
@@ -310,7 +310,7 @@ export function useUnsavedGuard(guard: NavigationGuard, dirty: boolean, warnOnRe
 
 export function GameChoices({venue, setVenue, gameType, setGameType}: {
   venue: string; setVenue: (venue: "home" | "away") => void;
-  gameType: string; setGameType: (type: "regularSeason" | "playoff") => void;
+  gameType: GameType; setGameType: (type: GameType) => void;
 }) {
   return <>
     <fieldset className="game-options">
@@ -320,8 +320,14 @@ export function GameChoices({venue, setVenue, gameType, setGameType}: {
     </fieldset>
     <fieldset className="game-options">
       <legend>Game type</legend>
-      <label><input type="radio" name="game-type" checked={gameType === "regularSeason"} onChange={() => setGameType("regularSeason")} /> Regular season</label>
-      <label><input type="radio" name="game-type" checked={gameType === "playoff"} onChange={() => setGameType("playoff")} /> Playoff</label>
+      <div className="game-type-choices">
+        {(Object.keys(GAME_TYPES) as GameType[]).map(type => (
+          <label key={type}>
+            <input type="radio" name="game-type" checked={gameType === type} onChange={() => setGameType(type)} />
+            {GAME_TYPES[type]}
+          </label>
+        ))}
+      </div>
     </fieldset>
   </>;
 }

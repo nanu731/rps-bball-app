@@ -3,7 +3,7 @@ import type {
   SupabaseClient,
   Session as AuthSession,
 } from "@supabase/supabase-js";
-import type { Manual, Player, Possession, Values } from "./domain.ts";
+import type { GameType, Manual, Player, Possession, Values } from "./domain.ts";
 import {
   count,
   validCount,
@@ -70,7 +70,7 @@ export type Game = {
   date: string;
   opponent: string;
   home_away: "home" | "away";
-  game_type: "regularSeason" | "playoff";
+  game_type: GameType;
   publication_generation: number;
   box_user_id?: string | null;
   chart_user_id?: string | null;
