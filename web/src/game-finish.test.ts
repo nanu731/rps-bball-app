@@ -155,3 +155,20 @@ test("a finished game has the same shooting and appearances in the coach report 
   assert.equal(rows[1].lines[0].assists,0);
   assert.equal(summarizeResults(results).shooting.threes.attempts,2);
 });
+
+test("finished totals count recorded events without inventing player values or flagging unused shot types", () => {
+  const input = fixture();
+  input.boxRecords = [
+    { playerID: "a", values: { points: 6, threesMade: 2, threesAttempts: 2, offensiveRebounds: 3, chargesDrawn: 5 } },
+    { playerID: "c", values: { defensiveRebounds: 2 } },
+  ];
+  input.events = input.events.filter(e => e.value === 3);
+  const report = mergeGameFinish(input);
+  assert.deepEqual(report.discrepancies, []);
+  assert.equal(report.totals.CHG, 5);
+  assert.equal(report.totals.REB, 5);
+  assert.equal(report.totals.AST, null);
+  assert.equal(report.rows.find(row => row.id === "c")!.lines[0].chargesDrawn, undefined);
+  input.boxRecords[0].values!.twosAttempts = 1;
+  assert.deepEqual(mergeGameFinish(input).discrepancies.map(d => [d.field, d.box, d.chart]), [["twosAttempts", 1, 0]]);
+});

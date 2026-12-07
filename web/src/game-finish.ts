@@ -131,7 +131,7 @@ export function mergeGameFinish(input: GameFinishInput) {
       const manual = shootingCounts(recorded);
       for (const [field, label] of shootingFields) {
         if (manual[field] !== null) comparedFields++;
-        if (manual[field] !== chart[field])
+        if (manual[field] !== chart[field] && !(manual[field] === null && chart[field] === 0))
           discrepancies.push({
             id,
             name,
@@ -185,7 +185,7 @@ export function mergeGameFinish(input: GameFinishInput) {
           input.chartFinished ? (shots.opponent ?? zeroShooting) : undefined,
         )
       : null;
-  const totals = boxFigures(rows.flatMap((row) => row.lines));
+  const totals = boxFigures(rows.flatMap((row) => row.lines), true);
   if (input.chartFinished) {
     const teamLines = Object.entries(shots)
       .filter(([id]) => id !== "opponent")

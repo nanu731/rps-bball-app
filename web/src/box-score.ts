@@ -1,5 +1,5 @@
 export type StatLine = Record<string, string | number | null>;
-export function boxFigures(lines: StatLine[]) {
+export function boxFigures(lines: StatLine[], recordedNonShootingTotals = false) {
   const sum = (...values: (number | null)[]) => {
     if (!values.length || values.some((v) => v === null)) return null;
     const n = values.reduce<number>((a, b) => a + (b ?? 0), 0);
@@ -12,6 +12,10 @@ export function boxFigures(lines: StatLine[]) {
   };
   const total = (field: string) =>
     sum(...lines.map((line) => value(line, field)));
+  const nonShootingTotal = (field: string) => {
+    if (!recordedNonShootingTotals) return total(field);
+    return sum(...lines.map((line) => value(line, field)).filter((n) => n !== null));
+  };
   const attempts = (type: string) =>
     sum(
       ...lines.map((line) => {
@@ -42,19 +46,19 @@ export function boxFigures(lines: StatLine[]) {
     n == null || !d ? null : ((100 * n) / d).toFixed(1) + "%";
   const pair = (n: number | null, d: number | null) =>
     n == null && d == null ? null : (n ?? "–") + "/" + (d ?? "–");
-  const oreb = total("offensiveRebounds"),
-    dreb = total("defensiveRebounds");
+  const oreb = nonShootingTotal("offensiveRebounds"),
+    dreb = nonShootingTotal("defensiveRebounds");
   return {
     PTS: points,
-    REB: sum(oreb, dreb),
-    AST: total("assists"),
-    STL: total("steals"),
-    BLK: total("blocks"),
-    TOV: total("turnovers"),
+    REB: recordedNonShootingTotals ? sum(...[oreb, dreb].filter(n => n !== null)) : sum(oreb, dreb),
+    AST: nonShootingTotal("assists"),
+    STL: nonShootingTotal("steals"),
+    BLK: nonShootingTotal("blocks"),
+    TOV: nonShootingTotal("turnovers"),
     OREB: oreb,
     DREB: dreb,
-    PF: total("fouls"),
-    CHG: total("chargesDrawn"),
+    PF: nonShootingTotal("fouls"),
+    CHG: nonShootingTotal("chargesDrawn"),
     FG: pair(fg, fga),
     "FG%": pct(fg, fga),
     "2PT": pair(two, twoA),
