@@ -2503,6 +2503,7 @@ function SharedGame({
     [manualShooting, setManualShooting] = useState(false),
     [reconciled, setReconciled] = useState(false);
   const [boxFinished, setBoxFinished] = useState(false);
+  const [boxSaveConflict, setBoxSaveConflict] = useState(false);
   const [bufferFailed, setBufferFailed] = useState(false);
   const recordingBox = view === "Draft entry" && kind === "box_scores" && editing && boxAllowed &&
     access.can_propose_stats && (directSave || editing.status === "draft") && (dirty || !boxFinished);
@@ -2516,7 +2517,7 @@ function SharedGame({
     generation = useRef(0),
     recoveryKey = `teamstats-shared-buffer:${actor}:${game.team_id}:${game.id}`,
     pendingOp = useRef<PendingOperation | null>(retainedOperation);
-  const load = async (reportExternalChange = true) => {
+  const load = async (reportExternalChange = true, replaceStaleBox = false) => {
     const g = ++generation.current;
     setBusy(true);
     setError("");
@@ -2589,7 +2590,16 @@ function SharedGame({
       setPublished(chartRead.result);
       setChartError(chartRead.failure);
       setLoaded(true);
-      if (editing && reportExternalChange) {
+      if (replaceStaleBox) {
+        const savedId = p.find(pointer => pointer.dataset_type === "box_scores")?.published_version_id;
+        const savedBox = v.find(version => version.id === savedId && version.status === "published");
+        if (!savedBox) throw Error("The team’s saved box score is unavailable. Your entries are still on this tab.");
+        sessionStorage.removeItem(recoveryKey);
+        begin(savedBox);
+        setBoxSaveConflict(false);
+        setBufferFailed(false);
+        setMessage("Team’s saved stats loaded.");
+      } else if (editing && reportExternalChange) {
         const latest = v.find((x) => x.id === editing.id);
         if (latest && latest.revision > editing.revision)
           setMessage(
@@ -2676,6 +2686,9 @@ function SharedGame({
         setRequests([]);
         onDenied();
       }
+      if (name === "web_save_game_stats" && kind === "box_scores" &&
+        e instanceof ServerError && ["PT409", "409", "40001"].includes(e.code))
+        setBoxSaveConflict(true);
       setError(entryError(e));
     } finally {
       busyRef.current = false;
@@ -3084,10 +3097,17 @@ function SharedGame({
         label="Team game section"
       />
       {busy && !loaded && <PageSkeleton label="Loading team stats" />}
-      {error && (
+      {(error || boxSaveConflict) && (
         <Notice error>
-          {error}
-          <button type="button" disabled={busy} onClick={() => void load()}>
+          {error || "The box score changed elsewhere. Load the saved stats before continuing."}
+          <button type="button" disabled={busy} onClick={async () => {
+            if (boxSaveConflict && dirty && !(await confirmAction(
+              "Load the team’s saved stats?",
+              "This replaces the unsaved box score on this tab. To keep a copy, cancel and choose Download unsaved entries.",
+              "Load saved stats",
+            ))) return;
+            void load(true, boxSaveConflict);
+          }}>
             Reload saved stats
           </button>
         </Notice>
@@ -3253,7 +3273,7 @@ function SharedGame({
               {directSave || editing.status === "draft" ? (
                 <>
                   <fieldset
-                    disabled={busy || uncertain || (rostered && kind === "box_scores" && (!boxAllowed || boxEpoch !== seats?.box.revision))}
+                    disabled={busy || uncertain || boxSaveConflict || (rostered && kind === "box_scores" && (!boxAllowed || boxEpoch !== seats?.box.revision))}
                     className="entry-fields"
                   >
                     {kind === "box_scores" && canUseChartShooting && (
@@ -3308,7 +3328,7 @@ function SharedGame({
                     <button
                       type="button"
                       className="primary"
-                      disabled={busy || uncertain || (rostered && kind === "box_scores" && (!boxAllowed || boxEpoch !== seats?.box.revision)) || (!dirty && !(directSave && editing.status !== "published" && editing.records.length))}
+                      disabled={busy || uncertain || boxSaveConflict || (rostered && kind === "box_scores" && (!boxAllowed || boxEpoch !== seats?.box.revision)) || (!dirty && !(directSave && editing.status !== "published" && editing.records.length))}
                       onClick={saveWorking}
                     >
                       {directSave ? "Save" : "Save team draft"}
