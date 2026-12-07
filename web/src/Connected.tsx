@@ -2523,7 +2523,7 @@ function SharedGame({
     setError("");
     try {
       await server.access(game.team_id);
-      const [v, p, r, chartRead] = await Promise.all([
+      const [v, p, r, chartRead, refreshedSeats] = await Promise.all([
         server.rows<Version>("stat_versions", "*", {
           team_id: game.team_id,
           game_id: game.id,
@@ -2567,6 +2567,9 @@ function SharedGame({
               throw reason;
             return { result: null, failure: entryError(reason) };
           }),
+        replaceStaleBox && rostered
+          ? server.command<GameSeats>(game.team_id, "web_game_seats", { p_game_id: game.id })
+          : null,
       ]);
       v.forEach((x) => {
         validateVersion(x, game.team_id, game.id);
@@ -2591,14 +2594,23 @@ function SharedGame({
       setChartError(chartRead.failure);
       setLoaded(true);
       if (replaceStaleBox) {
+        if (refreshedSeats) {
+          setSeats(refreshedSeats);
+          if (!refreshedSeats.box.eligible || refreshedSeats.box.user_id !== actor)
+            throw Error("The box score assignment changed. You can still download your unsaved entries.");
+        }
         const savedId = p.find(pointer => pointer.dataset_type === "box_scores")?.published_version_id;
-        const savedBox = v.find(version => version.id === savedId && version.status === "published");
-        if (!savedBox) throw Error("The team’s saved box score is unavailable. Your entries are still on this tab.");
+        const working = v.find(version => version.id === savedId && version.status === "published") ??
+          v.find(version => version.dataset_type === "box_scores" && version.status === "draft" && version.author_user_id === actor);
         sessionStorage.removeItem(recoveryKey);
-        begin(savedBox);
+        if (working) begin(working, [], refreshedSeats?.box.revision);
+        else {
+          setEditing(null);
+          setDirty(false);
+        }
         setBoxSaveConflict(false);
         setBufferFailed(false);
-        setMessage("Team’s saved stats loaded.");
+        setMessage(savedId ? "Team’s saved stats loaded." : "Assignment refreshed. You can resume the box score.");
       } else if (editing && reportExternalChange) {
         const latest = v.find((x) => x.id === editing.id);
         if (latest && latest.revision > editing.revision)
@@ -2707,7 +2719,7 @@ function SharedGame({
         );
       return rosterLabels([p], roster)[0];
     });
-  const begin = (v: Version, companions: Version[] = paired) => {
+  const begin = (v: Version, companions: Version[] = paired, seatRevision = seats?.box.revision) => {
     try {
       validateVersion(v, game.team_id, game.id);
       decodeManual([v], game.id);
@@ -2719,7 +2731,7 @@ function SharedGame({
           : [];
       setPaired(both);
       setEditing(v);
-      setBoxEpoch(seats?.box.revision ?? null);
+      setBoxEpoch(seatRevision ?? null);
       setKind(v.dataset_type);
       setManual(decodeManual(both.length ? both : [v], game.id));
       setDirty(false);

@@ -169,7 +169,9 @@ function GameEndPanel({
       if (current()) {
         setReview(null);
         setReceipt(false);
-        setError(entryError(e));
+        setError(e instanceof ServerError && ["PT409", "409"].includes(e.code)
+          ? "Game results changed during your review. Tap Check again, then review and confirm End game."
+          : entryError(e));
         setRefresh((n) => n + 1);
       }
     } finally {

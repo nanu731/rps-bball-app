@@ -213,7 +213,8 @@ test("game managers review zero-stat players, see the partial receipt and reconc
   await played.press("ArrowRight");
   await expect(dnp).toBeChecked();
   await confirm.click();
-  await expect(region.getByRole("alert")).toContainText("changed elsewhere");
+  await expect(region.getByRole("alert")).toContainText("Tap Check again");
+  await region.getByRole("button", {name:"Check again"}).click();
   await end.click();
   await expect(confirm).toBeDisabled();
   await expect(dnp).not.toBeChecked();
