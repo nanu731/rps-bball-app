@@ -381,6 +381,16 @@ test("game results resume only the current signed recorder’s station", async (
   const reload = staleBox.getByRole("dialog", {name:"Load the team’s saved stats?"});
   await reload.getByRole("button", {name:"Cancel"}).click();
   await expect(button(staleBox, "Reload saved stats")).toBeVisible();
+  // Simulate the published pointer advancing while the version-list read is in flight.
+  await staleBox.route(/\/rest\/v1\/stat_versions\?/, async route => {
+    const response = await route.fetch();
+    const versions = await response.json();
+    await route.fulfill({response, json: versions.filter((v: {status:string}) => v.status !== "published")});
+  }, {times:1});
+  await button(staleBox, "Reload saved stats").click();
+  await reload.getByRole("button", {name:"Load saved stats"}).click();
+  await expect(staleBox.getByRole("alert")).toContainText("Your unsaved entries are still here");
+  await expect(button(staleBox, "Download unsaved entries")).toBeVisible();
   await button(staleBox, "Reload saved stats").click();
   await reload.getByRole("button", {name:"Load saved stats"}).click();
   await expect(button(staleBox, "Record Assists: 1")).toBeVisible();

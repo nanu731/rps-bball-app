@@ -2600,14 +2600,19 @@ function SharedGame({
             throw Error("The box score assignment changed. You can still download your unsaved entries.");
         }
         const savedId = p.find(pointer => pointer.dataset_type === "box_scores")?.published_version_id;
-        const working = v.find(version => version.id === savedId && version.status === "published") ??
-          v.find(version => version.dataset_type === "box_scores" && version.status === "draft" && version.author_user_id === actor);
-        sessionStorage.removeItem(recoveryKey);
-        if (working) begin(working, [], refreshedSeats?.box.revision);
+        const working = savedId
+          ? v.find(version => version.id === savedId && version.status === "published")
+          : v.find(version => version.dataset_type === "box_scores" && version.status === "draft" && version.author_user_id === actor);
+        if (savedId && !working)
+          throw Error("Team stats changed while loading. Your unsaved entries are still here. Try Reload saved stats again.");
+        if (working) {
+          if (!begin(working, [], refreshedSeats?.box.revision)) return;
+        }
         else {
           setEditing(null);
           setDirty(false);
         }
+        sessionStorage.removeItem(recoveryKey);
         setBoxSaveConflict(false);
         setBufferFailed(false);
         setMessage(savedId ? "Team’s saved stats loaded." : "Assignment refreshed. You can resume the box score.");
@@ -2738,8 +2743,10 @@ function SharedGame({
       setConfirmRoster(false);
       setConfirmZeros(false);
       setView("Draft entry");
+      return true;
     } catch (e) {
       setError(entryError(e));
+      return false;
     }
   };
   const players =
