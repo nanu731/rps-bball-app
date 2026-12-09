@@ -2,7 +2,7 @@ import { confirmAction } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { StatsCsvExport } from "./StatsCsvExport.tsx";
 import { GameFinishReport } from "./GameFinishReport.tsx";
-import { gameFinishInput } from "./game-finish.ts";
+import { gameFinishInput, mergeGameFinish } from "./game-finish.ts";
 import { readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { boxFigures } from "./box-score.ts";
 import { BoxScoreHeading, GameBoxScore } from "./GameBoxScore.tsx";
@@ -203,11 +203,14 @@ export function Results({
   }, [team, player, myStats, scope, gameID, selectedGame?.date, comparisonID]);
   let totals: ReturnType<typeof summarizeResults> | null = null,
     box: ReturnType<typeof publishedBoxRows> | null = null,
+    gameScore: ReturnType<typeof mergeGameFinish> | null = null,
     calculationError = "";
   try {
     if (data) {
       totals = summarizeResults(data, player || undefined);
       box = publishedBoxRows(data, roster, player || undefined);
+      if (!player && reportedGame?.finish_report?.started)
+        gameScore = mergeGameFinish(gameFinishInput(reportedGame.finish_report));
     }
   } catch (e) {
     calculationError = entryError(e);
@@ -268,6 +271,12 @@ export function Results({
     !data.charts.some((chart) => chart.events.some((event) => event.playerID?.toLowerCase() === ownPlayer.toLowerCase()));
   const compareRows = comparison && myStats ? publishedBoxRows(comparison,roster,player).rows : [];
   const nowFigures = box?.rows.length ? boxFigures(box.rows.flatMap(r => r.lines)) : undefined;
+  const opponentShots = reportedGame && !gameScore
+    ? charts?.charts.find(chart => chart.game_id === reportedGame.id)?.events
+      .filter(event => event.team === "opponent" && event.kind !== "event" && event.made != null)
+    : undefined;
+  const opponentPoints = gameScore?.opponent ? boxFigures([gameScore.opponent]).PTS
+    : opponentShots?.length ? opponentShots.reduce((sum, event) => sum + (event.made ? event.value : 0), 0) : null;
   const earlierFigures = compareRows.length ? boxFigures(compareRows.flatMap(r => r.lines)) : null;
   const printScorebook = async () => {
     const epoch = server.epoch;
@@ -296,8 +305,14 @@ export function Results({
 
       </div>
       {!myStats && scope === "Game" && selectedGame && recordingActions?.(selectedGame.id)}
-      {!error && data && nowFigures && (
-        <BoxScoreHeading points={nowFigures.PTS} player={!!player} matchup={reportedGame} />
+      {!error && (nowFigures || gameScore) && (
+        <BoxScoreHeading
+          points={gameScore ? gameScore.totals.PTS : nowFigures?.PTS ?? null}
+          player={!!player}
+          matchup={reportedGame}
+          opponentPoints={opponentPoints}
+          final={reportedGame?.finish_report?.status === "final"}
+        />
       )}
       {setupLoaded && !error && !ownPlayer && !access.is_owner && !access.can_propose_stats && (
         <details>

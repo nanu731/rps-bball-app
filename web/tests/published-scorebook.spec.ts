@@ -114,8 +114,8 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(publishedBox).toBeFocused();
   await expect(page.getByRole("heading", { name: "vs. TEST ONLY updated opponent", exact:true })).toHaveCount(1);
   await expect(page.locator(".box-mast time")).toHaveAttribute("datetime", "2037-01-02");
-  await expect(page.locator(".box-mast .box-points strong")).toHaveText("0");
-  await expect(page.locator(".box-mast .box-points")).toContainText("Team points");
+  await expect(page.getByRole("group", { name: "Recorded score" })).toHaveText("0–4");
+  await expect(page.locator(".box-mast")).not.toContainText("Team points");
   await expect(page.getByRole("combobox", {name:"Game", exact:true}).getByRole("option", {selected:true}))
     .toHaveText("TEST ONLY updated opponent · 2037-01-02");
   const jump = page.getByRole("link", { name: "View shot chart", exact: true });

@@ -2215,6 +2215,12 @@ button {
 .box-mast time, .box-points span { font-size: .875rem; }
 .box-points { display: grid; text-align: right; }
 .box-points strong { font-size: clamp(2.4rem, 6vw, 4.4rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.box-match-score { display: flex; align-items: baseline; gap: .5em; white-space: nowrap; }
+.box-match-score strong { font-size: clamp(1.8rem, 5vw, 4.4rem); }
+.box-match-score abbr { font-size: clamp(1rem, 2vw, 1.5rem); font-weight: 700; text-decoration: none; }
+@media (max-width: 480px) {
+  .box-mast:has(.box-match-score) { grid-template-columns: 1fr; gap: .65rem; }
+}
 .box-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(5.3rem, 100%), 1fr));
