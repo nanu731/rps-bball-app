@@ -8,6 +8,7 @@ export type GameFinishInput = {
   players: Player[];
   boxFinished: boolean;
   chartFinished: boolean;
+  zeroBlankCounts?: boolean;
   boxRecords: { playerID?: string; values?: StatLine }[];
   events: Capture[];
   participation?: Record<string, Participation>;
@@ -26,7 +27,8 @@ export type FinishedGame = {
   chart: (Receipt & { id: string; title: string; snapshot_id: string; players: Player[]; events: Capture[] }) | null;
 };
 
-export function gameFinishInput(report: FinishedGame, roster: Player[] = []): GameFinishInput {
+export function gameFinishInput(report: FinishedGame, roster: Player[] = [], date = ""): GameFinishInput {
+  // The zero-count policy starts with the December 8 Mendham scrimmage.
   return {
     players: rosterLabels(report.game_roster, roster),
     participation: {
@@ -35,6 +37,7 @@ export function gameFinishInput(report: FinishedGame, roster: Player[] = []): Ga
     },
     opponentBox: report.box?.opponent_box, zeroDecisions: report.zero_decisions,
     boxFinished: !!report.box, chartFinished: !!report.chart,
+    zeroBlankCounts: report.status === "final" && !!report.box && !!report.chart && date >= "2026-12-08",
     boxRecords: report.box?.records ?? [], events: report.chart?.events ?? [],
   };
 }
@@ -166,6 +169,9 @@ export function mergeGameFinish(input: GameFinishInput) {
     const line = mergeLine(id, name, evidence, court);
     if (input.chartFinished && !court)
       for (const key of Object.keys(zeroShooting)) delete line[key];
+    if (input.zeroBlankCounts && status === "played")
+      for (const [field] of BOX_FIELDS)
+        if (line[field] == null || line[field] === "") line[field] = 0;
     return {
       id,
       name,

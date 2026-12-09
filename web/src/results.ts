@@ -39,7 +39,7 @@ export function finishedStatResults(raw: Results): Results {
     charts = charts.filter(c => c.game_id !== game.id || c.snapshot_id === report.chart?.snapshot_id);
     const source = report.box?.version_id ?? report.chart?.snapshot_id;
     if (!source) continue;
-    const { rows } = mergeGameFinish(gameFinishInput(report));
+    const { rows } = mergeGameFinish(gameFinishInput(report, [], game.date));
     versions.push({ id: source, game_id: game.id, dataset_type: "box_scores",
       records: rows.filter(r => r.participation !== "unknown").map(r => ({
         playerID: r.id, values: Object.fromEntries(Object.entries(r.lines[0] ?? {})

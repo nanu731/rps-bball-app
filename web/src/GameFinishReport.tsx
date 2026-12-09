@@ -46,7 +46,7 @@ export function GameFinishReport(input: GameFinishInput & { game?: Pick<Game, "d
           {boxFigures([opponent]).PTS ?? "–"}
         </p>
       )}
-      {input.boxFinished && <p>Team totals include recorded entries. Dashes mark missing stats.</p>}
+      {input.boxFinished && <p>Team totals include recorded entries. Dashes mark unavailable values.</p>}
       <GameBoxScore rows={rows} totals={totals} showHeading={false} />
       {unknown.length > 0 && (
         <p>

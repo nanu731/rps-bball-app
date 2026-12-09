@@ -1,6 +1,8 @@
+import { boxFigures } from "./box-score.ts";
+import { withPra } from "./stat-ranking.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeGameFinish, type GameFinishInput } from "./game-finish.ts";
+import { gameFinishInput, mergeGameFinish, type FinishedGame, type GameFinishInput } from "./game-finish.ts";
 import type { Capture } from "./domain.ts";
 
 const attempt = (id: string, value: 1 | 2 | 3, made: boolean): Capture => ({
@@ -171,4 +173,37 @@ test("finished totals count recorded events without inventing player values or f
   assert.equal(report.rows.find(row => row.id === "c")!.lines[0].chargesDrawn, undefined);
   input.boxRecords[0].values!.twosAttempts = 1;
   assert.deepEqual(mergeGameFinish(input).discrepancies.map(d => [d.field, d.box, d.chart]), [["twosAttempts", 1, 0]]);
+});
+
+test("Mendham and newer final reports fill blank counts only for players who played", () => {
+  const base = fixture();
+  const records = [{ playerID: "a", values: { offensiveRebounds: 2 } }];
+  const receipt = { actor_name: null, actor_id: "test-only", confirmed_at: "2026-12-08" };
+  const report: FinishedGame = {
+    started: true, status: "final", game_roster: base.players,
+    participation: { a: "played", b: "dnp" },
+    box: { ...receipt, version_id: "box", records },
+    chart: { ...receipt, id: "chart", title: "TEST ONLY", snapshot_id: "chart", players: base.players,
+      events: [attempt("made", 3, true)] },
+  };
+  const figuresFor = (date: string) => {
+    const result = mergeGameFinish(gameFinishInput(report, [], date));
+    return result.rows.map(row => ({ row, figures: withPra(boxFigures(row.lines)) }));
+  };
+  for (const date of ["2026-12-08", "2026-12-09"]) {
+    const [a, b, c] = figuresFor(date);
+    assert.equal(a.figures.PRA, 5);
+    assert.equal(a.figures.AST, 0);
+    assert.equal(a.figures.REB, 2);
+    assert.equal(a.figures.CHG, 0);
+    assert.equal(a.figures["FT%"], null);
+    assert.equal(b.row.didNotPlay, true);
+    assert.equal(b.figures.PRA, null);
+    assert.equal(c.figures.PRA, null);
+  }
+  assert.equal(figuresFor("2026-12-07")[0].figures.PRA, null);
+  report.status = "partial";
+  report.chart = null;
+  assert.equal(figuresFor("2026-12-09")[0].figures.PRA, null);
+  assert.deepEqual(records[0].values, { offensiveRebounds: 2 });
 });

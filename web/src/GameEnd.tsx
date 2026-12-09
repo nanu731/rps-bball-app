@@ -179,7 +179,7 @@ function GameEndPanel({
       if (current()) setBusy(false);
     }
   }
-  const input = report && gameFinishInput(report, roster);
+  const input = report && gameFinishInput(report, roster, typeof game === "string" ? undefined : game.date);
   const firstToFinish = [
     report?.box && { name: "Box score", ...report.box },
     report?.chart && { name: "Shot chart", ...report.chart },

@@ -210,7 +210,7 @@ export function Results({
       totals = summarizeResults(data, player || undefined);
       box = publishedBoxRows(data, roster, player || undefined);
       if (!player && reportedGame?.finish_report?.started)
-        gameScore = mergeGameFinish(gameFinishInput(reportedGame.finish_report));
+        gameScore = mergeGameFinish(gameFinishInput(reportedGame.finish_report, [], reportedGame.date));
     }
   } catch (e) {
     calculationError = entryError(e);
@@ -453,7 +453,7 @@ export function Results({
           <>
             {scope === "Game" && !player && data.games[0]?.finish_report?.started && (
               <details><summary>{data.games[0].finish_report.status === "final" ? "Coach report and shooting comparison" : "Partial coach report"}</summary>
-                <GameFinishReport game={data.games[0]} {...gameFinishInput(data.games[0].finish_report, roster)} />
+                <GameFinishReport game={data.games[0]} {...gameFinishInput(data.games[0].finish_report, roster, data.games[0].date)} />
               </details>
             )}
             {scope === "Season" && <p>{data.games.length} {data.games.length === 1 ? "game" : "games"} included.</p>}
