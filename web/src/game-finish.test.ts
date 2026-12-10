@@ -175,7 +175,8 @@ test("finished totals count recorded events without inventing player values or f
   assert.deepEqual(mergeGameFinish(input).discrepancies.map(d => [d.field, d.box, d.chart]), [["twosAttempts", 1, 0]]);
 });
 
-test("Mendham and newer final reports fill blank counts only for players who played", () => {
+test("Mendham and newer final reports fill blank counts only for players who played", async () => {
+  const { finishedStatResults, publishedBoxRows } = await import("./results.ts");
   const base = fixture();
   const records = [{ playerID: "a", values: { offensiveRebounds: 2 } }];
   const receipt = { actor_name: null, actor_id: "test-only", confirmed_at: "2026-12-08" };
@@ -200,6 +201,14 @@ test("Mendham and newer final reports fill blank counts only for players who pla
     assert.equal(b.row.didNotPlay, true);
     assert.equal(b.figures.PRA, null);
     assert.equal(c.figures.PRA, null);
+
+    const results = finishedStatResults({
+      games: [{ id: "g", opponent: "TEST ONLY", date, finish_report: report }],
+      versions: [], charts: [],
+    });
+    const rows = publishedBoxRows(results, base.players).rows;
+    assert.equal(withPra(boxFigures(rows.find(row => row.id === "a")!.lines)).PRA, 5);
+    assert.equal(rows.find(row => row.id === "b")!.didNotPlay, true);
   }
   assert.equal(figuresFor("2026-12-07")[0].figures.PRA, null);
   report.status = "partial";
