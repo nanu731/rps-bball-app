@@ -1,3 +1,4 @@
+import { recorderName } from "./player-label.ts";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { BoxShot, Manual, Player, Values } from "./domain.ts";
 import {
@@ -915,7 +916,7 @@ export function BoxEntry({
                   onClick={() => selectPlayer(p.id)}
                 >
                   <strong>#{p.number}</strong>
-                  <span>{p.name.trim().split(/\s+/).at(-1)}</span>
+                  <span>{recorderName(p.name, players)}</span>
                 </button>
               ))}
             </div>

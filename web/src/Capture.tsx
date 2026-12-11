@@ -1,3 +1,4 @@
+import { recorderName } from "./player-label.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Capture, Change, Session, Template, Values } from "./domain.ts";
 import {
@@ -285,7 +286,7 @@ export function CaptureEntry({
                       }} />
                   </label>
                   <div
-                    className="player-quick"
+                    className="quick-shooters"
                     role="group"
                     aria-label="Quick player selection"
                   >
@@ -293,11 +294,13 @@ export function CaptureEntry({
                       <button
                         type="button"
                         key={p.id}
+                        className="quick-player"
+                        aria-label={`#${p.number} ${p.name}`}
                         aria-pressed={player === p.id}
                         onClick={() => chooseShooter(p)}
                       >
                         <strong>#{p.number}</strong>
-                        <small>{p.name}</small>
+                        <span>{recorderName(p.name, shooters)}</span>
                       </button>
                     ))}
                   </div>

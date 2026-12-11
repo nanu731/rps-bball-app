@@ -2363,6 +2363,7 @@ button {
   overflow-wrap: anywhere;
 }
 .quick-player {
+  min-height: 46px;
   display: grid;
   align-content: center;
   gap: 0;
@@ -2862,3 +2863,7 @@ dialog.action-dialog {
 .shot-detail .close-shot { position: absolute; right: 0; top: 0; min-width: 44px; background: transparent; border: 0; }
 .shot-detail > button:last-child:not(.close-shot) { margin-top: .4rem; }
 @media print { .report-mark, .shot-detail { display: none; } }
+
+@media (max-width: 580px) {
+  .quick-shooters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
