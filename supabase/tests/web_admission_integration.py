@@ -5,6 +5,8 @@ import uuid
 def run(sql):
     uid=lambda:str(uuid.uuid4())
     owner,applicant,second,unverified,member,legacy,declined,banned,revoked=[uid() for _ in range(9)];team=uid();sessions={a:uid() for a in [owner,applicant,second,unverified,member,legacy,declined,banned,revoked]}
+    alternate=uid()
+    sessions[alternate]=uid()
     for actor,session in sessions.items():
         confirmed='null' if actor==unverified else 'now()'
         sql(f"insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values('{actor}','test-only-{actor}@example.invalid',{confirmed},'{{\"role\":\"owner\",\"is_owner\":true}}');insert into auth.sessions(id,user_id) values('{session}','{actor}');")
@@ -92,6 +94,24 @@ def run(sql):
     rpc(owner,'web_review_join_request',**dict(args,p_expected_access_revision=access()),p_confirm_identity=True)
     assert sql(f"select count(*) from public.capability_grants where team_id='{team}';")==before
     print('PASS repeated approval/request never escalates or resets approved account permissions',flush=True)
+    alternate_request=rpc(alternate,'web_request_access',p_first_name='TEST ONLY',p_last_name='Alternate',p_requested_role='player')['request']
+    def link(target):
+        return rpc(owner,'team_link_player_account',p_team_id=team,p_user_id=alternate,p_player_id=target,p_expected_access_revision=access())
+    refuse('pending account cannot share a player',lambda:link(player_id))
+    rpc(owner,'web_approve_linked_player',**dict(linked,p_request_id=alternate_request['id'],
+        p_expected_revision=alternate_request['revision'],p_expected_access_revision=access()))
+    def visible_links(actor):
+        claims=json.dumps({'sub':actor,'session_id':sessions[actor],'exp':4102444800,'role':'authenticated'})
+        return sql(f"begin;set local role authenticated;set local request.jwt.claims='{claims}';select user_id,player_id from public.team_player_accounts where team_id='{team}';commit;").splitlines()
+    assert link(player_id)['player_id']==player_id
+    for actor in (applicant,alternate):
+        assert visible_links(actor)==[f'{actor}|{player_id}']
+        assert rpc(actor,'team_access',p_team_id=team)['can_propose_stats'] is False
+    assert len(visible_links(owner))==2
+    other=uid()
+    rpc(owner,'web_save_roster_player',p_team_id=team,p_roster_id=other,p_expected_version=None,p_first_name='Other',p_last_name='Player',p_jersey_number='13',p_photo=None,p_expected_access_revision=access())
+    refuse('one account cannot claim two players',lambda:link(other),'PT409')
+    print('PASS separate approvals share one player without duplicate links or disclosure',flush=True)
     second_request=rpc(second,'web_request_access',p_first_name='TEST ONLY',p_last_name='Second',p_requested_role='player')['request']
     rpc(owner,'web_review_join_request',p_team_id=team,p_request_id=second_request['id'],p_expected_revision=second_request['revision'],p_expected_access_revision=access(),p_role='coach',p_confirm_identity=True)
     assert set(rpc(second,'team_access',p_team_id=team)['capabilities'])=={'stats.record','stats.review','stats.publish','datasets.reopen','sessions.manage','sessions.record','sessions.review','sessions.publish','sessions.reopen','sessions.clock','plans.manage'}
@@ -129,6 +149,10 @@ def run(sql):
     rpc(applicant,'web_request_access',p_first_name='TEST ONLY',p_last_name='Applicant',p_requested_role='coach')
     assert rpc(applicant,'web_signup_status')['has_access'] is False
     refuse('old approved request cannot silently restore removed access',lambda:rpc(applicant,'team_access',p_team_id=team))
+    assert not visible_links(applicant)
+    assert visible_links(alternate)==[f'{alternate}|{player_id}']
+    assert rpc(alternate,'web_signup_status')['has_access']
+    print('PASS removing one membership leaves the other account linked',flush=True)
     # Server-only notification commands use a freshly verified caller envelope.
     def worker(name,**args):
         output=sql("begin;set local role service_role;select to_jsonb(public."+name+'('+','.join(k+'=>'+value(v) for k,v in args.items())+'));commit;')
