@@ -614,7 +614,7 @@ test.describe("two-tap box score", () => {
       const receipt = quick
         .getByRole("complementary", { name: "Last entry" })
         .getByRole("status");
-      const score = quick.getByLabel("Entered team points");
+      const score = page.getByLabel("Entered team points");
       const players = chooser.getByRole("button");
       await expect(players).toHaveCount(12);
       const shotTotals = await quick.locator(".quick-shots").ariaSnapshot();
@@ -631,7 +631,7 @@ test.describe("two-tap box score", () => {
           });
         });
       const initialGrid = await positions();
-      expect(new Set(initialGrid.map((rect) => rect.y)).size).toBe(2);
+      expect(new Set(initialGrid.map((rect) => rect.y)).size).toBe(device === "iphone" ? 3 : 2);
       expect(
         initialGrid.every((rect) => rect.width >= 44 && rect.height >= 44),
       ).toBe(true);
@@ -763,7 +763,7 @@ test.describe("two-tap box score", () => {
         expect(panelWidth).toBeGreaterThan(288);
         expect(panelWidth).toBeLessThan(300);
         const narrowGrid = await positions();
-        expect(new Set(narrowGrid.map((rect) => rect.y)).size).toBe(4);
+        expect(new Set(narrowGrid.map((rect) => rect.y)).size).toBe(3);
         expect(
           narrowGrid.every((rect) => rect.width >= 44 && rect.height >= 44),
         ).toBe(true);

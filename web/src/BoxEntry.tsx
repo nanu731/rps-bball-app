@@ -1,3 +1,4 @@
+import { OpponentShootingEntry } from "./OpponentShootingEntry.tsx";
 import { recorderName } from "./player-label.ts";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { BoxShot, Manual, Player, Values } from "./domain.ts";
@@ -185,7 +186,28 @@ function canAppendShot(values: Values) {
   );
 }
 
+function PlayerLine({ player, values, shooting }: { player: Player; values: Values; shooting: Values }) {
+  const row = { ...values };
+  for (const shot of shots) {
+    const made = shooting[shot.made];
+    const attempted = attempts(shooting, shot);
+    const empty = !made && !attempted && !shooting[shot.missed];
+    row[shot.made] = empty ? "0" : made ?? "";
+    row[shot.attempted] = empty ? "0" : attempted;
+    delete row[shot.missed];
+  }
+  const figures = boxFigures([row]);
+  const metrics = ["OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "FG%", "3P%", "FT%"] as const;
+  return <header className="player-line">
+    <h3>#{player.number} {player.name}</h3>
+    <dl>{metrics.map(key => <div key={key}><dt>{key}</dt>
+      <dd>{figures[key] ?? (key.endsWith("%") ? "—" : 0)}</dd></div>)}</dl>
+    <strong><output aria-label="Points">{teamScore([shooting]) ?? "—"}</output> PTS</strong>
+  </header>;
+}
+
 export type QuickGame = {
+  opponentEntry?: boolean;
   key: string;
   title: string;
   date: string;
@@ -630,7 +652,7 @@ export function BoxEntry({
     const saveDock = document.querySelector(".save-dock");
     const bottom = saveDock?.getBoundingClientRect().top ?? window.innerHeight;
     if (receipt && receipt.getBoundingClientRect().bottom > bottom)
-      book.scrollIntoView({ block: "start", behavior: "instant" });
+      (book.previousElementSibling ?? book).scrollIntoView({ block: "start", behavior: "instant" });
   }, [mode, quickGame.key, quickGame.visible]);
 
   const selectionKey = "teamstats-quick-shooter:" + quickGame.key;
@@ -798,6 +820,13 @@ export function BoxEntry({
         }
         label="Box-score entry mode"
       />
+      <div className="score-strip">
+        <div className="live-score">Us <output aria-label="Entered team points">{total ?? "Unavailable"}</output>
+          {quickGame.opponentEntry && <>– <output aria-label="Opponent points">{teamScore([manual.opponentBox ?? {}]) ?? "—"}</output> Opponent</>}
+        </div>
+        {quickGame.opponentEntry && <OpponentShootingEntry key={quickGame.key} values={manual.opponentBox ?? {}}
+          onChange={opponentBox => onChange({ ...manual, opponentBox })} />}
+      </div>
       {!player ? (
         <Empty title="No players included">
           {shared
@@ -881,24 +910,7 @@ export function BoxEntry({
           className="quick-scorebook"
           aria-label="Quick box-score entry"
         >
-          <header className="quick-match">
-            <div>
-              <h3>{quickGame.title}</h3>
-              <p>
-                <time dateTime={quickGame.date}>{quickGame.date}</time> ·{" "}
-                {quickGame.venue === "home" ? "Home" : "Away"}
-              </p>
-            </div>
-            <div className="quick-team-score">
-              <output aria-live="off" aria-label="Entered team points">
-                {total ?? "Unavailable"}
-              </output>
-              <small>Entered team points</small>
-              {total === null && (
-                <small>Check entered shooting and points</small>
-              )}
-            </div>
-          </header>
+          <PlayerLine player={player} values={values} shooting={scoringRows[player.id] ?? {}} />
           <div className="quick-controls">
             <h4>Players</h4>
             <div
@@ -925,12 +937,6 @@ export function BoxEntry({
               role="group"
               aria-label={`Record for ${player.name}`}
             >
-              <div className="quick-player-heading">
-                <h4>{player.name}</h4>
-                <div className="quick-current-points">
-                  <Points values={scoringRows[player.id] ?? {}} />
-                </div>
-              </div>
               {!courtShooting && (
                 <QuickShootingPad
                   key={player.id}

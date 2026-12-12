@@ -315,7 +315,7 @@ test("the printed scorebook contains only the selected published game or season"
   await goToTeamPage(page, "My profile");
   await page.getByRole("button", { name: "View my stats" }).click();
   await expect(stats.getByRole("button", {name:"My stats", exact:true})).toHaveAttribute("aria-current", "page");
-  await expect(stats.getByLabel("Games included")).toHaveValue("season:"+season.id);
+  await expect(stats.getByLabel("Games included")).toHaveValue("all");
   await expect(stats.locator(".stats-heading p").filter({hasText:/#03 TEST ONLY athlete/})).toBeVisible();
   await expect(stats.getByText("No game stats recorded yet.")).toBeVisible();
   const rosterLinkGuidance = "Ask the team owner to link your account to your roster entry so you can see your stats.";

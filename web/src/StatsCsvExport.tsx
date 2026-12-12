@@ -6,8 +6,8 @@ import { CoreServer, ServerError } from "./server.ts";
 import { statsCsv, type StatsExport } from "./stats-csv.ts";
 import { download, Notice } from "./ui.tsx";
 
-export function StatsCsvExport({ server, team, scope, roster, player, onDenied }: {
-  server: CoreServer; team: string; scope: string; roster: Player[]; player?: string; onDenied: () => void;
+export function StatsCsvExport({ server, team, scope, includedGameIds, roster, player, onDenied }: {
+  server: CoreServer; team: string; scope: string; includedGameIds?: ReadonlySet<string>; roster: Player[]; player?: string; onDenied: () => void;
 }) {
   const [allowed, setAllowed] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [selectedPlayer, choosePlayer] = useState("");
@@ -24,13 +24,13 @@ export function StatsCsvExport({ server, team, scope, roster, player, onDenied }
       else setError(entryError(e));
     });
     return () => { generation.current++; };
-  }, [server, team, scope, player, retry]);
+  }, [server, team, scope, includedGameIds, player, retry]);
   async function exportCsv() {
     if (busy) return;
     const token = generation.current, epoch = server.epoch;
     setBusy(true); setError("");
     try {
-      if (scope !== "all" && !/^(game|season):.+$/.test(scope)) throw Error("Choose a game or season before exporting.");
+      if (scope !== "all" && scope !== "all+scrimmages" && !/^(game|season):.+$/.test(scope)) throw Error("Choose a game or season before exporting.");
       const chosen = player || selectedPlayer || null;
       const result = await server.command<StatsExport>(team, "web_stats_export", {
         p_game_id: scope.startsWith("game:") ? scope.slice(5) : null,
@@ -39,8 +39,8 @@ export function StatsCsvExport({ server, team, scope, roster, player, onDenied }
       });
       if (token !== generation.current || epoch !== server.epoch) return;
       if (result.player_id !== chosen) throw Error("The export did not match the selected player. Try again.");
-      const csv = statsCsv({...result, roster:rosterLabels(result.roster, roster)}, scope);
-      download("teamstats-" + (chosen ? "player-" : "") + (scope.startsWith("game:") ? "game" : scope.startsWith("season:") ? "season" : "all-games") + ".csv", csv, "text/csv;charset=utf-8");
+      const csv = statsCsv({...result, roster:rosterLabels(result.roster, roster)}, scope, includedGameIds);
+      download("teamstats-" + (chosen ? "player-" : "") + (scope.startsWith("game:") ? "game" : scope.startsWith("season:") ? "season" : scope === "all+scrimmages" ? "all-games-with-scrimmages" : "all-games") + ".csv", csv, "text/csv;charset=utf-8");
     } catch (e) {
       if (token !== generation.current || epoch !== server.epoch) return;
       if (e instanceof ServerError && ["401", "403", "account_changed"].includes(e.code)) onDenied();

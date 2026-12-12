@@ -28,6 +28,13 @@ export type Results = {
     events: Capture[];
   }[];
 };
+export function selectResultGames(results: Results, gameIds: ReadonlySet<string>): Results {
+  return {
+    games: results.games.filter(game => gameIds.has(game.id)),
+    versions: results.versions.filter(version => gameIds.has(version.game_id)),
+    charts: results.charts.filter(chart => gameIds.has(chart.game_id)),
+  };
+}
 // Use the finished sources for every team-facing read, retaining the independent originals inside the report.
 export function finishedStatResults(raw: Results): Results {
   if (!raw.games.some(g => g.finish_report?.started)) return raw;

@@ -1,19 +1,20 @@
 import { boxFigures, type StatLine } from "./box-score.ts";
 import { withPra } from "./stat-ranking.ts";
 import type { Player } from "./domain.ts";
-import { finishedStatResults, publishedBoxRows, summarizeResults, type Results } from "./results.ts";
+import { finishedStatResults, publishedBoxRows, selectResultGames, summarizeResults, type Results } from "./results.ts";
 import { csvReport } from "./team-tools.ts";
 
 export type StatsExport = { results: Results; roster: Player[]; player_id: string | null };
 const metrics = Object.keys(boxFigures([])) as (keyof ReturnType<typeof boxFigures>)[];
 // A rectangular CSV distinguishes game rows from totals and keeps unavailable values blank.
 // The same source-selection/finish logic drives the displayed scorebook and this export.
-export function statsCsv(payload: StatsExport, scope: string) {
+export function statsCsv(payload: StatsExport, scope: string, includedGameIds?: ReadonlySet<string>) {
   if (!payload || !Array.isArray(payload.roster) || !payload.results ||
       !(payload.player_id === null || typeof payload.player_id === "string"))
     throw Error("The export could not be verified. Reload and try again.");
-  const results = finishedStatResults(payload.results);
-  summarizeResults(results); // Reject duplicate/unrelated accepted datasets before adding totals.
+  const accepted = finishedStatResults(payload.results);
+  summarizeResults(accepted); // Reject duplicate/unrelated accepted datasets before adding totals.
+  const results = includedGameIds ? selectResultGames(accepted, includedGameIds) : accepted;
   const selectedPlayer = payload.player_id ?? undefined;
   const rows: (string | number | null | undefined)[][] = [[
     "Row type", "Scope", "Game ID", "Date", "Opponent", "Player ID", "Player", "Jersey",

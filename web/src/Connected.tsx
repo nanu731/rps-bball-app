@@ -2,7 +2,7 @@ import { rosterLabels } from "./domain.ts";
 import { DialogBack, ActionDialog as ReceiptDialog } from "./Dialog.tsx";
 import { confirmAction } from "./Dialog.tsx";
 import { PageMemory, PageSkeleton } from "./PageMemory.tsx";
-import { OpponentShootingEntry } from "./OpponentShootingEntry.tsx";
+
 import { encodeOpponentBox } from "./server.ts";
 import { CreateGameAssignments, GameAssignments, GameRecordingResume, type GameSeats } from "./GameAssignments.tsx";
 import { GameEnd } from "./GameEnd.tsx";
@@ -3310,6 +3310,7 @@ function SharedGame({
                       quickGame={{
                         key: JSON.stringify([server.namespace, actor, game.team_id, game.id]),
                         title: game.opponent,
+                        opponentEntry: rostered && kind === "box_scores",
                         date: game.date,
                         venue: game.home_away,
                         saveStatus: uncertain ? "Save unconfirmed. Check save status before continuing."
@@ -3339,9 +3340,7 @@ function SharedGame({
                             : "opponent",
                         )}
                     />
-                    {rostered && kind === "box_scores" && <details><summary>Opponent team shooting</summary>
-                      <OpponentShootingEntry values={manual.opponentBox ?? {}} onChange={opponentBox => buffer({...manual,opponentBox})}/>
-                    </details>}
+
                   </fieldset>
                   <div className="shared-save">
                     <button

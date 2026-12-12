@@ -2867,3 +2867,29 @@ dialog.action-dialog {
 @media (max-width: 580px) {
   .quick-shooters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+.score-strip, .player-line { font-variant-numeric:tabular-nums; }
+.score-strip { max-width:48rem; margin:0 auto .5rem; container-type:inline-size; }
+.live-score { display:flex; align-items:center; justify-content:center; gap:.65rem; color:var(--muted); font-weight:600; }
+.live-score output { font-size:1.5rem; color:var(--text,inherit); }
+.score-strip .opponent-shooting { max-inline-size:none; }
+.opponent-pad { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; }
+.opponent-pad .opponent-shot-row { display:grid; gap:.25rem; text-align:center; font-size:.8rem; }
+.opponent-pad .actions { display:grid; grid-template-columns:1fr 1fr; gap:.25rem; }
+.opponent-pad .actions button { padding:.2rem; min-width:0; font-size:.85rem; }
+.opponent-pad .actions button.primary { background:var(--surface); color:var(--accent); border:1px solid var(--border); }
+.opponent-tools { display:flex; align-items:baseline; justify-content:space-between; gap:.25rem; font-size:.8rem; flex-wrap:wrap; }
+.opponent-tools button { padding:.25rem; font-size:inherit; border:0; background:transparent; }
+.opponent-tools details[open] { width:100%; }
+.player-line { display:grid; grid-template-columns:1fr auto; align-items:center; gap:.5rem; padding:.65rem; border-bottom:1px solid var(--border); }
+.player-line h3 { margin:0; font:700 1.3rem var(--display); overflow-wrap:anywhere; }
+.player-line strong { grid-column:2; grid-row:1; color:var(--accent); font-size:1.25rem; }
+.player-line dl { grid-column:1/-1; margin:0; display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:.4rem 0; text-align:center; }
+.player-line dt { font-size:.7rem; color:var(--muted); font-weight:600; }
+.player-line dd { margin:0; font-weight:650; font-size:.88rem; overflow-wrap:anywhere; }
+@container (max-width:42rem) { .player-line dl { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+@container (max-width:20rem) { .opponent-pad .actions { grid-template-columns:1fr; } }
+.opponent-tools details { margin:0; }
+.opponent-tools summary { padding:0 .25rem; }
+.opponent-pad .opponent-shot-row .actions { grid-template-columns:repeat(2,minmax(44px,1fr)); gap:4px; width:100%; }
+.opponent-pad .opponent-shot-row { grid-template-columns:minmax(0,1fr); }
+@container (max-width:18.75rem) { .opponent-pad .opponent-shot-row .actions { grid-template-columns:1fr; } }

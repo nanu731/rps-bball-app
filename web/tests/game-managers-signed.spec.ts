@@ -123,7 +123,7 @@ test("signed managers create, claim, hand off, cross-check and reopen a scrimmag
     .first();
   await scorer.click();
   await button(box, "Record 2P make").click();
-  await box.getByText("Opponent team shooting", { exact: true }).click();
+  await expect(button(box, "Record opponent 2P make")).toBeVisible();
   await button(box, "Record opponent 2P make").click();
   await button(box, "Save").click();
   const endBox = box.getByRole("region", { name: "End game and report" });

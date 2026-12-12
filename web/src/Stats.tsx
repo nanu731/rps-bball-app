@@ -1,5 +1,5 @@
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { averageMetrics, shootingAverages, defaultRanking, playerAverages, rankedRows } from "./stat-ranking.ts";
 import { StatHeader } from "./StatHeader.tsx";
 import { StatsCsvExport } from "./StatsCsvExport.tsx";
@@ -9,7 +9,7 @@ import { entryError, type Player } from "./domain.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import {
   finishedStatResults, publishedBoxRows,
-  selectedCharts,
+  selectedCharts, selectResultGames,
   summarizeResults,
   type Results,
 } from "./results.ts";
@@ -85,19 +85,21 @@ export function Stats({
   const [sort, setSort] = usePageValue("stats-sort", defaultRanking);
   const [view, setView] = usePageValue("stats-view", "");
   const [category, setCategory] = usePageValue("stats-category", "Game stats");
-  const [scope, setScope] = usePageValue("stats-scope", "");
+  const [selection, setScope] = usePageValue("stats-scope", "all");
   const [setup, setSetup] = usePageValue<{
     ownPlayer: string;
     playerView: boolean;
-    seasons: { id: string; name: string }[];
   } | null>("stats-setup", null);
   const ownPlayer = setup?.ownPlayer ?? "";
   const playerView = setup?.playerView ?? false;
   const personal = playerView && (view ? view === "My stats" : !!ownPlayer);
   const practice = category === "Practice shot charts";
-  const seasons = setup?.seasons ?? [];
-  const latest = personal ? seasons.at(-1) : undefined;
-  const selection = scope || (latest ? "season:" + latest.id : "all");
+  const includedGameIds = useMemo(
+    () => selection === "all"
+      ? new Set(games.filter(game => game.game_type === "regularSeason" || game.game_type === "playoff").map(game => game.id))
+      : undefined,
+    [selection, games],
+  );
   const [detail, setDetail] = useState("");
   const opener = useRef<HTMLButtonElement | null>(null);
   const detailBack = useRef<HTMLButtonElement | null>(null);
@@ -113,16 +115,8 @@ export function Stats({
     let current = true;
     setError("");
     async function identify() {
-      const [seasons, identity] = await Promise.all([
-        server.rows<{ id: string; name: string }>(
-          "web_seasons",
-          "id,name",
-          { team_id: team },
-          "created_at,id",
-        ),
-        isOwner ? { ownPlayer: "", playerView: false } : statsIdentity(server, team, actor),
-      ]);
-      if (current) setSetup({ ...identity, seasons });
+      const identity = isOwner ? { ownPlayer: "", playerView: false } : await statsIdentity(server, team, actor);
+      if (current) setSetup(identity);
     }
     identify().catch((e) => {
       if (current) {
@@ -142,17 +136,17 @@ export function Stats({
       try {
         const result: Results = { games: [], versions: [], charts: [] };
         const gameIds = new Set(games.map((g) => g.id));
-        async function read(gameId: string | null, seasonId: string | null) {
+        async function read(gameId: string) {
           const part = await server.command<Results>(team, "web_results", {
             p_game_id: gameId,
-            p_season_id: seasonId,
+            p_season_id: null,
           });
           if (
             !Array.isArray(part.games) ||
             !Array.isArray(part.versions) ||
             !Array.isArray(part.charts) ||
             part.games.some(
-              (g) => !gameIds.has(g.id) || (gameId !== null && g.id !== gameId),
+              (g) => !gameIds.has(g.id) || g.id !== gameId,
             ) ||
             part.charts.some((c) => !part.games.some((g) => g.id === c.game_id))
           ) {
@@ -160,24 +154,22 @@ export function Stats({
           }
           return finishedStatResults(part);
         }
-        if (selection.startsWith("season:")) {
-          Object.assign(result, await read(null, selection.slice(7)));
-        } else {
-          const ids = selection === "all" ? [...gameIds] : [selection.slice(5)];
-          for (let i = 0; current && i < ids.length; i += 4) {
-            const batch = await Promise.all(
-              ids.slice(i, i + 4).map((id) => read(id, null)),
-            );
-            for (const part of batch) {
-              result.games.push(...part.games);
-              result.versions.push(...part.versions);
-              result.charts.push(...part.charts);
-            }
+        const ids = selection.startsWith("game:")
+          ? [selection.slice(5)]
+          : [...(includedGameIds ?? gameIds)];
+        for (let i = 0; current && i < ids.length; i += 4) {
+          const batch = await Promise.all(
+            ids.slice(i, i + 4).map((id) => read(id)),
+          );
+          for (const part of batch) {
+            result.games.push(...part.games);
+            result.versions.push(...part.versions);
+            result.charts.push(...part.charts);
           }
         }
         if (!current) return;
         summarizeResults(result);
-        setData(result);
+        setData(includedGameIds ? selectResultGames(result, includedGameIds) : result);
       } catch (e) {
         if (!current) return;
         if (accessDenied(e)) onDenied();
@@ -188,7 +180,7 @@ export function Stats({
     return () => {
       current = false;
     };
-  }, [server, team, setup, personal, practice, ownPlayer, games, selection]);
+  }, [server, team, setup, personal, practice, ownPlayer, games, selection, includedGameIds]);
   const box =
     data && setup && (!personal || ownPlayer)
       ? publishedBoxRows(
@@ -263,7 +255,7 @@ export function Stats({
             value={personal ? "My stats" : "Team stats"} onChange={next => {
               if (next === (personal ? "My stats" : "Team stats")) return;
               setDetail("");
-              setScope("");
+              setScope("all");
               setMode("Per game");
               setView(next);
             }} />}
@@ -280,7 +272,7 @@ export function Stats({
           <Tabs items={["Game stats", "Practice shot charts"]} label="Stats category" value={category}
             onChange={setCategory} />
         )}
-        {setup && !practice && (games.length > 0 || seasons.length > 0) && (!personal || !!ownPlayer) && (
+        {setup && !practice && games.length > 0 && (!personal || !!ownPlayer) && (
           <label className="field stats-scope">
             Games included
             <select
@@ -289,16 +281,8 @@ export function Stats({
                 setScope(e.target.value);
               }}
             >
-              <option value="all">All games</option>
-              {!!seasons.length && (
-                <optgroup label="Seasons">
-                  {seasons.map((s) => (
-                    <option key={s.id} value={"season:" + s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
+              <option value="all">All Games</option>
+              <option value="all+scrimmages">All Games + Scrimmages</option>
               {!!games.length && (
                 <optgroup label="Games">
                   {[...games]
@@ -408,7 +392,8 @@ export function Stats({
                 be partial.
               </p>
             )}
-            {!playerView && <StatsCsvExport server={server} team={team} scope={selection} roster={roster} onDenied={onDenied} />}
+            {!playerView && <StatsCsvExport server={server} team={team} scope={selection}
+              includedGameIds={includedGameIds} roster={roster} onDenied={onDenied} />}
             <StatTrends key={"trends:" + selection + ":" + view} data={data} roster={roster} player={personal ? ownPlayer : undefined} />
             <StatsCourt
               key={selection + view}
