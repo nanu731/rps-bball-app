@@ -4,6 +4,7 @@ create table team_private.plus_minus (
   recorder uuid references auth.users(id) on delete set null,
   revision bigint not null default 0,
   score jsonb not null default '[0,0]',
+  delayed_zero jsonb not null default '{}',
   pending_attribution jsonb not null default '[]',
   play_indexes jsonb not null default '{}',
   plays jsonb not null default '[]',
@@ -107,12 +108,22 @@ begin
        end loop;
      end if;
    end loop;
+   -- Remember offline misses by identity. Only ask about a zero-point play
+   -- if a correction later turns it into a basket, even after another reload.
    if p_input->'delayed'='true'::jsonb and jsonb_array_length(r.runs)>1
-      and jsonb_array_length(next_plays)>jsonb_array_length(r.plays) and next_plays->-1<>'[0,0]'::jsonb then
-     r.pending_attribution:=r.pending_attribution||jsonb_build_array(jsonb_array_length(next_plays)-1);
+      and jsonb_array_length(next_plays)>jsonb_array_length(r.plays) then
+     if next_plays->-1<>'[0,0]'::jsonb then
+       r.pending_attribution:=r.pending_attribution||jsonb_build_array(jsonb_array_length(next_plays)-1);
+     elsif play_key is not null then
+       r.delayed_zero:=r.delayed_zero||jsonb_build_object(play_key,true);
+     end if;
+   elsif play_key is not null and r.delayed_zero ? play_key and next_plays->play_index<>'[0,0]'::jsonb then
+     select jsonb_agg(idx::int order by idx::int) into r.pending_attribution
+       from jsonb_array_elements_text(r.pending_attribution||jsonb_build_array(play_index)) idx;
+     r.delayed_zero:=r.delayed_zero-play_key;
    end if;
    if jsonb_array_length(next_plays)>4096 then raise exception 'Review score' using errcode='22023'; end if;
-   update team_private.plus_minus set score=incoming,plays=next_plays,play_indexes=r.play_indexes,pending_attribution=r.pending_attribution,revision=revision+1 where game_id=g.id;
+   update team_private.plus_minus set delayed_zero=r.delayed_zero,score=incoming,plays=next_plays,play_indexes=r.play_indexes,pending_attribution=r.pending_attribution,revision=revision+1 where game_id=g.id;
    return 'true';
  elsif p_action='attribute' then
    if r.recorder is distinct from actor or r.finished then raise exception 'Current tracker required' using errcode='42501'; end if;
