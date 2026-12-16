@@ -542,6 +542,17 @@ export function SharedSpotRecorder({
       setBusy(false);
     }
   }
+  const showInlineSave = recording && !cannotEdit;
+  const saveControl = (!practiceEnded || batch) && (!signedOff || batch) && <div className="hoop-save-action capture-recovery">
+        {batch?.sent && !busy && <p role={failed ? "alert" : "status"}>
+          {notice || "Confirm the last save before recording more shots."}
+        </p>}
+        <button type="button" className="primary"
+          aria-disabled={!batch || busy || !deviceID || (needsDevice && !batch.sent)}
+          onClick={() => { if (batch && !busy) void save(batch); }}>
+          {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
+        </button>
+      </div>;
   return (
     <section className="shared-shooting">
       <button type="button" className="back" disabled={busy} onClick={backToPractice}>
@@ -631,16 +642,7 @@ export function SharedSpotRecorder({
           </details>
         )}
       </details>
-      {(!practiceEnded || batch) && (!signedOff || batch) && <div className="hoop-save-action capture-recovery">
-        {batch?.sent && !busy && <p role={failed ? "alert" : "status"}>
-          {notice || "Confirm the last save before recording more shots."}
-        </p>}
-        <button type="button" className="primary"
-          aria-disabled={!batch || busy || !deviceID || (needsDevice && !batch.sent)}
-          onClick={() => { if (batch && !busy) void save(batch); }}>
-          {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
-        </button>
-      </div>}
+      {!showInlineSave && saveControl}
       {anotherRecorder && !practiceEnded && (
         <p>
           Another manager is recording at this hoop.
@@ -659,6 +661,7 @@ export function SharedSpotRecorder({
           session={displayed}
           tallies={tallies}
           onChange={record}
+          saveControl={showInlineSave && saveControl}
           phoneSaveStatus={failed && !busy ? notice : batch
             ? busy ? "Saving to team…" : navigator.onLine ? "On this phone · waiting to save" : "Offline · keep this tab open"
             : confirmed.length ? "Saved to team" : undefined}

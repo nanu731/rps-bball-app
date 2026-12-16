@@ -1014,6 +1014,21 @@ export function WebSessions({
   const refreshList = () => { void loadList(); if (!chartGame) onPracticeList(false); };
   const endGame = chartGame?.game_roster && current?.box_shooting && <GameEnd roster={displayRoster} server={server} team={team} game={chartGame}
                 role={canRecord ? "chart" : null} onStationFinished={setChartFinished} disabled={busy || dirty || !!pending} onDenied={onDenied}/>;
+  const chartSaveButton = current && draft && <button
+    type="button"
+    className="primary"
+    disabled={
+      (!dirty && (!shareOnSave || current.current_snapshot_id === current.accepted_snapshot_id)) ||
+      busy ||
+      !!pending ||
+      (!canRecord && !can("sessions.manage"))
+    }
+    onClick={() => void save(draft!)}
+  >
+    {busy && isSave(pending?.action)
+      ? "Saving…"
+      : shareOnSave ? "Save to team" : "Save staff draft"}
+  </button>;
   const finishAtCourt = courtStatus && (withClock?.quarter === "Quarter 4" || withClock?.quarter === "Overtime");
   const endPractice = current && withClock?.kind === "practice" && (
     <PracticeEnd key={scope} server={server} team={team} practice={current.id} date={practiceDate(current.session_date)} status={finishStatus}
@@ -1370,6 +1385,7 @@ export function WebSessions({
                               quarterEnd={finishAtCourt && endGame}
                               scratchKey={scope + ":scratch"}
                               saveAttention={courtStatus && !!pending}
+                              saveControl={courtStatus && chartSaveButton}
                               saveStatus={courtStatus && (
                                 <div className="capture-save" id="chart-save-status" ref={recoveryStatus} tabIndex={-1}>
                                   {recovery || <p role="status">{receipt || (dirty ? "Unsaved changes" : "Team entries loaded")}</p>}
@@ -1407,21 +1423,7 @@ export function WebSessions({
                               ? "Unsaved changes"
                               : "Up to date"}
                         </span>
-                        <button
-                          type="button"
-                          className="primary"
-                          disabled={
-                            (!dirty && (!shareOnSave || current!.current_snapshot_id === current!.accepted_snapshot_id)) ||
-                            busy ||
-                            !!pending ||
-                            (!canRecord && !can("sessions.manage"))
-                          }
-                          onClick={() => void save(draft!)}
-                        >
-                          {busy && isSave(pending?.action)
-                            ? "Saving…"
-                            : shareOnSave ? "Save to team" : "Save staff draft"}
-                        </button>
+                        {!courtStatus && chartSaveButton}
                       </div>
                     </>
                   ) : (

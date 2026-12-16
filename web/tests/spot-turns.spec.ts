@@ -36,14 +36,17 @@ test("shooters alternate spots, wait together and keep corrected run results", a
     .getByRole("combobox", { name: "Hoop", exact: true })
     .selectOption("Hoop 1");
   await b("Make for " + other).click();
-  await expect(b("Right short corner")).toHaveAttribute("aria-pressed", "true");
+  await expect(drill.getByText("Next shot: Right short corner")).toBeVisible();
   await b("Miss for " + other).click();
   await b(`Undo ${other}’s miss`).click();
-  await expect(b("Right short corner")).toHaveAttribute("aria-pressed", "true");
+  await expect(drill.getByText("Next shot: Right short corner")).toBeVisible();
   await b("Next shooter").click();
-  await expect(b("Right elbow")).toHaveAttribute("aria-pressed", "true");
+  await expect(drill.getByText("Next shot: Right elbow")).toBeVisible();
   const correction = drill.locator("summary").filter({ hasText: "Correct attempts or totals" });
   await correction.press("Enter");
+  const selectedPlayer = drill.getByRole("combobox", { name: "Player", exact: true });
+  await expect(selectedPlayer.locator("option:checked")).toHaveText(a);
+  await selectedPlayer.selectOption({ label: other });
   await drill
     .getByRole("combobox", { name: "Move to", exact: true })
     .selectOption({ label: a });
@@ -59,7 +62,7 @@ test("shooters alternate spots, wait together and keep corrected run results", a
       .locator("option:checked"),
   ).toHaveText(/Right short corner · Miss · estimated/);
   await correction.press("Enter");
-  await b("Next shooter").click();
+  await b("Finish rotation 1").click();
   await expect(
     drill.getByRole("heading", { name: "Waiting for next rotation" }),
   ).toHaveCount(1);
@@ -68,7 +71,9 @@ test("shooters alternate spots, wait together and keep corrected run results", a
     await b("Next rotation").click();
     await expect(drill.getByText("Next shot: " + next)).toBeVisible();
     await b("Next shooter").click();
-    await b("Next shooter").click();
+    await page.getByRole("button", {name: "Skip turn"}).click();
+    await drill.getByRole("button", {name: /^Finish rotation/}).click();
+    await page.getByRole("button", {name: "Skip turn"}).click();
   }
   await b("Finish this hoop").click();
   await b("View shot chart for " + a).click();

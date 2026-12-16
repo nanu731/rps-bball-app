@@ -1,8 +1,9 @@
+import { confirmAction } from "./Dialog.tsx";
 import { useRef, useState } from "react";
 import type { Observation, Session, Template } from "./domain.ts";
 import { currentObservations, id } from "./domain.ts";
 import "./spot-shooting.css";
-import { orderedShootingLocations, shootingSpotLabel, shootingPercent, SpotChart, SpotLocationCourt } from "./SpotChart.tsx";
+import { shootingSpotLabel, shootingPercent, SpotChart, SpotLocationCourt } from "./SpotChart.tsx";
 import { chartTallies, shotCounts, type ShootingTally } from "./practice-tallies.ts";
 import { parseShootingHoop, shootingProtocol, shootingHoop, shootingHoopLabel, type ShootingOccurrence, type StartingSide } from "./practice-shooting.ts";
 
@@ -101,6 +102,7 @@ export function SpotShooting({
   hoopKey,
   hoopConfirmed = false,
   phoneSaveStatus,
+  saveControl,
   embeddedResults = false,
   tallies = [],
   startRun = 1,
@@ -112,6 +114,7 @@ export function SpotShooting({
   hoopKey?: string;
   hoopConfirmed?: boolean;
   phoneSaveStatus?: string;
+  saveControl?: React.ReactNode;
   embeddedResults?: boolean;
   tallies?: ShootingTally[];
   startRun?: number;
@@ -296,14 +299,19 @@ export function SpotShooting({
     setSpot("");
     setMessage("");
   }
-  function advance() {
+  async function advance() {
+    if (drill && shooter && !turnShots.length && !(await confirmAction(
+      `Skip ${shooter.name} in rotation ${round}?`,
+      "No shots were recorded for this turn. You can go back before the next rotation starts.",
+      "Skip turn", "Keep recording",
+    ))) return;
     const problem = append(shooter
       ? [turnAt(index + 1)]
       : [
           observed(phaseTemplate, null, hoop, { count: String(round + 1) }, phaseRecord?.id),
           turnAt(0),
         ]);
-    if (problem) return;
+    if (problem) { setMessage(problem); return; }
     focusAfterAdvance.current = !shooter || index + 1 === group.length;
     setSpot("");
     setMessage("");
@@ -357,8 +365,13 @@ export function SpotShooting({
   const undoButton = (
     <button
       type="button"
-      disabled={!last}
-      onClick={() => {
+      disabled={!last || (drill && last.rotation !== round)}
+      onClick={async () => {
+        if (drill && last && shooter && last.playerID !== shooter.id && !(await confirmAction(
+          `Undo ${lastShooter}’s ${last.make ? "make" : "miss"}?`,
+          `You are recording for ${shooter.name}. This removes the previous shooter’s attempt from rotation ${round}.`,
+          "Undo attempt",
+        ))) return;
         const o = records.find((o) => o.id === last?.id);
         if (o) {
           if (append([withdraw(o)])) return;
@@ -367,7 +380,7 @@ export function SpotShooting({
         }
       }}
     >
-      {last ? `Undo ${lastShooter ?? "player"}’s ${last.make ? "make" : "miss"}` : "Undo shot"}
+      {last && (!drill || last.rotation === round) ? `Undo ${lastShooter ?? "player"}’s ${last.make ? "make" : "miss"}` : "Undo shot"}
     </button>
   );
   return (
@@ -554,8 +567,11 @@ export function SpotShooting({
               </button>
             )}
           </div>
+          <div className="rotation-progress" aria-hidden="true">
+            {rotations.map((_, i) => <span key={i} className={i < round ? "reached" : ""} />)}
+          </div>
           {shooter ? (
-            <div className="drill-station">
+            <div className="drill-station drill-rail">
               <div className="drill-shooters">
                 <div className="drill-shooter-heading">
                   <span className="shooter-number" aria-hidden="true">#{shooter.number}</span>
@@ -572,19 +588,30 @@ export function SpotShooting({
                         }
                       }}
                     >{shooter.name}</h3>
+                    <span className="turn-count">{turnShots.filter(a => a.make).length}/{turnShots.length} this turn</span>
                   </div>
+                  <SpotLocationCourt spot={spot} spots={spots} />
                 </div>
-                <p className="next-spot">Next shot: <strong>{shootingSpotLabel(spot)}</strong></p>
+                <div className="spot-choice" role="group" aria-label="Shooting location">
+                  <p className="next-spot">Next shot: <strong>{shootingSpotLabel(spot)}</strong></p>
+                  {spots.length === 2 && <button type="button"
+                    onClick={() => setSpot(spots[0] === spot ? spots[1] : spots[0])}>Switch spot</button>}
+                </div>
                 <div className="spot-actions">
                   <button type="button" className="primary" ref={focusAdvanceTarget} aria-label={"Make for " + shooter.name} onClick={() => score(true)}>Make</button>
                   <button type="button" aria-label={"Miss for " + shooter.name} onClick={() => score(false)}>Miss</button>
                 </div>
-                {lastAttemptStatus}
-                {phoneSaveStatus && <p className="phone-save-status" role="status">{phoneSaveStatus}</p>}
                 <div className="turn-controls">
-                  {undoButton}
                   {backButton}
-                  <button type="button" onClick={advance}>Next shooter</button>
+                  <button type="button" onClick={advance}>
+                    {index === group.length - 1 ? "Finish rotation " + round : "Next shooter"}
+                  </button>
+                </div>
+                <div className="turn-receipt">
+                  {lastAttemptStatus}
+                  {phoneSaveStatus && <span role="status">{phoneSaveStatus}</span>}
+                  {undoButton}
+                  {saveControl}
                 </div>
                 {group[index+1] && (group.length > index+2
                   ? <label className="drill-up-next">Up next <select value={group[index+1].id} onChange={e => {
@@ -593,36 +620,11 @@ export function SpotShooting({
                       setMessage(append([turnAt(index, order)]) || "");
                     }}>{group.slice(index+1).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
                   : <p className="drill-up-next">Up next: {group[index+1].name}</p>)}
-                <p className="turn-count">{turnShots.filter((a) => a.make).length} made · {turnShots.filter((a) => !a.make).length} missed</p>
-              </div>
-              <div className="drill-court">
-                <SpotLocationCourt spot={spot} spots={spots} />
-                <div
-                  className="spot-locations"
-                  role="group"
-                  aria-label="Shooting location"
-                >
-                  {spots.length === 1 ? (
-                    <strong>{shootingSpotLabel(spot)} · 3PT</strong>
-                  ) : (
-                    orderedShootingLocations(spots).map((place) => (
-                      <button
-                        key={place}
-                        type="button"
-                        className={spot === place ? "primary" : ""}
-                        aria-pressed={spot === place}
-                        onClick={() => setSpot(place)}
-                      >
-                        {shootingSpotLabel(place)}
-                      </button>
-                    ))
-                  )}
-                </div>
               </div>
             </div>
           ) : (
             <div className="spot-wait">
-              <h3>Waiting for next rotation</h3>
+              <h3>{round === lastRotation ? `Rotation ${round} complete` : "Waiting for next rotation"}</h3>
               <p>
                 Everyone at this hoop has finished. Continue on the coach’s
                 call.
@@ -633,13 +635,15 @@ export function SpotShooting({
               {backButton}
               {undoButton}
               {lastAttemptStatus}
+              {saveControl}
             </div>
           )}
         </>
       )}
       {onChange && !hoopConfirmed && !!round && !chartPlayer && (
         <Corrections
-          key={hoop}
+          key={hoop + ":" + round + ":" + index}
+          currentPlayer={shooter?.id ?? previousShooter?.id}
           players={group}
           records={records}
           shots={hoopShots}
@@ -654,6 +658,7 @@ export function SpotShooting({
   );
 }
 function Corrections({
+  currentPlayer,
   players,
   records,
   shots,
@@ -663,6 +668,7 @@ function Corrections({
   append,
   shared,
 }: {
+  currentPlayer?: string;
   players: Session["players"];
   records: Observation[];
   shots: Shot[];
@@ -673,7 +679,7 @@ function Corrections({
   shared: boolean;
 }) {
   const { rotations, starts } = shootingProtocol(drill, parseShootingHoop(hoop)?.side);
-  const [player, setPlayer] = useState(players[0]?.id ?? "");
+  const [player, setPlayer] = useState(currentPlayer ?? players[0]?.id ?? "");
   const [rotation, setRotation] = useState(Math.min(round, rotations.length));
   const [shotID, setShotID] = useState("");
   const [target, setTarget] = useState("");

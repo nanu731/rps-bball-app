@@ -27,6 +27,7 @@ export function CaptureEntry({
   boxFeedback,
   scratchKey,
   saveStatus,
+  saveControl,
   saveAttention,
   confirmedChanges,
   eligiblePlayers,
@@ -40,6 +41,7 @@ export function CaptureEntry({
   boxFeedback?: "linked" | "separate";
   scratchKey?: string;
   saveStatus?: React.ReactNode;
+  saveControl?: React.ReactNode;
   saveAttention?: boolean;
   confirmedChanges?: Session["changes"];
   quarterEnd?: React.ReactNode;
@@ -101,12 +103,14 @@ export function CaptureEntry({
     setIssue("");
     if (next.id === player) return;
     setPlayer(next.id);
+    if (correctedKind === "shot") return;
     setPoint(null);
     setSelectionNotice(`Choose a shot location for ${next.name}.`);
   };
   const chooseTeam = (next: typeof team) => {
     if (next === team) return;
     setTeam(next);
+    if (correctedKind === "shot") return;
     setPoint(null);
     setSelectionNotice(`Choose a shot location for ${next === "opponent" ? "the opponent" : selected?.name ?? "our team"}.`);
   };
@@ -200,7 +204,7 @@ export function CaptureEntry({
     }
   };
   const undoLast = async () => {
-    if (blocked || !undoTarget) return;
+    if (blocked || correct || !undoTarget) return;
     setIssue("");
     try {
       await saveChange(undoChange(s.changes));
@@ -213,7 +217,9 @@ export function CaptureEntry({
     setSelectionNotice("");
     setCorrect(e.id);
     setTeam(e.team);
-    setPlayer(e.playerID ?? "");
+    if (e.playerID) setPlayer(e.playerID);
+    setQuickJersey("");
+    if (shared) requestAnimationFrame(() => document.getElementById("active-chart-correction")?.focus());
     setValue(e.value === 3 ? 3 : 2);
     setPoint(e.x === null ? null : { x: e.x, y: e.y! });
     setLabel(e.template?.id ?? "");
@@ -221,11 +227,20 @@ export function CaptureEntry({
     setNote(e.note);
     setIssue("");
   };
-  let known = 0;
-  for (const e of events) if (e.kind !== "event" && e.made) known += e.value;
+  const score = { ours: 0, opponent: 0 };
+  for (const e of events) if (e.kind !== "event" && e.made) score[e.team] += e.value;
+  const known = score.ours + score.opponent;
+  const history = [...events].reverse();
+  const review = useRef<HTMLHeadingElement>(null);
   return (
     <>
-      <div className="actions">
+      <div className={shared ? "actions chart-score" : "actions"}>
+        {shared && <>
+          <strong>Shot chart <small>{s.date} · {s.title}</small></strong>
+          <div className="chart-points" aria-label="Points from chart entries">
+            Us <output>{score.ours} – {score.opponent}</output> Opp
+          </div>
+        </>}
         <strong aria-live="polite">{period}</strong>
         {nextPeriod && <button type="button" disabled={blocked || !!correct}
           onClick={async () => {
@@ -234,10 +249,11 @@ export function CaptureEntry({
           }}>
           {nextPeriod === "Overtime" ? "Start overtime" : "Next quarter"}
         </button>}
+        {shared && <button type="button" onClick={() => review.current?.focus()}>Review</button>}
       </div>
       {quarterEnd}
       {issue && <Notice error>{issue}</Notice>}
-      <div className="section-heading">
+      <div className={shared && !correct ? "visually-hidden" : "section-heading"}>
         <h2 id={shared ? "active-chart-correction" : undefined} tabIndex={shared ? -1 : undefined}>
           {correct ? "Correct recorded event" : "Record a field goal"}
         </h2>
@@ -245,7 +261,11 @@ export function CaptureEntry({
           {shared ? "Team shot chart" : "Draft on this device"}
         </span>
       </div>
-      <div className="capture-layout" onKeyDown={(event) => {
+      {shared && correction && <div className="chart-correcting">
+        <strong>Editing {shooterName(correction)} · {correction.period} · {outcome(correction)}</strong>
+        <button type="button" disabled={blocked} onClick={() => { setCorrect(null); setPoint(null); setNote(""); }}>Cancel correction</button>
+      </div>}
+      <div className={shared ? "capture-layout chart-rail" : "capture-layout"} onKeyDown={(event) => {
         if (blocked || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
             (event.target as HTMLElement).closest("input,textarea,select,[contenteditable=true]") ||
             (team === "ours" && !selected) || correctedKind && correctedKind !== "shot" || !point) return;
@@ -272,9 +292,9 @@ export function CaptureEntry({
                   Opponent
                 </button>
               </div>
-              {team === "ours" ? (
+              {team === "ours" || shared ? (
                 <>
-                  <label className="field">Find jersey
+                  {(!shared || shooters.length > 18) && <label className="field">Find jersey
                     <input inputMode="numeric" type="search" maxLength={10} value={quickJersey}
                       onChange={(event) => setQuickJersey(event.target.value)}
                       onKeyDown={(event) => {
@@ -284,7 +304,7 @@ export function CaptureEntry({
                         if (exact.length === 1) { chooseShooter(exact[0]); setQuickJersey(""); }
                         else setIssue(exact.length > 1 ? "More than one player has this jersey. Select the player by name." : "No player has that jersey.");
                       }} />
-                  </label>
+                  </label>}
                   <div
                     className="quick-shooters"
                     role="group"
@@ -296,8 +316,8 @@ export function CaptureEntry({
                         key={p.id}
                         className="quick-player"
                         aria-label={`#${p.number} ${p.name}`}
-                        aria-pressed={player === p.id}
-                        onClick={() => chooseShooter(p)}
+                        aria-pressed={team === "ours" && player === p.id}
+                        onClick={() => { chooseTeam("ours"); chooseShooter(p); }}
                       >
                         <strong>#{p.number}</strong>
                         <span>{recorderName(p.name, shooters)}</span>
@@ -311,7 +331,7 @@ export function CaptureEntry({
             </fieldset>
             <div className="field-goal-station">
               <CourtDiagram
-                events={events}
+                events={shared && team === "ours" ? events.filter(event => event.playerID === player) : events}
                 team={team}
                 point={point}
                 onPick={(p) => {
@@ -321,7 +341,8 @@ export function CaptureEntry({
               <div className="court-commit">
                 {shared && <strong>{team === "opponent" ? "Opponent" :
                   selected ? `#${selected.number} ${selected.name}` : "Choose a player"}</strong>}
-                {selectionNotice && <p className="capture-feedback" role="status">{selectionNotice}</p>}
+                {shared && <div className="chart-target">{point ? `${value} points · Location selected` : "Tap the court"}</div>}
+                {selectionNotice && <p className={shared ? "visually-hidden" : "capture-feedback"} role="status">{selectionNotice}</p>}
                 <fieldset className="entry-fields segmented" disabled={blocked}>
                   <button
                     type="button"
@@ -358,14 +379,6 @@ export function CaptureEntry({
                     Miss
                   </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={blocked || !undoEvent}
-                  onClick={() => void undoLast()}
-                >
-                  <Icon name="undo" />
-                  {undoEvent ? `Undo ${undoTarget?.before ? "correction to " : ""}${shooterName(undoEvent)}’s ${outcome(undoEvent)}` : "Undo shot"}
-                </button>
                 <fieldset className="entry-fields court-free-throws" disabled={blocked}>
                   <legend>Free throws</legend>
               <div className="actions">
@@ -393,10 +406,7 @@ export function CaptureEntry({
                 </button>
               </div>
                 </fieldset>
-                <p role="status" aria-atomic="true" className="capture-feedback">{receiptEvent &&
-                  `${lastChange?.undoOf ? "Undid " : lastChange?.before ? "Corrected " : ""}${shooterName(receiptEvent)} · ${outcome(receiptEvent)} · ${receiptEvent.period} · ${receiptStatus}`}</p>
-                {saveStatus}
-                <p className="muted">
+                <p className={shared ? "visually-hidden" : "muted"}>
                   {team === "opponent"
                     ? "Make or Miss updates the opponent shot chart."
                     : boxFeedback === "linked"
@@ -406,6 +416,20 @@ export function CaptureEntry({
                         : "Tap the court, then Make or Miss."}
                 </p>
               </div>
+            </div>
+            <div className={shared ? "chart-receipt" : undefined}>
+                <p role="status" aria-atomic="true" className="capture-feedback">{receiptEvent &&
+                  `${lastChange?.undoOf ? "Undid " : lastChange?.before ? "Corrected " : ""}${shooterName(receiptEvent)} · ${outcome(receiptEvent)} · ${receiptEvent.period} · ${receiptStatus}`}</p>
+                {saveStatus}
+                <button
+                  type="button"
+                  disabled={blocked || !!correct || !undoEvent}
+                  onClick={() => void undoLast()}
+                >
+                  <Icon name="undo" />
+                  {undoEvent ? `Undo ${undoTarget?.before ? "correction to " : ""}${shooterName(undoEvent)}’s ${outcome(undoEvent)}` : "Undo shot"}
+                </button>
+                {saveControl}
             </div>
             {scratchKey && <details>
               <summary>Private scratch notes</summary>
@@ -455,7 +479,15 @@ export function CaptureEntry({
               </details>
             </fieldset>
           </div>
-          {(templates.length > 0 || correct || saveAttention) && (
+          {shared && <aside aria-label="Recent shots" className="chart-plays">
+            <h3>Recent plays</h3>
+            {history.slice(0, 6).map(e => <button type="button" key={e.id} disabled={blocked || !!correct}
+              onClick={() => chooseCorrection(e)}>
+              <small>{e.period} · {shooterName(e)}</small>{outcome(e)}
+            </button>)}
+            {!events.length && <p>No entries yet</p>}
+          </aside>}
+          {(templates.length > 0 || (!shared && correct) || correctedKind === "event" || saveAttention) && (
             <fieldset className="entry-fields capture-controls" disabled={blocked}>
               <h3>
                 {team === "ours"
@@ -545,7 +577,7 @@ export function CaptureEntry({
                   Record event
                 </button>
               </>}
-              {correct && (
+              {!shared && correct && (
                 <button
                   type="button"
                   onClick={() => {
@@ -560,7 +592,7 @@ export function CaptureEntry({
           )}
       </div>
       <div className="section-heading">
-        <h2>Recorded shots & stats</h2>
+        <h2 ref={review} tabIndex={-1}>Recorded shots & stats</h2>
         {saveAttention && <a href="#chart-save-status">Go to save status</a>}
       </div>
       <p className="muted">
@@ -568,7 +600,7 @@ export function CaptureEntry({
         a final score. Corrections keep the original quarter.
       </p>
       <div className="ledger-rows">
-        {[...events].reverse().map((e) => (
+        {history.map((e) => (
           <div className="observation" key={e.id}>
             <div>
               <strong>
@@ -604,7 +636,7 @@ export function CaptureEntry({
             </div>
             <button
               type="button"
-              disabled={blocked}
+              disabled={blocked || !!correct}
               onClick={() => chooseCorrection(e)}
             >
               Correct

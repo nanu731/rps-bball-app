@@ -1560,18 +1560,18 @@ test("spot shooting saves player-specific shot charts and physical rotation orde
     await button("Make for TEST ONLY Player A").click();
   await button("Next shooter").click();
   await button("Miss for TEST ONLY Player B").click();
-  await button("Next shooter").click();
+  await button("Finish rotation 1").click();
   await button("Next rotation").click();
-  const left = await button("Left elbow").boundingBox(),
-    right = await button("Right elbow").boundingBox();
-  expect(left!.x).toBeLessThan(right!.x);
-  expect(left!.y).toBe(right!.y);
-  await button("Left elbow").click();
+  await expect(page.getByText("Next shot: Right elbow")).toBeVisible();
+  await button("Switch spot").click();
+  await expect(page.getByText("Next shot: Left elbow")).toBeVisible();
   await button("Miss for TEST ONLY Player A").click();
-  for (const action of ["Next rotation", "Next rotation", "Finish this hoop"]) {
+  for (const rotation of [2, 3, 4]) {
     await button("Next shooter").click();
-    await button("Next shooter").click();
-    await button(action).click();
+    if (rotation !== 2) await button("Skip turn").click();
+    await button("Finish rotation " + rotation).click();
+    await button("Skip turn").click();
+    await button(rotation === 4 ? "Finish this hoop" : "Next rotation").click();
   }
   await button("Save in this browser").click();
   await page.reload();

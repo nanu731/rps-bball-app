@@ -52,18 +52,23 @@ for (const minutes of [12, 25])
       await b("Next shooter").click();
       const next = size === 3 ? "Bryce" : "Avery";
       await b("Miss for " + next).click();
-      await b("Next shooter").click();
+      await b(size === 3 ? "Next shooter" : "Finish rotation 1").click();
       if (size === 3) {
         await expect(b("Make for Avery")).toBeVisible();
-        await b("Next shooter").click();
+        await b("Finish rotation 1").click();
+        await b("Keep recording").click();
+        await b("Finish rotation 1").click();
+        await b("Skip turn").click();
       }
       await expect(page.getByRole("heading",{name:"Waiting for next rotation"})).toBeVisible();
       await b("Back to Avery").click();
       await page.reload();
       await expect(b("Make for Avery")).toBeVisible();
       await expect(b(`Undo ${next}’s miss`)).toBeVisible();
-      await b("Next shooter").click();
+      await b("Finish rotation 1").click();
+      if (size === 3) await b("Skip turn").click();
       await b("Next rotation").click();
+      await expect(b("Undo shot")).toBeDisabled();
       await expect(b("Make for Jordan")).toBeVisible();
       const shots = await page.evaluate(() =>
         JSON.parse(sessionStorage.getItem("fixture")!)
@@ -116,7 +121,7 @@ test.describe("iPhone starting side", () => {
             const tally = totals.get(location) ?? { made: 0, attempted: 0 };
             totals.set(location, { made: tally.made + Number(made), attempted: tally.attempted + 1 });
           }
-          await button("Next shooter").tap();
+          await button("Finish rotation " + (index + 1)).tap();
           await button(index === turns.length - 1 ? "Finish this hoop" : "Next rotation").tap();
           if (index === 0) await page.reload();
         }
