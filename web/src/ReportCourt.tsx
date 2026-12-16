@@ -175,7 +175,7 @@ export function ReportCourt({
       </div>
       {inlineDetails && visible.length > 0 && <div className="stats-shot-details">
         <p aria-live="polite">{shot
-          ? [shooter(shot), shot.game?.opponent, shot.period || "Quarter not recorded", outcome(shot)].filter(Boolean).join(" · ")
+          ? [shooter(shot), shot.game?.opponent, shot.game?.date, shot.period || "Quarter not recorded", outcome(shot)].filter(Boolean).join(" · ")
           : "Select a shot or use the arrows"}</p>
         {selection && selection.ids.length > 1 && <button type="button"
           onClick={() => select({ ...selection, index: (selection.index + 1) % selection.ids.length })}>

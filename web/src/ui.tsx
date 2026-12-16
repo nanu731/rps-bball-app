@@ -216,10 +216,12 @@ export function Scroller({
   children,
   label,
   showControls = true,
+  controlsAfter = false,
 }: {
   children: ReactNode;
   label: string;
   showControls?: boolean;
+  controlsAfter?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
@@ -235,33 +237,34 @@ export function Scroller({
     measure();
     return () => observer.disconnect();
   }, []);
+  const controls = overflow && showControls && (
+    <div className="scroll-guidance">
+      <span>Swipe or use the arrows to see more stats.</span>
+      <span>
+        <button
+          type="button"
+          aria-label={`Scroll ${label} left`}
+          onClick={() =>
+            ref.current?.scrollBy({ left: -300, behavior: "instant" })
+          }
+        >
+          ← Previous
+        </button>
+        <button
+          type="button"
+          aria-label={`Scroll ${label} right`}
+          onClick={() =>
+            ref.current?.scrollBy({ left: 300, behavior: "instant" })
+          }
+        >
+          Next →
+        </button>
+      </span>
+    </div>
+  );
   return (
     <>
-      {overflow && showControls && (
-        <div className="scroll-guidance">
-          <span>Swipe or use the arrows to see more stats.</span>
-          <span>
-            <button
-              type="button"
-              aria-label={`Scroll ${label} left`}
-              onClick={() =>
-                ref.current?.scrollBy({ left: -300, behavior: "instant" })
-              }
-            >
-              ← Previous
-            </button>
-            <button
-              type="button"
-              aria-label={`Scroll ${label} right`}
-              onClick={() =>
-                ref.current?.scrollBy({ left: 300, behavior: "instant" })
-              }
-            >
-              Next →
-            </button>
-          </span>
-        </div>
-      )}
+      {!controlsAfter && controls}
       <div
         ref={ref}
         className="table-scroll"
@@ -271,6 +274,7 @@ export function Scroller({
       >
         {children}
       </div>
+      {controlsAfter && controls}
     </>
   );
 }

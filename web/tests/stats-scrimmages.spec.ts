@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { goToTeamPage } from "./team-navigation";
 
-for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], ["owner", 1440]] as const) {
+for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], ["owner", 1280], ["owner", 1440]] as const) {
   test(`${role} at ${width}px stats include scrimmages only when selected`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const api = "http://127.0.0.1:59992", team = "test-stats-team", player = "test-stats-player";
@@ -11,8 +11,8 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
     const owner = role === "owner";
     const roster = [{ id: player, name: "TEST ONLY stats player", number: "12", version: 1 }];
     const games = [
-      { id: "test-league", date: "2037-01-01", opponent: "TEST ONLY league game", game_type: "regularSeason" },
-      { id: "test-playoff", date: "2037-01-02", opponent: "TEST ONLY playoff game", game_type: "playoff" },
+      { id: "test-league", date: "2037-01-01", opponent: "TEST ONLY Harbor North", game_type: "regularSeason" },
+      { id: "test-playoff", date: "2037-01-02", opponent: "TEST ONLY Harbor North", game_type: "playoff" },
       { id: "test-scrimmage", date: "2037-01-03", opponent: "TEST ONLY scrimmage", game_type: "scrimmage" },
     ].map(game => ({ ...game, team_id: team, home_away: "home", publication_generation: 1 }));
     const season = { id: "test-stats-season", name: "TEST ONLY season" };
@@ -25,7 +25,7 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
               twosMade: 6, twosAttempts: 10, threesMade: 2, threesAttempts: 5, freeThrowsMade: 4, freeThrowsAttempts: 4 }
           : game.id === "test-playoff"
             ? { points: 12, twosMade: 2, twosAttempts: 4, threesMade: 2, threesAttempts: 4, freeThrowsMade: 2, freeThrowsAttempts: 2 }
-            : { points: 40 } }],
+            : { points: 40, twosMade: 6, threesMade: 0 } }],
       })), charts: selected.map(game => ({ id: game.id + "-chart", game_id: game.id,
         title: game.opponent, snapshot_id: game.id + "-snapshot", players: roster,
         events: [{ id: "shot", kind: "shot", team: "ours", playerID: player, made: game.id !== "test-league", value: 2, x: .35, y: .5 }],
@@ -94,8 +94,18 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
         await expect(table.locator("thead tr").last().getByRole("columnheader")).toHaveCount(16);
         const overflow = await table.evaluate(t => t.parentElement!.scrollWidth - t.parentElement!.clientWidth);
         if (width >= 1180) expect(overflow).toBeLessThanOrEqual(1);
-        await points.locator('[data-metric="PTS"]').click();
+        if (width < 1180) {
+          const scroll = stats.getByRole("region", { name: "Player per-game averages" });
+          await stats.getByRole("button", { name: "Scroll Player per-game averages right" }).click();
+          await expect.poll(() => scroll.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+          await stats.getByRole("button", { name: "Scroll Player per-game averages left" }).click();
+          await expect.poll(() => scroll.evaluate(element => element.scrollLeft)).toBe(0);
+        }
+        await points.focus();
+        await points.press("Space");
         await expect(points).toHaveAttribute("data-highlighted", "true");
+        await scope.focus();
+        await expect(points).toHaveAttribute("aria-current", "true");
         const backgrounds = await points.evaluate(row => Array.from(row.children, cell => getComputedStyle(cell).backgroundColor));
         expect(new Set(backgrounds).size).toBe(1);
         const teamRow = stats.locator(".stats-average-footer tr");
@@ -108,8 +118,12 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
       await stats.getByRole("button", { name: "Next shot", exact: true }).click();
       const overlap = stats.getByRole("button", { name: /Overlap 1 of 2/ });
       await expect(overlap).toBeVisible();
+      const shotDetails = stats.locator(".stats-shot-details p");
+      await expect(shotDetails).toContainText("Harbor North · 2037-01-01");
       await overlap.click();
       await expect(stats.getByRole("button", { name: /Overlap 2 of 2/ })).toBeVisible();
+      await expect(shotDetails).toContainText("Harbor North · 2037-01-02");
+      await expect(stats.getByText("Recorded shots from 2 of 2 games.", { exact: true })).toHaveCount(1);
       if (view === "Team stats") await stats.getByRole("button", { name: "Back to box score", exact: false }).click();
       if (view === "My stats") await expect(stats.getByRole("region", { name: "My published per-game averages" })).toContainText("17.0");
       expect(resultRequests).not.toContain("test-scrimmage");
@@ -120,6 +134,22 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
       if (view === "Team stats") await stats.getByRole("button", { name: "Shot chart", exact: true }).click();
       await expect(chart).toContainText("2 of 3 field goals made");
       if (view === "Team stats") await stats.getByRole("button", { name: "Back to box score", exact: false }).click();
+      if (view === "Team stats") {
+        await stats.getByRole("button", { name: "Shooting", exact: true }).click();
+        const fg = points.locator('[data-metric="FG"]');
+        await expect(fg).toHaveText(/Incomplete/);
+        await expect(fg).not.toContainText("/");
+        await expect(stats.locator('tfoot [data-metric="FG"]')).toHaveText(/Incomplete/);
+        const sortAttempts = stats.getByRole("button", { name: "Sort FG attempts", exact: true });
+        await sortAttempts.click();
+        const fgHeader = stats.getByRole("columnheader").filter({
+          has: page.getByRole("button", { name: "Sort FG attempts", exact: true }),
+        });
+        await expect(fgHeader).toHaveAttribute("aria-sort", "descending");
+        await sortAttempts.click();
+        await expect(fgHeader).toHaveAttribute("aria-sort", "ascending");
+        await stats.getByRole("button", { name: "Box score", exact: true }).click();
+      }
       await stats.getByRole("button", { name: "Totals", exact: true }).click();
       await expect(view === "My stats" ? personalPoints : stats.locator('tfoot [data-metric="PTS"]')).toHaveText("74");
       if (owner) expect(await csv()).toContain("TEST ONLY scrimmage");
@@ -151,11 +181,21 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
         await expect(stats.getByRole("combobox", { name: "Shooter", exact: true })).toHaveValue(player);
         await expect(stats.getByRole("heading", { name: "Shot chart" })).toBeFocused();
         await expect(stats.getByRole("region", { name: "Player game log" }).getByRole("cell", { name: "8/15", exact: true })).toBeVisible();
+        await expect(stats.getByLabel("Additional recorded stats")).toContainText("CHG");
         await stats.getByRole("button", { name: "Back to shooting", exact: false }).click();
         await expect(playerChart).toBeFocused();
         await stats.getByRole("button", { name: "Box score", exact: true }).click();
         await points.getByRole("button", { name: "View TEST ONLY stats player shots" }).click();
         await expect(stats.getByRole("region", { name: "Player game log" }).getByRole("cell", { name: "8/15", exact: true })).toBeVisible();
+        await stats.getByRole("button", { name: "Back to box score", exact: false }).click();
+        await scope.selectOption("all");
+        await points.getByRole("button", { name: "View TEST ONLY stats player shots" }).click();
+        const log = stats.getByRole("region", { name: "Player game log" });
+        await expect(log.locator("time")).toHaveText(["2037-01-01", "2037-01-02"]);
+        await log.getByRole("button", { name: "2037-01-01 · TEST ONLY Harbor North" }).click();
+        await expect(scope).toHaveValue("game:test-league");
+        await expect(stats.getByRole("heading", { name: "Shot chart" })).toBeFocused();
+        await expect(stats.getByRole("combobox", { name: "Shooter", exact: true })).toHaveValue(player);
         await stats.getByRole("button", { name: "Back to box score", exact: false }).click();
       }
       if (!owner) {
