@@ -91,6 +91,22 @@ begin
   perform public.web_plus_minus(t,g,'score','{"before":[5,0],"score":[4,0],"seat":1,"playId":"10000000-0000-4000-8000-000000000001"}');
   perform pg_temp.sign_in(6);
   assert public.web_plus_minus(t,g)->'plays'='[[2,0],[2,0]]'::jsonb;
+  perform pg_temp.sign_in(2);
+  perform public.web_plus_minus(t,g,'score','{"before":[4,0],"score":[4,3],"delayed":true,"seat":1,"playId":"10000000-0000-4000-8000-000000000003"}');
+  perform pg_temp.sign_in(6);
+  state:=public.web_plus_minus(t,g);
+  assert state->'pending'='[2]'::jsonb;
+  begin
+    perform public.web_plus_minus(t,g,'save',jsonb_build_object('revision',state->'revision','runs',doc,'finish',true));
+    raise exception 'Signed off before reviewing delayed play';
+  exception when sqlstate 'PT409' then null; end;
+  state:=public.web_plus_minus(t,g,'attribute',jsonb_build_object('revision',state->'revision','stint',0));
+  assert state->'plays'='[[2,0],[0,3],[2,0]]'::jsonb;
+  assert state->'pending'='[]'::jsonb and state#>>'{runs,1,at}'='2';
+  perform pg_temp.sign_in(2);
+  perform public.web_plus_minus(t,g,'score','{"before":[4,3],"score":[4,2],"seat":1,"playId":"10000000-0000-4000-8000-000000000003"}');
+  perform pg_temp.sign_in(6);
+  assert public.web_plus_minus(t,g)->'plays'='[[2,0],[0,2],[2,0]]'::jsonb;
   perform pg_temp.sign_in(3);
   assert public.web_plus_minus(t,g)->'runs'='[]'::jsonb;
 end $$;

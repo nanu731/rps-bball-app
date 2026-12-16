@@ -7,6 +7,7 @@ export type Tracking = {
   eligible: boolean;
   revision: number;
   finished: boolean;
+  pending: number[];
   plays: Pair[];
   score: Pair;
   runs: Stint[];

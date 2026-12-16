@@ -114,6 +114,10 @@ export function useLiveBox(
   return {
     issue,
     retry: () => {
+      pending.current = pending.current.map((item) => ({
+        ...item,
+        delayed: true,
+      }));
       paused.current = false;
       void pump();
     },
@@ -436,6 +440,7 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
     null,
   );
   const { runs, plays } = data;
+  const delayed = data.pending[0];
   const five = runs.at(-1)?.five ?? starters,
     live = !!runs.at(-1)?.five;
   const result = breakdown(plays, runs),
@@ -603,6 +608,45 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
           </small>
         </div>
       </header>
+      {delayed !== undefined && (
+        <fieldset key={delayed}>
+          <legend>
+            Check delayed score · {scoreText(plays[delayed])} (Us – Opp)
+          </legend>
+          <label>
+            Which lineup was on court?
+            <select
+              value=""
+              onChange={(e) => {
+                const stint = Number(e.target.value);
+                void save("attribute", { stint }).then((ok) => {
+                  if (ok) {
+                    setUndo(null);
+                    clear();
+                    setEditing(false);
+                    setNote("Scoring lineup confirmed");
+                  }
+                });
+              }}
+            >
+              <option value="" disabled>
+                Choose a stint to confirm
+              </option>
+              {runs.map(
+                (run, i) =>
+                  run.at <= delayed && (
+                    <option key={i} value={i}>
+                      Stint {i + 1} · {listing(players, run.five)}
+                    </option>
+                  ),
+              )}
+            </select>
+          </label>
+          <small>
+            Check this play before finishing. {data.pending.length} pending.
+          </small>
+        </fieldset>
+      )}
       {runs.length > 0 && (
         <>
           <div className="pm-tools">
@@ -629,7 +673,11 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
               </button>
             )}
             <button
-              disabled={editing || !!(out.length || incoming.length)}
+              disabled={
+                delayed !== undefined ||
+                editing ||
+                !!(out.length || incoming.length)
+              }
               onClick={() => void finish()}
             >
               Finish

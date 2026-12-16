@@ -4,6 +4,7 @@ create table team_private.plus_minus (
   recorder uuid references auth.users(id) on delete set null,
   revision bigint not null default 0,
   score jsonb not null default '[0,0]',
+  pending_attribution jsonb not null default '[]',
   play_indexes jsonb not null default '{}',
   plays jsonb not null default '[]',
   runs jsonb not null default '[]',
@@ -33,7 +34,7 @@ declare
  actor uuid:=team_private.member_actor(p_team_id); g public.games; r team_private.plus_minus;
  eligible boolean:=team_private.game_seat_eligible(p_team_id,actor,'box');
  owner_ok boolean:=team_private.is_owner(p_team_id,actor);
- play_key text; play_index int;
+ target int; dest int; play_key text; play_index int;
  holder uuid; delta int; i int; j int; n int; points int; prev int:=-1; run jsonb;
  incoming jsonb:=p_input->'score'; next_plays jsonb; available text[]; report jsonb;
 begin
@@ -43,7 +44,7 @@ begin
    select * into g from public.games where team_id=p_team_id and id=p_game_id and game_roster is not null for update;
  end if;
  if not found then raise exception 'Game unavailable' using errcode='42501'; end if;
- if p_action is null or p_action not in ('read','assign','score','save') or octet_length(p_input::text)>130000 then
+ if p_action is null or p_action not in ('read','assign','score','save','attribute') or octet_length(p_input::text)>130000 then
    raise exception 'Invalid tracking request' using errcode='22023';
  end if;
  if p_action<>'read' then
@@ -106,10 +107,41 @@ begin
        end loop;
      end if;
    end loop;
+   if p_input->'delayed'='true'::jsonb and jsonb_array_length(r.runs)>1
+      and jsonb_array_length(next_plays)>jsonb_array_length(r.plays) and next_plays->-1<>'[0,0]'::jsonb then
+     r.pending_attribution:=r.pending_attribution||jsonb_build_array(jsonb_array_length(next_plays)-1);
+   end if;
    if jsonb_array_length(next_plays)>4096 then raise exception 'Review score' using errcode='22023'; end if;
-   update team_private.plus_minus set score=incoming,plays=next_plays,play_indexes=r.play_indexes,revision=revision+1 where game_id=g.id;
+   update team_private.plus_minus set score=incoming,plays=next_plays,play_indexes=r.play_indexes,pending_attribution=r.pending_attribution,revision=revision+1 where game_id=g.id;
    return 'true';
+ elsif p_action='attribute' then
+   if r.recorder is distinct from actor or r.finished then raise exception 'Current tracker required' using errcode='42501'; end if;
+   if (p_input->>'revision')::bigint is distinct from r.revision then raise exception 'Refresh first' using errcode='PT409'; end if;
+   i:=(r.pending_attribution->>0)::int;
+   target:=(p_input->>'stint')::int;
+   if i is null or target is null or target not between 0 and jsonb_array_length(r.runs)-1 or (r.runs->target->>'at')::int>i then
+     raise exception 'Choose a recorded stint' using errcode='22023';
+   end if;
+   -- The earliest unresolved play can move back to the end of a prior stint.
+   -- Later queued indexes stay fixed. Keep UUIDs pointing to their original plays.
+   dest:=(r.runs->(target+1)->>'at')::int;
+   if dest<=i then
+     r.plays:=jsonb_insert(r.plays-i,array[dest::text],r.plays->i);
+     select coalesce(jsonb_object_agg(key,case when value::int=i then dest
+       when value::int>=dest and value::int<i then value::int+1 else value::int end),'{}') into r.play_indexes
+       from jsonb_each_text(r.play_indexes);
+     for j in target+1..jsonb_array_length(r.runs)-1 loop
+       n:=(r.runs->j->>'at')::int;
+       exit when n>i;
+       r.runs:=jsonb_set(r.runs,array[j::text,'at'],to_jsonb(n+1));
+     end loop;
+   end if;
+   update team_private.plus_minus set runs=r.runs,plays=r.plays,play_indexes=r.play_indexes,
+     pending_attribution=r.pending_attribution-0,revision=revision+1 where game_id=g.id returning * into r;
  elsif p_action='save' then
+   if p_input->'finish'='true'::jsonb and jsonb_array_length(r.pending_attribution)>0 then
+     raise exception 'Review delayed plays' using errcode='PT409';
+   end if;
    if r.recorder is distinct from actor or r.finished then raise exception 'Current tracker required' using errcode='42501'; end if;
    if (p_input->>'revision')::bigint is distinct from r.revision then raise exception 'Refresh first' using errcode='PT409'; end if;
    if jsonb_typeof(p_input->'runs') is distinct from 'array' or jsonb_array_length(p_input->'runs') not between 1 and 400 then
@@ -134,13 +166,13 @@ begin
  end if;
  if r.finished then report:=team_private.web_game_report_data(g); end if;
  if not (owner_ok or (eligible and actor is not distinct from r.recorder)) and not coalesce((report->>'started')::boolean,false) then
-   r.plays:='[]'; r.runs:='[]'; r.score:='[0,0]';
+   r.plays:='[]'; r.runs:='[]'; r.pending_attribution:='[]'; r.score:='[0,0]';
  end if;
  return jsonb_build_object('holder',case when eligible then r.recorder end,
    'label',case when eligible then team_private.game_seat_name(g.team_id,r.recorder) end,
    'eligible',eligible and (owner_ok or (actor is distinct from g.box_user_id and actor is distinct from g.chart_user_id)),
    'revision',coalesce(r.revision,0),'finished',coalesce(r.finished,false),
-   'plays',coalesce(r.plays,'[]'),'runs',coalesce(r.runs,'[]'),'score',coalesce(r.score,'[0,0]'));
+   'pending',coalesce(r.pending_attribution,'[]'),'plays',coalesce(r.plays,'[]'),'runs',coalesce(r.runs,'[]'),'score',coalesce(r.score,'[0,0]'));
 end $$;
 revoke all on function public.web_plus_minus(uuid,uuid,text,jsonb) from public,anon;
 grant execute on function public.web_plus_minus(uuid,uuid,text,jsonb) to authenticated;
