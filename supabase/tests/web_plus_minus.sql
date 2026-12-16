@@ -1,0 +1,82 @@
+-- Isolated synthetic actors. Exercise the exact read endpoint used by team members.
+begin;
+insert into auth.users(id,email,email_confirmed_at)
+select ('ae000000-0000-4000-8000-00000000000'||n)::uuid,'pmtest-'||n||'@example.invalid',now() from generate_series(1,6) n;
+insert into auth.sessions(id,user_id)
+select ('be000000-0000-4000-8000-00000000000'||n)::uuid,('ae000000-0000-4000-8000-00000000000'||n)::uuid from generate_series(1,6) n;
+insert into public.teams(id,name,owner_auth_uuid) values('ce000000-0000-4000-8000-000000000001','TEST ONLY games','ae000000-0000-4000-8000-000000000001');
+insert into public.team_memberships(team_id,user_id,status,web_role)
+select 'ce000000-0000-4000-8000-000000000001',('ae000000-0000-4000-8000-00000000000'||n)::uuid,'active',r from (values(2,'manager'),(3,'player'),(4,'coach'),(5,'manager'),(6,'manager'))roles(n,r);
+create function pg_temp.sign_in(n int) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',jsonb_build_object('sub','ae000000-0000-4000-8000-00000000000'||n,'session_id','be000000-0000-4000-8000-00000000000'||n,'exp',4102444800)::text,true);
+end $$;
+set local role authenticated;
+do $$
+declare
+  t uuid:='ce000000-0000-4000-8000-000000000001'; owner_id uuid:='ae000000-0000-4000-8000-000000000001';
+  manager uuid:='ae000000-0000-4000-8000-000000000002'; coach uuid:='ae000000-0000-4000-8000-000000000004';
+  player uuid:='ae000000-0000-4000-8000-000000000003';
+  coach_box uuid:=gen_random_uuid(); coach_chart uuid:=gen_random_uuid(); cap text; seat text;
+  second_manager uuid:='ae000000-0000-4000-8000-000000000005';
+  g uuid:=gen_random_uuid(); bad_game uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid();
+  p uuid; ids uuid[]:='{}'; state jsonb; result jsonb; doc jsonb; v jsonb; item jsonb; acl bigint; session_epoch bigint;
+begin
+  perform pg_temp.sign_in(1);
+  perform public.team_apply_staff_preset(t,manager,'manager',(public.team_access(t)->>'access_revision')::bigint);
+  perform public.team_apply_staff_preset(t,second_manager,'manager',(public.team_access(t)->>'access_revision')::bigint);
+  perform public.team_apply_staff_preset(t,coach,'coach',(public.team_access(t)->>'access_revision')::bigint);
+
+  perform public.team_apply_staff_preset(t,'ae000000-0000-4000-8000-000000000006','manager',(public.team_access(t)->>'access_revision')::bigint);
+  for i in 1..12 loop
+    acl:=(public.team_access(t)->>'access_revision')::bigint;
+    p:=public.team_save_roster(p_team_id=>t,p_display_name=>(array['Ari','Morgan','Sam','Casey','Alex','Sky','Taylor','Jo','Kit','Drew','Rae','Finn'])[i]||' Test',p_jersey_number=>(i+6)::text,p_expected_access_revision=>acl);
+    ids:=array_append(ids,p);
+  end loop;
+  perform public.web_create_assigned_game(t,g,current_date,'TEST ONLY lineup','home','regularSeason',ids,manager,second_manager);
+  perform pg_temp.sign_in(3);
+  begin
+    perform public.web_plus_minus(t,g,'assign',jsonb_build_object('user',player,'revision',0));
+    raise exception 'Player could claim a station';
+  exception when insufficient_privilege then null; end;
+  perform pg_temp.sign_in(2);
+  begin
+    perform public.web_plus_minus(t,g,'assign',jsonb_build_object('user',manager,'revision',0));
+    raise exception 'Box manager could claim two stations';
+  exception when insufficient_privilege then null; end;
+  perform pg_temp.sign_in(6);
+  state:=public.web_plus_minus(t,g,'assign','{"revision":0,"user":"ae000000-0000-4000-8000-000000000006"}');
+  doc:=jsonb_build_array(jsonb_build_object('five',ids[1:5],'at',0,'adjust','[0,0]'::jsonb));
+  begin
+    perform public.web_plus_minus(t,g,'save',jsonb_build_object('revision',1,'runs',jsonb_set(doc,'{0,five,0}',to_jsonb(ids[2]))));
+    raise exception 'Accepted duplicate player';
+  exception when invalid_parameter_value then null; end;
+  state:=public.web_plus_minus(t,g,'save',jsonb_build_object('revision',1,'runs',doc));
+  perform pg_temp.sign_in(2);
+  item:='{"before":[0,0],"score":[2,0],"seat":1}';
+  perform public.web_plus_minus(t,g,'score',item);
+  perform public.web_plus_minus(t,g,'score',item);
+  perform pg_temp.sign_in(6);
+  state:=public.web_plus_minus(t,g);
+  assert state->'plays'='[[2,0]]'::jsonb;
+  begin
+    perform public.web_plus_minus(t,g,'save',jsonb_build_object('revision',2,'runs',doc));
+    raise exception 'Stale substitution succeeded';
+  exception when sqlstate 'PT409' then null; end;
+  doc:=doc||jsonb_build_array(jsonb_build_object('five',ids[2:6],'at',1,'adjust','[0,0]'::jsonb));
+  perform public.web_plus_minus(t,g,'save',jsonb_build_object('revision',3,'runs',doc));
+  perform pg_temp.sign_in(2);
+  perform public.web_plus_minus(t,g,'score','{"before":[2,0],"score":[0,0],"seat":1}');
+  perform pg_temp.sign_in(6);
+  state:=public.web_plus_minus(t,g,'save',jsonb_build_object('revision',5,'runs',doc,'finish',true));
+  assert state->'plays'='[[0,0]]'::jsonb;
+  perform pg_temp.sign_in(2);
+  perform public.web_plus_minus(t,g,'score',item);
+  perform pg_temp.sign_in(6);
+  state:=public.web_plus_minus(t,g);
+  assert state#>'{runs,2,five}'='null'::jsonb;
+  assert state#>>'{runs,2,at}'='1';
+  perform pg_temp.sign_in(3);
+  assert public.web_plus_minus(t,g)->'runs'='[]'::jsonb;
+end $$;
+rollback;
