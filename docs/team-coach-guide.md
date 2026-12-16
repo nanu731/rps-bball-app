@@ -7,7 +7,7 @@
 3. Open your verification email and tap the link. If the message is missing, check spam and the email address on screen. If TeamStats asks you to sign in, use the same email and password.
 4. If you see **Request team access**, check your name and role and tap **Send access request**. If you see **Awaiting owner approval**, your request is in. After the owner approves you, tap **Check approval status** if the waiting page is still open.
 
-Choose your team if prompted. You’ll land on **Announcements**. If the sidebar is hidden, tap **Menu** to switch sections.
+Choose your team if prompted. You’ll land on **Announcements**. Tap **Menu** to switch sections.
 
 ## Set up the roster
 

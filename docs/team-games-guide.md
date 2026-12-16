@@ -20,7 +20,7 @@ Open [TeamStats](https://rps-teamstats.pages.dev/) and tap **Games**. If you nee
 
 1. Open your box score assignment. If you see **Open stat sheet**, tap it. Choose **Quick entry**, then tap the player’s name or jersey.
 2. For each shot, tap **Make** or **Miss** on the **Twos**, **Threes** or **Free throws** row. Use **Opponent shooting** for the other team. For rebounds, assists and other counts, tap the stat under the selected player. Check the name before the next play.
-3. Tap **Undo last action** for a mistaken quick entry. Use **Single player** to correct exact totals or **Roster table** to see several players at once. Tap **Save**. If the save is uncertain, tap **Check save status** before entering the play again.
+3. Tap **Undo** beside the latest entry for a mistaken quick entry. Use **Single player** to correct exact totals or **Roster table** to see several players at once. Tap **Save**. If the save is uncertain, tap **Check save status** before entering the play again.
 4. At the buzzer, follow [Finish your assignment](#finish-your-assignment).
 
 ## Record shots and other events as assigned staff

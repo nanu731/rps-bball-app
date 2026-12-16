@@ -54,14 +54,17 @@ test("shooters alternate spots, wait together and keep corrected run results", a
   await drill
     .getByRole("combobox", { name: "Player", exact: true })
     .selectOption({ label: a });
-  await drill.getByLabel("Misses", { exact: true }).fill("1");
+  await drill.getByLabel("Misses", { exact: true }).fill("2");
   await b("Apply totals").click();
   await expect(
     drill
       .getByRole("combobox", { name: "Attempt", exact: true })
       .locator("option:checked"),
-  ).toHaveText(/Right short corner · Miss · estimated/);
+  ).toHaveText(/Right elbow · Miss · estimated/);
   await correction.press("Enter");
+  await expect(drill.getByText("Next shot: Right short corner")).toBeVisible();
+  await b(`Undo ${a}’s miss`).click();
+  await expect(drill.getByText("Next shot: Right short corner")).toBeVisible();
   await b("Finish rotation 1").click();
   await expect(
     drill.getByRole("heading", { name: "Waiting for next rotation" }),

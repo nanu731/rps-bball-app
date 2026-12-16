@@ -21,9 +21,9 @@ Coaches and managers can tap **Add practice**, check the date, optionally give i
 
 ## Record a shooting drill at your hoop
 
-1. Tap **Record at a hoop** on the drill you’re tracking. Choose the hoop and select players in shooting order. Tap **Start rotation 1** while online and wait for the recorder to be ready.
-2. Tap **Make** or **Miss** once per shot. In a two-spot rotation the next spot alternates automatically. Tap the actual spot if the shooter breaks the pattern. Use **Undo** for an accidental tap.
-3. On the coach’s call, tap **Next shooter**, then **Next rotation** when everyone at your hoop has had a turn. For a shorter group, wait for the gym to change rotations together.
+1. Tap **Record at a hoop** on the drill you’re tracking. Choose the hoop and select players in shooting order. Choose the starting side and tap **Start rotation 1** while online and wait for the recorder to be ready.
+2. Tap **Make** or **Miss** once per shot. In a two-spot rotation the next spot alternates automatically. Tap **Switch spot** if the shooter breaks the pattern. Use **Undo** for an accidental tap.
+3. On the coach’s call, tap **Next shooter**, then **Finish rotation** after the last shooter. Tap **Next rotation** on the coach’s signal. For a shorter group, wait for the gym to change rotations together.
 4. **Save hoop to practice** shares your current shots. **Finish this hoop** on the last rotation saves and confirms the station. If your group stops early, use **Save and finish this hoop**. Use the same iPhone and recording tab until the app confirms the save. If Wi-Fi drops, keep that tab open and reconnect to send its held shots.
 
 | Rotation | Shooting spots, facing the basket |

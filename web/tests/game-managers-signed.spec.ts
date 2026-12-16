@@ -440,7 +440,7 @@ test("game results resume only the current signed recorder’s station", async (
   await court.tap({position:{x:32,y:48}});
   await jersey(first).tap();
   await expect(chart.getByRole("dialog")).toHaveCount(0);
-  await chart.locator(".rail-head").getByText("Rutgers Prep", {exact:true}).tap();
+  await chart.getByRole("button", { name: "TeamStats home, Announcements" }).tap();
   const chartGuard = chart.getByRole("dialog");
   await expect(chartGuard.getByRole("button",{name:"Stay here"})).toBeFocused();
   await chart.keyboard.press("Escape");

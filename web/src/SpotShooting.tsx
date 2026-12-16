@@ -376,7 +376,7 @@ export function SpotShooting({
         if (o) {
           const problem = append([withdraw(o)]);
           if (problem) { setMessage(problem); return; }
-          setSpot(last && shooter?.id === last.playerID && last.rotation === round ? last.spot : "");
+          if (last && !last.estimated && shooter?.id === last.playerID && last.rotation === round) setSpot(last.spot);
           setMessage(`${lastShooter ?? "Player"} · ${last?.make ? "make" : "miss"} removed.`);
         }
       }}

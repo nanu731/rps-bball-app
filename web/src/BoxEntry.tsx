@@ -318,6 +318,7 @@ function revisePlay(history: QuickHistory, box: Manual["box"], target: QuickPlay
     if (editing) changed = revised;
   }
   return { box: rebuilt, plays, latest: { ...changed, from: score(box), to: score(rebuilt),
+    detail: replacement ? changed.detail : undefined,
     correctionLabel: replacement ? "Corrected" : "Removed" } };
 }
 

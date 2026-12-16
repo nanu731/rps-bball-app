@@ -2092,7 +2092,7 @@ test("phone drill recovery preserves signed hoop shots and the previous shooter 
     expect(attempts(saved.document.session.observations)).toEqual([[first.id,"1"],[last.id,"0"]]);
     const exit = page.getByRole("dialog");
     await expect(exit).toHaveCount(0);
-    await page.locator(".rail-head img").tap();
+    await page.getByRole("button", { name: "TeamStats home, Announcements" }).tap();
     await expect(exit.getByRole("button",{name:"Stay here"})).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(exit).toHaveCount(0);
