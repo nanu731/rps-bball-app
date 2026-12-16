@@ -3081,6 +3081,13 @@ function SharedGame({
     );
     return null;
   }
+  const locked = busy || uncertain || boxSaveConflict ||
+    (rostered && kind === "box_scores" && (!boxAllowed || boxEpoch !== seats?.box.revision));
+  const saveButton = editing && <button type="button" className="primary"
+    disabled={locked || (!dirty && !(directSave && editing.status !== "published" && editing.records.length))}
+    onClick={saveWorking}>
+    {directSave ? "Save" : "Save team draft"}
+  </button>;
   return (
     <>
       <div className="session-banner">
@@ -3305,7 +3312,7 @@ function SharedGame({
               {directSave || editing.status === "draft" ? (
                 <>
                   <fieldset
-                    disabled={busy || uncertain || boxSaveConflict || (rostered && kind === "box_scores" && (!boxAllowed || boxEpoch !== seats?.box.revision))}
+                    disabled={locked}
                     className="entry-fields"
                   >
                     {kind === "box_scores" && canUseChartShooting && (
@@ -3324,6 +3331,8 @@ function SharedGame({
                         key: JSON.stringify([server.namespace, actor, game.team_id, game.id]),
                         title: game.opponent,
                         opponentEntry: rostered && kind === "box_scores",
+                        historyScope: boxEpoch,
+                        saveControl: saveButton,
                         date: game.date,
                         venue: game.home_away,
                         saveStatus: uncertain ? "Save unconfirmed. Check save status before continuing."
@@ -3356,14 +3365,7 @@ function SharedGame({
 
                   </fieldset>
                   <div className="shared-save">
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={busy || uncertain || boxSaveConflict || (rostered && kind === "box_scores" && (!boxAllowed || boxEpoch !== seats?.box.revision)) || (!dirty && !(directSave && editing.status !== "published" && editing.records.length))}
-                      onClick={saveWorking}
-                    >
-                      {directSave ? "Save" : "Save team draft"}
-                    </button>
+                    {kind !== "box_scores" && saveButton}
                     <button
                       type="button"
                       onClick={() =>

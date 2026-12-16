@@ -75,9 +75,11 @@ test("a manager can record consecutive outcomes and undo at one hoop-sized iPad 
     target!.y + target!.height / 2,
   );
   expect(await page.evaluate(() => window.scrollY)).toBe(offset);
-  await expect(panel.getByText("1 made · 2 attempted", { exact: true })).toBeVisible();
+  const twos = panel.locator(".quick-shot-totals").first();
+  await expect(twos.getByText("1/2", { exact: true })).toBeVisible();
+  expect(await twos.ariaSnapshot()).toContain("Twos: 1 made · 2 attempted");
   await panel.getByRole("button", { name: "Undo 2P miss for TEST ONLY Player A" }).click();
-  await expect(panel.getByText("1 made · 1 attempted", { exact: true })).toBeVisible();
+  await expect(twos.getByText("1/1", { exact: true })).toBeVisible();
   await button("Save in this browser").click();
   await button("Game results").click();
   const box = page.getByRole("region", { name: "Basketball box score" });

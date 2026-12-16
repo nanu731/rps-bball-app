@@ -93,9 +93,10 @@
 
 @container (min-width: 17rem) and (max-width: 31rem) {
   .box-rail .quick-slip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
-  .box-rail .quick-receipt-actions { display: grid; justify-items: end; gap: .25rem; }
+  .box-rail .quick-receipt-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; }
+  .box-rail .quick-receipt-actions:has(.primary) > button:not(.primary) { width: 12rem; min-height: 60px; }
 }
-@container (min-width: 20rem) {
+@container (min-width: 18rem) {
   .box-rail .quick-shooters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container (min-width: 31rem) {
@@ -124,3 +125,5 @@
   .box-rail .quick-player { display: grid; align-content: center; justify-content: start; gap: 0; }
   .box-rail .quick-other-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.box-rail .quick-receipt-actions > .primary { align-self: stretch; align-items: center; }
+.box-rail { scroll-margin-top: 3.5rem; }

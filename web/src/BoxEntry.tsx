@@ -213,6 +213,7 @@ export type QuickGame = {
   date: string;
   venue: "home" | "away";
   saveStatus: string;
+  saveControl?: React.ReactNode;
   historyScope?: number | null;
   visible?: boolean;
 };
@@ -524,12 +525,14 @@ function QuickLastEntry({
   history,
   players,
   saveStatus,
+  saveControl,
   showTransition,
   undo,
 }: {
   history: QuickHistory | null;
   players: Player[];
   saveStatus: string;
+  saveControl?: React.ReactNode;
   showTransition: boolean;
   undo: () => void;
 }) {
@@ -588,6 +591,7 @@ function QuickLastEntry({
             "Undo"
           )}
         </button>
+        {saveControl}
       </div>
     </aside>
   );
@@ -1018,7 +1022,7 @@ function BoxEntryEditor({
         }
         label="Box-score entry mode"
       />
-      {(mode !== "Quick entry" || !player) && scoreboard}
+      {(mode !== "Quick entry" || !player) && <>{scoreboard}{quickGame.saveControl}</>}
       {!player ? (
         <Empty title="No players included">
           {shared
@@ -1169,6 +1173,7 @@ function BoxEntryEditor({
               history={currentHistory}
               players={players}
               saveStatus={quickGame.saveStatus}
+              saveControl={quickGame.saveControl}
               showTransition={showTransition}
               undo={() => undo()}
             />
