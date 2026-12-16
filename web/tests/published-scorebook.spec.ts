@@ -184,7 +184,7 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(page.locator(".team-stats .page-skeleton i").first()).toHaveCSS("animation-name","none");
   release(); slowResults = undefined;
   const stats = page.locator(".team-stats");
-  const row = stats.getByRole("row", { name: /^TEST ONLY player/ });
+  const row = stats.getByRole("row").filter({ hasText: /^.*TEST ONLY player/ });
   await expect(row.getByRole("cell").nth(0)).toHaveText("2");
   await expect(row.getByRole("cell").nth(1)).toHaveText("4.0");
   await expect(row.getByRole("cell").nth(3)).toHaveText("2.0 (1g)");
@@ -214,7 +214,7 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(attemptsHeader).toHaveAttribute("aria-sort", "ascending");
   await stats.getByRole("group", { name: "Per-game columns" }).getByRole("button", { name: "Player stats" }).click();
   await expect(stats.getByRole("button",{name:"My stats",exact:true})).toHaveAttribute("aria-current","page");
-  await expect(stats.locator(".stats-heading p").filter({hasText:"#02 TEST ONLY player"})).toBeVisible();
+  await expect(stats.locator(".stats-heading h1").filter({hasText:"#02 TEST ONLY player"})).toBeVisible();
   await expect(stats.getByRole("row",{name:/athlete with no published row/})).toHaveCount(0);
   await expect(stats.getByLabel("Shooter",{exact:true})).toHaveCount(0);
   await expect(stats.locator("figcaption")).toContainText("0 of 1");
@@ -297,16 +297,17 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(stats.getByText("No practice shooting attempts for this selection.")).toBeVisible();
   await categories.getByRole("button", { name: "Game stats" }).click();
   await expect(stats.getByRole("row", { name: /athlete with no published row/ }).getByRole("cell").first()).toHaveText("0");
+  await stats.getByRole("button", {name:"Shot chart",exact:true}).click();
   await stats.getByRole("combobox", {name:"Shooter",exact:true}).selectOption("opponent");
   await expect(stats.locator("figcaption")).toContainText("2 of 3 field goals made");
   await stats.getByRole("combobox", {name:"Show",exact:true}).selectOption("misses");
   await expect(stats.locator("figcaption")).toContainText("1 shown");
+  await stats.getByRole("button", {name:"Back to box score",exact:false}).click();
   await stats.getByRole("button",{name:"Totals",exact:true}).click();
   await expect(stats.locator("tfoot td").first()).toHaveText("8");
   await stats.getByLabel("Games included").selectOption("game:"+game.id);
   await expect(stats.locator("tfoot td").first()).toHaveText("0");
   await expect(stats.locator("tbody tr").filter({ hasText: "Former roster player" })).toContainText("Did not play (DNP)");
-  await stats.getByRole("button", { name: "Per game", exact: true }).click();
   await expect(stats.getByRole("row", { name: /athlete with no published row/ })).toHaveCount(0);
   await expect(stats.getByRole("row", { name: /Former roster player/ })).toContainText("DNP");
 
@@ -316,7 +317,7 @@ test("the printed scorebook contains only the selected published game or season"
   await page.getByRole("button", { name: "View my stats" }).click();
   await expect(stats.getByRole("button", {name:"My stats", exact:true})).toHaveAttribute("aria-current", "page");
   await expect(stats.getByLabel("Games included")).toHaveValue("all");
-  await expect(stats.locator(".stats-heading p").filter({hasText:/#03 TEST ONLY athlete/})).toBeVisible();
+  await expect(stats.locator(".stats-heading h1").filter({hasText:/#03 TEST ONLY athlete/})).toBeVisible();
   await expect(stats.getByText("No game stats recorded yet.")).toBeVisible();
   const rosterLinkGuidance = "Ask the team owner to link your account to your roster entry so you can see your stats.";
   await expect(stats.getByText(rosterLinkGuidance, { exact: true })).toHaveCount(0);

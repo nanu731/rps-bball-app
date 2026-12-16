@@ -2,8 +2,9 @@ import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { goToTeamPage } from "./team-navigation";
 
-for (const role of ["player", "owner"]) {
-  test(`${role} stats include scrimmages only when selected`, async ({ page }) => {
+for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1440]] as const) {
+  test(`${role} at ${width}px stats include scrimmages only when selected`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
     const api = "http://127.0.0.1:59992", team = "test-stats-team", player = "test-stats-player";
     const account = { id: "test-stats-" + role, email: role + "@example.invalid",
       email_confirmed_at: "2037-01-01", role: "authenticated" };
@@ -19,7 +20,10 @@ for (const role of ["player", "owner"]) {
       const selected = games.filter(game => !gameId || game.id === gameId);
       return { games: selected, versions: selected.map(game => ({
         id: game.id + "-box", game_id: game.id, dataset_type: "box_scores",
-        records: [{ playerID: player, values: { points: { "test-league": 8, "test-playoff": 12, "test-scrimmage": 40 }[game.id] } }],
+        records: [{ playerID: player, values: game.id === "test-league"
+          ? { points: 22, offensiveRebounds: 2, defensiveRebounds: 6, assists: 5,
+              twosMade: 6, twosAttempts: 10, threesMade: 2, threesAttempts: 5, freeThrowsMade: 4, freeThrowsAttempts: 4 }
+          : { points: game.id === "test-playoff" ? 12 : 40 } }],
       })), charts: selected.map(game => ({ id: game.id + "-chart", game_id: game.id,
         title: game.opponent, snapshot_id: game.id + "-snapshot", players: roster,
         events: [{ id: "shot", kind: "shot", team: "ours", playerID: player, made: game.id !== "test-league", value: 2, x: .35, y: .5 }],
@@ -60,6 +64,14 @@ for (const role of ["player", "owner"]) {
     await goToTeamPage(page, "Stats");
     const stats = page.locator(".team-stats");
     const scope = stats.getByLabel("Games included");
+    const menu = page.getByRole("button", { name: "Menu", exact: true });
+    await menu.click();
+    const drawer = page.getByRole("dialog", { name: "Team menu" });
+    await expect(drawer.getByRole("button", { name: "Stats", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(drawer.getByText("Current", { exact: true })).toHaveCount(0);
+    await expect(drawer.getByRole("button", { name: "Close menu" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeFocused();
     const points = stats.getByRole("row", { name: /TEST ONLY stats player/ });
     const chart = stats.locator("figcaption");
     const csv = async () => {
@@ -69,30 +81,71 @@ for (const role of ["player", "owner"]) {
     };
     for (const view of owner ? ["Team stats"] : ["My stats", "Team stats"]) {
       if (view === "Team stats" && !owner) await stats.getByRole("button", { name: view, exact: true }).click();
-      await expect(stats.getByRole("heading", { name: view, exact: true })).toBeVisible();
+      await expect(stats.getByRole("heading", { name: new RegExp("^" + view) })).toBeVisible();
       await expect(scope).toHaveValue("all");
-      await expect(points).toContainText("10.0");
+      await expect(points).toContainText("17.0");
+      if (view === "Team stats") {
+        const teamRow = stats.locator(".stats-average-footer tr");
+        await expect(teamRow.getByRole("cell", { name: "5.0 (1g)", exact: true })).toBeVisible();
+        await expect(teamRow.getByRole("cell", { name: "35.0 (1g)", exact: true })).toBeVisible();
+      }
+      if (view === "Team stats") await stats.getByRole("button", { name: "Shot chart", exact: true }).click();
+      await expect(chart).toBeVisible();
       await expect(chart).toContainText("1 of 2 field goals made");
-      if (view === "My stats") await expect(stats.getByRole("region", { name: "My published per-game averages" })).toContainText("10.0");
+      if (view === "Team stats") await stats.getByRole("button", { name: "Back to box score", exact: false }).click();
+      if (view === "My stats") await expect(stats.getByRole("region", { name: "My published per-game averages" })).toContainText("17.0");
       expect(resultRequests).not.toContain("test-scrimmage");
       if (owner) expect(await csv()).not.toContain("TEST ONLY scrimmage");
 
       await scope.selectOption({ label: "All Games + Scrimmages" });
-      await expect(points).toContainText("20.0");
+      await expect(points).toContainText("24.7");
+      if (view === "Team stats") await stats.getByRole("button", { name: "Shot chart", exact: true }).click();
       await expect(chart).toContainText("2 of 3 field goals made");
+      if (view === "Team stats") await stats.getByRole("button", { name: "Back to box score", exact: false }).click();
       await stats.getByRole("button", { name: "Totals", exact: true }).click();
-      await expect(stats.locator("tfoot td").first()).toHaveText("60");
+      await expect(stats.locator(".game-box tfoot td").first()).toHaveText("74");
       if (owner) expect(await csv()).toContain("TEST ONLY scrimmage");
 
       await expect(scope.locator('option[value^="season:"]')).toHaveCount(0);
 
       await scope.selectOption("game:test-scrimmage");
-      await expect(stats.locator("tfoot td").first()).toHaveText("40");
+      await expect(points.getByRole("cell", { name: "40", exact: true })).toBeVisible();
       await expect(chart).toContainText("1 of 1 field goals made");
-      await stats.getByRole("button", { name: "Per game", exact: true }).click();
       await scope.selectOption({ label: "All Games" });
-      await expect(points).toContainText("10.0");
+      await stats.getByRole("button", { name: "Per game", exact: true }).click();
+      await expect(points).toContainText("17.0");
       await expect(chart).toContainText("1 of 2 field goals made");
+      await scope.selectOption("game:test-league");
+      await expect(points).toBeVisible();
+      const expectedCounts = ["22", "8", "5", "35"];
+      for (const [index, value] of expectedCounts.entries()) {
+        await expect(points.getByRole("cell").nth(index)).toHaveText(value);
+      }
+      if (view === "Team stats") {
+        await stats.getByRole("button", { name: "Shooting", exact: true }).click();
+        await expect(points.getByRole("cell", { name: "53.3%", exact: true })).toBeVisible();
+        const playerChart = points.getByRole("button", { name: "View TEST ONLY stats player shots" });
+        await playerChart.click();
+        await expect(stats.getByRole("combobox", { name: "Shooter", exact: true })).toHaveValue(player);
+        await expect(stats.getByRole("heading", { name: "Shot chart" })).toBeFocused();
+        await stats.getByRole("button", { name: "Back to shooting", exact: false }).click();
+        await expect(playerChart).toBeFocused();
+        await stats.getByRole("button", { name: "Box score", exact: true }).click();
+      }
+      if (!owner) {
+        const nextView = view === "Team stats" ? "My stats" : "Team stats";
+        await stats.getByRole("button", { name: nextView, exact: true }).click();
+        await expect(scope).toHaveValue("game:test-league");
+        await expect(points.getByRole("cell", { name: "35", exact: true })).toBeVisible();
+        await stats.getByRole("button", { name: view, exact: true }).click();
+        await expect(scope).toHaveValue("game:test-league");
+      }
+      await menu.click();
+      await drawer.getByRole("button", { name: "Announcements" }).click();
+      await goToTeamPage(page, "Stats");
+      await expect(menu).toBeFocused();
+      await expect(scope).toHaveValue("game:test-league");
+      await scope.selectOption("all");
       resultRequests.length = 0;
     }
   });

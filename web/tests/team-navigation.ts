@@ -7,7 +7,7 @@ export async function openTeamMenu(page: Page) {
   const nav = page.getByRole("navigation", { name: "Team section" });
   const menu = page.getByRole("button", { name: "Menu", exact: true });
   await expect(nav.or(menu).first()).toBeVisible();
-  if (await menu.isVisible() && await menu.getAttribute("aria-expanded") === "false") {
+  if (await menu.isVisible() && !await nav.isVisible()) {
     await menu.click();
   }
   await expect(nav).toBeVisible();

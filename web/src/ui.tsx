@@ -215,9 +215,11 @@ export function Empty({
 export function Scroller({
   children,
   label,
+  showControls = true,
 }: {
   children: ReactNode;
   label: string;
+  showControls?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
@@ -235,7 +237,7 @@ export function Scroller({
   }, []);
   return (
     <>
-      {overflow && (
+      {overflow && showControls && (
         <div className="scroll-guidance">
           <span>Swipe or use the arrows to see more stats.</span>
           <span>

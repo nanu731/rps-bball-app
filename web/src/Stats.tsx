@@ -1,11 +1,12 @@
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { averageMetrics, shootingAverages, defaultRanking, playerAverages, rankedRows } from "./stat-ranking.ts";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { boxFigures } from "./box-score.ts";
+import { averageMetrics, shootingAverages, defaultRanking, playerAverages, rankedRows, withPra } from "./stat-ranking.ts";
 import { StatHeader } from "./StatHeader.tsx";
 import { StatsCsvExport } from "./StatsCsvExport.tsx";
 import { StatTrends } from "./StatTrends.tsx";
 import { ReportCourt } from "./ReportCourt.tsx";
-import { entryError, type Player } from "./domain.ts";
+import { entryError, GAME_TYPES, type Player } from "./domain.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import {
   finishedStatResults, publishedBoxRows,
@@ -69,6 +70,7 @@ export function Stats({
   activeRoster,
   actor,
   isOwner,
+  navigation,
   onDenied,
 }: {
   server: CoreServer;
@@ -78,12 +80,41 @@ export function Stats({
   activeRoster: Player[];
   actor: string;
   isOwner: boolean;
+  navigation: ReactNode;
   onDenied: () => void;
 }) {
   const [averageView, setAverageView] = usePageValue("stats-columns", "Player stats");
   const columns = averageView === "Shooting" ? shootingAverages : averageMetrics;
+  const [chartOpen, setChartOpen] = usePageValue("stats-chart-open", false);
+  const [chartShooter, setChartShooter] = usePageValue("stats-court-shooter", "ours", "team");
+  const chartHeading = useRef<HTMLHeadingElement>(null);
+  const chartLauncher = useRef<HTMLButtonElement | null>(null);
+  const boxTab = useRef<HTMLButtonElement>(null);
+  const shootingTab = useRef<HTMLButtonElement>(null);
+  const focusChart = useRef(false);
+  useEffect(() => {
+    if (chartOpen && focusChart.current) {
+      focusChart.current = false;
+      chartHeading.current?.focus();
+    }
+  }, [chartOpen]);
+  const openChart = (button: HTMLButtonElement, shooter?: string) => {
+    chartLauncher.current = button;
+    if (shooter) setChartShooter(shooter);
+    focusChart.current = true;
+    setChartOpen(true);
+  };
+  const closeChart = () => {
+    setChartOpen(false);
+    requestAnimationFrame(() => {
+      const launcher = chartLauncher.current;
+      const tab = averageView === "Shooting" ? shootingTab.current : boxTab.current;
+      (launcher?.isConnected && launcher.getAttribute("aria-pressed") === null ? launcher : tab)?.focus();
+    });
+  };
   const [sort, setSort] = usePageValue("stats-sort", defaultRanking);
   const [view, setView] = usePageValue("stats-view", "");
+  const categoryBar = useRef<HTMLDivElement>(null);
   const [category, setCategory] = usePageValue("stats-category", "Game stats");
   const [selection, setScope] = usePageValue("stats-scope", "all");
   const [setup, setSetup] = usePageValue<{
@@ -190,6 +221,17 @@ export function Stats({
         )
       : null;
   const singleGame = selection.startsWith("game:");
+  const displayTotals = !singleGame && mode === "Totals";
+  const scopedGame = singleGame ? games.find(game => game.id === selection.slice(5)) : undefined;
+  const gameTitle = data?.games.find(game => game.id === scopedGame?.id)?.opponent ?? scopedGame?.opponent;
+  const gameDate = data?.games.find(game => game.id === scopedGame?.id)?.date ?? scopedGame?.date;
+  const gameMetadata = scopedGame && gameDate ? [
+    data?.games.find(game => game.id === scopedGame.id)?.finish_report?.status === "final" ? "Final" : "",
+    new Date(gameDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    GAME_TYPES[scopedGame.game_type],
+  ].filter(Boolean).join(" · ") : "";
+  const formatAverage = (key: string, value: number | null) =>
+    value == null ? "–" : key.endsWith("%") ? value.toFixed(1) + "%" : singleGame ? value : value.toFixed(1);
   const rows = (box?.rows ?? []).filter((row) => row.gamesPlayed > 0 || (singleGame && row.didNotPlay));
   const personalAverages = personal && !practice && rows.some(row => row.lines.length)
     ? playerAverages(rows.flatMap(row => row.lines)) : null;
@@ -202,6 +244,32 @@ export function Stats({
   ];
   const rankedAverages = rankedRows(averageRows.map(row => ({ ...row, averages: playerAverages(row.lines) })), sort,
     row => sort.key === "Games played" ? row.gamesPlayed : row.averages[sort.key as keyof typeof row.averages]?.value ?? null);
+  const teamAverages = useMemo(() => {
+    if (personal || practice || !data) return null;
+    const forGame = data.games.map(game => {
+      const entries = publishedBoxRows(selectResultGames(data, new Set([game.id])), roster)
+        .rows.flatMap(row => row.lines);
+      return withPra(boxFigures(entries));
+    });
+    const combined = withPra(boxFigures(publishedBoxRows(data, roster).rows.flatMap(row => row.lines)));
+    return { forGame, combined };
+  }, [data, personal, practice, roster]);
+  const teamAverage = (key: typeof columns[number]) => {
+    if (!teamAverages) return { value: null, count: 0 };
+    if (key.endsWith("%")) {
+      const value = teamAverages.combined[key as "FG%"];
+      const count = teamAverages.forGame.filter(game => game[key as "FG%"] != null).length;
+      return { value: value == null ? null : parseFloat(value), count };
+    }
+    const values = teamAverages.forGame.flatMap(game => {
+      const value = game[key as keyof typeof game];
+      return typeof value === "number" ? [value] : [];
+    });
+    return {
+      value: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
+      count: values.length,
+    };
+  };
   const profile = personal
     ? roster.find((p) => p.id.toLowerCase() === ownPlayer)
     : undefined;
@@ -243,39 +311,39 @@ export function Stats({
         }
       : null;
   const showingGame = !!(report && selectedGame);
+  const categoryControl = setup && (!personal || !!ownPlayer) && (
+    <div ref={categoryBar}>
+      <Tabs items={["Game stats", "Practice shot charts"]} label="Stats category" value={category} onChange={next => {
+        setCategory(next);
+        if (singleGame && next !== category)
+          requestAnimationFrame(() => categoryBar.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus());
+      }} />
+    </div>
+  );
   return (
-    <section className="team-stats">
+    <section className={"team-stats" + (singleGame && !practice ? " stats-single" : "")}>
+      <header className="stats-masthead">
+        {navigation}
+        {playerView && <Tabs label="Stats view" items={["Team stats", "My stats"]}
+          value={personal ? "My stats" : "Team stats"} onChange={next => {
+            if (next === (personal ? "My stats" : "Team stats")) return;
+            setDetail("");
+            setChartOpen(false);
+            setMode("Per game");
+            setView(next);
+          }} />}
+      </header>
       <div hidden={showingGame}>
-        <header className="stats-heading">
+        <div className="stats-heading">
           <div>
-            <h1>{!setup ? "Stats" : personal ? "My stats" : "Team stats"}</h1>
-            {personal && profile && <p>{profile.number && "#" + profile.number + " "}{profile.name}</p>}
+            {gameMetadata && !practice && <p className="stats-game-meta">{gameMetadata}</p>}
+            <h1>{!setup ? "Stats" : personal && profile ? <><span className="visually-hidden">My stats · </span>{profile.number && "#" + profile.number + " "}{profile.name}</>
+              : personal ? "My stats" : gameTitle && !practice ? "vs. " + gameTitle : "Team stats"}</h1>
           </div>
-          {playerView && <Tabs label="Stats view" items={["Team stats", "My stats"]}
-            value={personal ? "My stats" : "Team stats"} onChange={next => {
-              if (next === (personal ? "My stats" : "Team stats")) return;
-              setDetail("");
-              setScope("all");
-              setMode("Per game");
-              setView(next);
-            }} />}
-        </header>
-        {personalAverages && <section className="personal-totals" aria-label="My published per-game averages">
-          <p>Per-game averages for selected games</p>
-          <dl>{([["PTS","Points"], ["REB","Rebounds"], ["AST","Assists"]] as const).map(([key,label]) => {
-            const {value, count} = personalAverages[key];
-            return <div key={key}><dt>{label}</dt><dd>{value == null ? "Not entered" :
-              <>{value.toFixed(1)} <small>· {count} of {data?.games.length} {data?.games.length === 1 ? "game" : "games"}</small></>}</dd></div>;
-          })}</dl>
-        </section>}
-        {setup && (!personal || !!ownPlayer) && (
-          <Tabs items={["Game stats", "Practice shot charts"]} label="Stats category" value={category}
-            onChange={setCategory} />
-        )}
         {setup && !practice && games.length > 0 && (!personal || !!ownPlayer) && (
           <label className="field stats-scope">
-            Games included
-            <select
+            <span className={singleGame ? "visually-hidden" : undefined}>Games included</span>
+            <select aria-label="Games included"
               value={selection}
               onChange={(e) => {
                 setScope(e.target.value);
@@ -295,8 +363,11 @@ export function Stats({
                 </optgroup>
               )}
             </select>
+            {singleGame && <span className="stats-change-game" aria-hidden="true">Change game <span>⌄</span></span>}
           </label>
         )}
+        </div>
+        {(!singleGame || practice) && categoryControl}
         {setup && practice && (!personal || !!ownPlayer) ? (
           <PracticeShotCharts key={team + ":" + (personal ? ownPlayer : "team")} server={server} team={team}
             player={personal ? ownPlayer : undefined} roster={roster} onDenied={onDenied} />
@@ -313,35 +384,52 @@ export function Stats({
           <p>No game stats recorded yet.</p>
         ) : (
           <>
+            <div className={"stats-ledger" + (personal ? " is-personal" : "")}>
+            <div className="stats-book">
+            {personalAverages && <section className="personal-totals" aria-label="My published per-game averages">
+              <dl>{([["PTS", "Points"], ["REB", "Rebounds"], ["AST", "Assists"], ["PRA", "PRA"]] as const).map(([key, label]) => {
+                const { value, count } = personalAverages[key];
+                return <div key={key}><dt>{label}</dt><dd>{value == null ? "Not entered" : formatAverage(key, value)}
+                  {count > 0 && count < data.games.length && <small> · {count} of {data.games.length} games</small>}</dd></div>;
+              })}</dl>
+            </section>}
+            {!personal && <div className="stats-book-tabs" role="group" aria-label="Stats display">
+              <button type="button" ref={boxTab} aria-pressed={!chartOpen && averageView !== "Shooting"} onClick={() => { setChartOpen(false); setAverageView("Player stats"); }}>Box score</button>
+              <button type="button" ref={shootingTab} aria-pressed={!chartOpen && averageView === "Shooting"} onClick={() => { setChartOpen(false); setAverageView("Shooting"); }}>Shooting</button>
+              <button type="button" aria-pressed={chartOpen} onClick={event => openChart(event.currentTarget)}>Shot chart</button>
+            </div>}
+            <div hidden={!personal && chartOpen}>
             {averageRows.length ? (
               <>
-                <Tabs
+                {!singleGame && <Tabs
                   items={["Per game", "Totals"]}
                   label="Stat display"
                   value={mode}
                   onChange={setMode}
-                />
-                {mode === "Totals" ? (
+                />}
+                {displayTotals ? (
                   rows.length ? (
                     <GameBoxScore
                       rows={rows}
                       teamLabel={personal ? "Player total" : "Team"}
                       showHeading={false}
+                      columns={!personal ? averageView === "Shooting" ? "shooting" : "box" : undefined}
+                      onViewShots={!personal ? (id, button) => openChart(button, id) : undefined}
                     />
                   ) : (
                     <p>No recorded totals yet.</p>
                   )
                 ) : (
                   <>
-                    <div className="box-switch" role="group" aria-label="Per-game columns">
+                    {personal && <div className="box-switch" role="group" aria-label="Per-game columns">
                       {["Player stats", "Shooting"].map(label => <button key={label} type="button" aria-pressed={label === averageView}
                         onClick={() => setAverageView(label)}>{label}</button>)}
-                    </div>
-                    <Scroller label="Player per-game averages">
+                    </div>}
+                    <Scroller label={singleGame ? "Player box score" : "Player per-game averages"} showControls={!singleGame}>
                       <table>
                         <thead>
                           <tr>
-                            {["Player", "Games played", ...columns].map(key =>
+                            {["Player", ...(singleGame ? [] : ["Games played"]), ...columns].map(key =>
                               <StatHeader key={key} label={key} sort={sort} change={setSort} />
                             )}
                           </tr>
@@ -350,13 +438,16 @@ export function Stats({
                           {rankedAverages.map((row) => {
                             return (
                               <tr key={row.id}>
-                                <th scope="row">{row.name}</th>
-                                <td>{row.didNotPlay ? "DNP" : row.gamesPlayed}</td>
-                                {columns.map((k) => {
+                                <th scope="row">{personal ? row.name : <button type="button" aria-label={"View " + row.name + " shots"}
+                                  onClick={event => openChart(event.currentTarget, row.id)}>
+                                  {row.number && <span>#{row.number}</span>}<span className="stats-roster-name">{row.name}</span>
+                                </button>}</th>
+                                {!singleGame && <td>{row.didNotPlay ? "DNP" : row.gamesPlayed}</td>}
+                                {singleGame && row.didNotPlay ? <td colSpan={columns.length}>Did not play (DNP)</td> : columns.map((k) => {
                                   const { value, count } = row.averages[k];
                                   return (
                                     <td key={k}>
-                                      {value == null ? "–" : value.toFixed(1) + (k.endsWith("%") ? "%" : "")}
+                                      {formatAverage(k, value)}
                                       {count > 0 && count < row.gamesPlayed && (
                                           <small> ({count}g)</small>
                                         )}
@@ -367,12 +458,20 @@ export function Stats({
                             );
                           })}
                         </tbody>
+                        {teamAverages && <tfoot className="stats-average-footer"><tr>
+                          <th scope="row">Team</th>{!singleGame && <td>{data.games.length}</td>}
+                          {columns.map(key => {
+                            const { value, count } = teamAverage(key);
+                            return <td key={key}>{formatAverage(key, value)}
+                              {count > 0 && count < data.games.length && <small> ({count}g)</small>}
+                            </td>;
+                          })}
+                        </tr></tfoot>}
                       </table>
                     </Scroller>
-                    <p className="muted">
-                      {averageView === "Shooting" ? "Percentages use combined attempts." : "PRA = points + rebounds + assists."} Each average uses games with that stat recorded. A smaller
-                      game count appears beside the average. A dash means no
-                      entry.
+                    <p className="muted stats-table-note">
+                      {averageView === "Shooting" ? "Percentages use combined attempts." : "PRA = points + rebounds + assists."}
+                      {!singleGame && " Each average uses games with that stat recorded. A smaller game count appears beside the average."}
                     </p>
                   </>
                 )}
@@ -392,15 +491,30 @@ export function Stats({
                 be partial.
               </p>
             )}
+            </div>
+            </div>
+            <div className="stats-chart-pane" hidden={!personal && !chartOpen}>
+              {!personal && <div className="stats-chart-return">
+                <button type="button" onClick={closeChart}>← Back to {averageView === "Shooting" ? "shooting" : "box score"}</button>
+                <span>{gameTitle ? "vs. " + gameTitle : selection === "all" ? "All Games" : "All Games + Scrimmages"}</span>
+              </div>}
+              <StatsCourt
+                key={selection + view}
+                data={data}
+                roster={roster}
+                headingRef={chartHeading}
+                shooter={chartShooter}
+                setShooter={setChartShooter}
+                counts={personal ? undefined : rows}
+                teamCount={teamAverage}
+                perGame={!singleGame && mode === "Per game"}
+                player={personal ? ownPlayer : undefined}
+              />
+            </div>
+            </div>
             {!playerView && <StatsCsvExport server={server} team={team} scope={selection}
               includedGameIds={includedGameIds} roster={roster} onDenied={onDenied} />}
             <StatTrends key={"trends:" + selection + ":" + view} data={data} roster={roster} player={personal ? ownPlayer : undefined} />
-            <StatsCourt
-              key={selection + view}
-              data={data}
-              roster={roster}
-              player={personal ? (ownPlayer ?? undefined) : undefined}
-            />
             {personalGames.length > 0 && (
               <section>
                 <h2>Recent games</h2>
@@ -423,6 +537,7 @@ export function Stats({
             )}
           </>
         )}
+        {singleGame && !practice && categoryControl}
       </div>
       {report && selectedGame && ownPlayer && (
         <section>
@@ -448,8 +563,20 @@ function StatsCourt({
   data,
   roster,
   player,
+  headingRef,
+  counts,
+  perGame = false,
+  teamCount,
+  shooter = "ours",
+  setShooter,
 }: {
   detail?: boolean;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  shooter?: string;
+  setShooter?: (shooter: string) => void;
+  counts?: ReturnType<typeof publishedBoxRows>["rows"];
+  perGame?: boolean;
+  teamCount?: (key: "PTS" | "REB" | "AST" | "PRA") => { value: number | null; count: number };
   data: Results;
   roster: Player[];
   player?: string;
@@ -457,7 +584,6 @@ function StatsCourt({
   const court = detail ? "detail-court" : "stats-court";
   const scope = player ?? "team";
   const [choices, setChoices] = usePageValue<Record<string, string>>(court + "-charts", {}, scope);
-  const [shooter, setWho] = usePageValue(court + "-shooter", "ours", scope);
   const who = player ?? shooter;
   const [value, setValue] = usePageValue(court + "-value", "all", scope);
   const [outcome, setOutcome] = usePageValue(court + "-outcome", "all", scope);
@@ -483,13 +609,16 @@ function StatsCourt({
       )
       .map((e) => ({ ...e, id: c.id + ":" + e.id, game: data.games.find(g => g.id === c.game_id), shooter: players.get(e.playerID?.toLowerCase() ?? "") })),
   );
+  const lines = counts?.filter(row => who === "ours" || row.id === who).flatMap(row => row.lines) ?? [];
+  const figures = withPra(boxFigures(lines));
+  const averages = playerAverages(lines);
   const made = shots.filter((s) => s.made).length;
   const visible = shots.filter(
     (s) => outcome === "all" || s.made === (outcome === "makes"),
   );
   return (
     <section>
-      <h2>Shot chart</h2>
+      <h2 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Shot chart</h2>
       {!data.charts.length ? (
         <p>No shot charts for these games yet.</p>
       ) : (
@@ -521,7 +650,7 @@ function StatsCourt({
             {!player && (
               <label className="field">
                 Shooter
-                <select value={who} onChange={(e) => setWho(e.target.value)}>
+                <select value={who} onChange={(e) => setShooter?.(e.target.value)}>
                   <option value="ours">Our team</option>
                   <option value="opponent">Opponent</option>
                   {Array.from(players, ([id, name]) => (
@@ -552,6 +681,15 @@ function StatsCourt({
               </select>
             </label>
           </div>
+          {!!lines.length && <dl className="courtside-metrics" aria-label={perGame ? "Per-game averages" : "Recorded stats"}>
+            {(["PTS", "REB", "AST", "PRA"] as const).map(key => {
+              const average = who === "ours" ? teamCount?.(key) : averages[key];
+              const value = perGame ? average?.value : figures[key];
+              return <div key={key}><dt>{key}</dt><dd>{value == null ? "–" : perGame ? value.toFixed(1) : value}
+                {perGame && average && average.count > 0 && average.count < data.games.length && <small> ({average.count}g)</small>}
+              </dd></div>;
+            })}
+          </dl>}
           <figure className="published-court">
             <figcaption aria-live="polite">
               <strong>

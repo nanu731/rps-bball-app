@@ -41,14 +41,19 @@ export function GameBoxScore({
   rows,
   teamLabel = "Team",
   showHeading = true,
+  columns,
+  onViewShots,
   totals = boxFigures(rows.flatMap(p => p.lines)),
 }: {
   rows: { id: string; name: string; number?: string; lines: StatLine[]; didNotPlay?: boolean }[];
   teamLabel?: string;
   showHeading?: boolean;
+  columns?: "box" | "shooting";
+  onViewShots?: (id: string, button: HTMLButtonElement) => void;
   totals?: ReturnType<typeof boxFigures>;
 }) {
-  const [shooting, setShooting] = useState(false);
+  const [shootingChoice, setShooting] = useState(false);
+  const shooting = columns ? columns === "shooting" : shootingChoice;
   const [sort, setSort] = useState(defaultRanking);
   const summary = withPra(totals);
   const keys: (keyof typeof summary)[] = shooting
@@ -73,7 +78,7 @@ export function GameBoxScore({
           </div>
         ))}
       </dl>
-      <div className="box-switch" role="group" aria-label="Box score columns">
+      {!columns && <div className="box-switch" role="group" aria-label="Box score columns">
         <button
           type="button"
           aria-pressed={!shooting}
@@ -88,7 +93,7 @@ export function GameBoxScore({
         >
           Shooting
         </button>
-      </div>
+      </div>}
       <Scroller label="Player box score">
         <table>
           <thead>
@@ -109,13 +114,15 @@ export function GameBoxScore({
           <tbody>
             {ordered.map((p) => {
               const s = p.figures;
+              const identity = <span className="box-identity">
+                <span className="box-jersey">{p.number ? "#" + p.number : p.name.trim().slice(0, 1)}</span>
+                <span>{p.name}</span>
+              </span>;
               return (
                 <tr key={p.id}>
                   <th scope="row">
-                    <span className="box-identity">
-                      <span className="box-jersey">{p.number ? "#" + p.number : p.name.trim().slice(0, 1)}</span>
-                      <span>{p.name}</span>
-                    </span>
+                    {onViewShots ? <button type="button" aria-label={"View " + p.name + " shots"}
+                      onClick={event => onViewShots(p.id, event.currentTarget)}>{identity}</button> : identity}
                   </th>
                   {p.didNotPlay ? (
                     <td colSpan={keys.length}>Did not play (DNP)</td>
