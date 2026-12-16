@@ -300,7 +300,7 @@ export function CaptureEntry({
                         if (event.key !== "Enter") return;
                         event.preventDefault();
                         const exact = shooters.filter((p) => p.number === quickJersey.trim());
-                        if (exact.length === 1) { chooseShooter(exact[0]); setQuickJersey(""); }
+                        if (exact.length === 1) { chooseTeam("ours"); chooseShooter(exact[0]); setQuickJersey(""); }
                         else setIssue(exact.length > 1 ? "More than one player has this jersey. Select the player by name." : "No player has that jersey.");
                       }} />
                   </label>}

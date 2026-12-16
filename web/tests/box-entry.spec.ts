@@ -577,6 +577,14 @@ test("Rail corrects a recent play independently of opponent Undo and resumes mat
   await expect(opponent).toHaveText("3");
   await button(page, "Undo opponent 3P make").click();
   await expect(opponent).toHaveText("0");
+  const opponentDraft = () => page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem("test-only-rail-draft")!).opponentBox);
+  expect(await opponentDraft()).toEqual({});
+  await button(page, "Record opponent 2P make").click();
+  await recent.getByRole("button", { name: /opponent 2P make/i }).click();
+  await dialog.getByRole("button", { name: "Remove entry" }).click();
+  expect(await opponentDraft()).toEqual({});
+  await expect(opponent).toHaveText("0");
   await expect(team).toHaveText("5");
   await button(page, "Undo correction to 3P make for TEST ONLY Player A").click();
   await expect(team).toHaveText("4");

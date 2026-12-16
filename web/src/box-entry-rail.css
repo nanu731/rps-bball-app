@@ -93,14 +93,21 @@
 
 @container (min-width: 17rem) and (max-width: 31rem) {
   .box-rail .quick-slip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
-  .box-rail .quick-receipt-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; }
-  .box-rail .quick-receipt-actions:has(.primary) > button:not(.primary) { width: 12rem; min-height: 60px; }
+  .box-rail .quick-receipt-actions { display: grid; justify-items: end; gap: .25rem; }
+  .box-rail .quick-slip:has(.primary) { grid-template-columns: minmax(0, 1fr); }
+  .box-rail .quick-receipt-actions:has(.primary) {
+    grid-template-columns: 1fr auto;
+    align-items: stretch;
+    justify-items: stretch;
+  }
+  .box-rail .quick-receipt-actions > span { grid-column: 1 / -1; }
 }
 @container (min-width: 18rem) {
   .box-rail .quick-shooters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container (min-width: 31rem) {
   .box-rail .quick-shooters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .box-rail .quick-receipt-actions:has(.primary) > button:not(.primary) { width: 12rem; min-height: 60px; }
 }
 @container (min-width: 43rem) {
   .box-rail.with-opponent > .quick-controls {
@@ -113,7 +120,7 @@
     grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(9rem, .57fr);
     grid-template-areas: "roster roster plays" "player opponent plays" "receipt receipt receipt" "tape tape tape";
   }
-  .box-rail .player-line dl { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .box-rail .player-line dl { grid-template-columns: repeat(9, minmax(0, 1fr)) repeat(3, minmax(3.65rem, 1.5fr)); }
   .box-rail.with-opponent .box-rail-plays {
     align-self: stretch;
     border-block-start: 0;
@@ -126,4 +133,4 @@
   .box-rail .quick-other-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .box-rail .quick-receipt-actions > .primary { align-self: stretch; align-items: center; }
-.box-rail { scroll-margin-top: 3.5rem; }
+.team-hub .box-rail { scroll-margin-top: 3.5rem; }

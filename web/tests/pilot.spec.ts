@@ -30,11 +30,13 @@ test("repair three attempts with unknown makes inline before recording the next 
   await expect(button("Set makes")).toBeDisabled();
   await makes.fill("0");
   await button("Set makes").click();
-  await expect(page.getByText("0 made · 3 attempted", { exact: true })).toBeVisible();
+  const twos = page.locator(".quick-shot-totals").first();
+  await expect(twos.getByText("0/3", { exact: true })).toBeVisible();
+  expect(await twos.ariaSnapshot()).toContain("Twos: 0 made · 3 attempted");
   await button("Record 2P make").click();
-  await expect(page.getByText("1 made · 4 attempted", { exact: true })).toBeVisible();
+  await expect(twos.getByText("1/4", { exact: true })).toBeVisible();
   await button("Record 2P miss").click();
-  await expect(page.getByText("1 made · 5 attempted", { exact: true })).toBeVisible();
+  await expect(twos.getByText("1/5", { exact: true })).toBeVisible();
   await button("Undo 2P miss for TEST ONLY Player A").click();
   await button("Save in this browser").click();
   await expect(page.getByText("Sample data saved in this browser only.")).toBeVisible();
@@ -44,7 +46,7 @@ test("repair three attempts with unknown makes inline before recording the next 
   await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
   await button("Record box score").click();
   await button("Quick entry").click();
-  await expect(page.getByText("1 made · 4 attempted", { exact: true })).toBeVisible();
+  await expect(twos.getByText("1/4", { exact: true })).toBeVisible();
 });
 
 test("practice timeline entry, save/reopen and plan PDF", async ({ page }) => {
@@ -1398,15 +1400,16 @@ test("team results, recording, roster and saved plan sharing", async ({
   await expect(
     page.getByText("Last: Test Player · Make · Right elbow", { exact: true }),
   ).toBeVisible();
-  expect((await saveHoop.boundingBox())!.y).toBeLessThan((await make.boundingBox())!.y);
+  await expect(page.locator(".turn-receipt")).toContainText("Save hoop to practice");
+  await expect(saveHoop).toBeEnabled();
+  await expect(saveHoop).toBeInViewport();
   await saveHoop.click();
   await expect(
     page.getByText("Recover hoop entries", { exact: true }),
   ).toBeVisible();
   const checkHoop = page.getByRole("button", { name: "Check hoop save", exact: true });
-  const bounds = await checkHoop.boundingBox();
-  const shootBounds = await make.boundingBox();
-  expect(bounds!.y).toBeLessThan(shootBounds!.y);
+  await expect(checkHoop).toBeEnabled();
+  await expect(checkHoop).toBeInViewport();
   await checkHoop.click();
   await expect(
     page.getByText(hoopLabel + " saved to practice.", { exact: true }),

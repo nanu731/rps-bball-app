@@ -751,7 +751,7 @@ function BoxEntryEditor({
   quickGame,
 }: BoxEntryProps) {
   const [mode, setMode] = useState(() =>
-    Object.values(manual.box).some((row) =>
+    !quickGame.opponentEntry && Object.values(manual.box).some((row) =>
       Object.values(row).some((value) => value !== ""),
     )
       ? "Single player"
@@ -892,7 +892,8 @@ function BoxEntryEditor({
     const undoTarget = active?.correction ? active.latest : active?.plays.at(-1);
     if (!active || !undoTarget) return;
     const box = active.correction?.box ?? withRow(isOpponent ? opponentRows : manual.box, undoTarget.player, undoTarget.before);
-    if (isOpponent) onChange({ ...manual, opponentBox: box[opponent] });
+    // An omitted opponent line keeps the last published score. An empty line clears it.
+    if (isOpponent) onChange({ ...manual, opponentBox: box[opponent] ?? {} });
     else onChange({ ...manual, box });
     const score = isOpponent ? scoreOpponent : courtShooting ? () => total : scoreFor;
     saveHistory(isOpponent, {
@@ -918,7 +919,7 @@ function BoxEntryEditor({
     const box = isOpponent ? opponentRows : manual.box;
     const result = revisePlay(active, box, target, replacement, isOpponent ? scoreOpponent : courtShooting ? () => total : scoreFor);
     if (!result) return false;
-    if (isOpponent) onChange({ ...manual, opponentBox: result.box[opponent] });
+    if (isOpponent) onChange({ ...manual, opponentBox: result.box[opponent] ?? {} });
     else onChange({ ...manual, box: result.box });
     saveHistory(isOpponent, { ...active, box: boxSignature(result.box), plays: result.plays,
       courtTotal: isOpponent ? undefined : courtTotal,
