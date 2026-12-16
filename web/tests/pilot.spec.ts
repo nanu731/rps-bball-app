@@ -1193,8 +1193,9 @@ test("team results, recording, roster and saved plan sharing", async ({
   ).toHaveCount(0);
 
   await goToTeamPage(page, "Games");
-  const nav = page.getByRole("navigation", {name: "Team section"});
+  const nav = await openTeamMenu(page);
   await expect(nav.getByRole("button")).toHaveText([...teamSections]);
+  await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"Record stats",exact:true}).click();
   resultFails = false;
   officialShooting = false;

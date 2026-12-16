@@ -1120,9 +1120,8 @@ function SharedTeam({
     [adminReceipt, setAdminReceipt] = useState("");
   const playing = roster.map(player => player.id).filter(id => !unavailable.includes(id));
   const [menuOpen, setMenuOpen] = useState(false);
-  const statsMenu = useRef<HTMLDialogElement>(null);
-  const statsMenuButton = useRef<HTMLButtonElement>(null);
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const teamMenu = useRef<HTMLDialogElement>(null);
+  const teamMenuButton = useRef<HTMLButtonElement>(null);
   const mainContent = useRef<HTMLDivElement>(null);
   const followedLink = useRef("");
   const assignmentKey = `teamstats-assignment-notices:${server.namespace}:${actor}:${team.id}`;
@@ -1675,15 +1674,12 @@ function SharedTeam({
     window.scrollTo(0, scrollPositions.current.get(section) ?? 0);
     if (focusSection.current) {
       focusSection.current = false;
-      const target = section === "Stats" && scrollPositions.current.has(section) ? statsMenuButton.current : mainContent.current;
+      const target = section === "Stats" && scrollPositions.current.has(section) ? teamMenuButton.current : mainContent.current;
       target?.focus({preventScroll:true});
     }
   }, [section]);
   const navigate = async (next: string) => {
-    if (section === "Stats" && next === "Stats" && statsMenu.current?.open) {
-      statsMenu.current.close();
-      return true;
-    }
+    teamMenu.current?.close();
     if (section !== next || (next === "Published results" && chartGame)) {
       if (!(await navigationGuard.current())) return false;
       setChartGame(null);
@@ -1692,7 +1688,6 @@ function SharedTeam({
       setManage(false); setShowRequests(false); setRequestedApplicants(null);
       focusSection.current = section !== next;
       scrollPositions.current.set(section, window.scrollY);
-      statsMenu.current?.close();
       if (next === "Game stats") { setGame(null); setGameShortcut(null); }
       setSection(next);
       if (readTeamLink(location.hash) || location.hash === "#access-requests") {
@@ -1775,6 +1770,14 @@ function SharedTeam({
     </section>
   ) : null;
   const onStats = !!access && section === "Stats";
+  const teamNavigation = <div className="stats-nav">
+    <button ref={teamMenuButton} type="button" aria-haspopup="dialog" aria-controls="stats-team-menu"
+      aria-expanded={menuOpen} onClick={() => { teamMenu.current?.showModal(); setMenuOpen(true); }}>
+      <Icon name="menu" />Menu
+    </button>
+    <button type="button" className="stats-brand" aria-label="TeamStats home, Announcements"
+      onClick={() => void navigate("Announcements")}>TeamStats</button>
+  </div>;
   const menuLinks = <>
     <nav aria-label="Team section">{destinations.map(([value, label, icon]) => navButton(value, label, icon))}</nav>
     <nav aria-label="Team preferences">{navButton("Settings", "Settings", "settings")}</nav>
@@ -1782,36 +1785,23 @@ function SharedTeam({
   </>;
   return (
     <PageMemory.Provider value={pageMemory}><section className={access ? "shared-team team-hub" + (onStats ? " courtside-hub" : "") : "shared-team"}>
-      {onStats && <dialog ref={statsMenu} id="stats-team-menu" className="stats-team-menu" aria-label="Team menu"
+      {access && <dialog onClose={() => setMenuOpen(false)} ref={teamMenu} id="stats-team-menu" className="stats-team-menu" aria-label="Team menu"
         onClick={event => {
           const bounds = event.currentTarget.getBoundingClientRect();
           if (event.target === event.currentTarget && event.clientX >= bounds.right) event.currentTarget.close();
         }}>
-        <div className="stats-menu-heading"><strong>TeamStats</strong>
-          <button type="button" autoFocus aria-label="Close menu" onClick={() => statsMenu.current?.close()}>×</button>
+        <div className="stats-menu-heading"><button type="button" autoFocus aria-label="Close menu" onClick={() => teamMenu.current?.close()}>×</button>
+          <a className="menu-home" href={location.pathname} aria-label="Rutgers Prep Basketball — Announcements"
+            onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              void navigate("Announcements");
+            }}><TeamLogo /> TeamStats</a>
         </div>
         <div className="rail-menu">{menuLinks}</div>
       </dialog>}
-      {access && !onStats && <aside className="team-rail" onKeyDown={(event) => {
-        if (event.key === "Escape" && menuOpen) { setMenuOpen(false); menuButton.current?.focus(); }
-      }}>
-        <div className="rail-head"><a className="rail-brand" href={location.pathname} aria-label="Rutgers Prep Basketball — Announcements"
-          onClick={event => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            void navigate("Announcements");
-          }}>
-          <TeamLogo />
-          <span><strong>Rutgers Prep</strong><small>Basketball</small></span>
-        </a>
-        <button ref={menuButton} type="button" className="rail-toggle" aria-expanded={menuOpen}
-          aria-controls="team-menu" onClick={() => setMenuOpen(!menuOpen)}><Icon name="menu" />Menu</button></div>
-        <div id="team-menu" className={"rail-menu" + (menuOpen ? " is-open" : "")}>
-          {menuLinks}
-        </div>
-      </aside>}
       <div id="team-content" className="hub-content" role="group" aria-label={destinations.find(([value]) => value === currentPage)?.[1] ?? section} tabIndex={-1} ref={mainContent}>
-      {access && !onStats && <div className="hub-context">{team.name}</div>}
+      {access && !onStats && <header className="stats-masthead hub-context">{teamNavigation}<span>{team.name}</span></header>}
       {access && section === "Settings" && <div className="hub-utility"><h1>Settings</h1></div>}
       {access && section === "My profile" && <section className="hub-utility personal-profile">
         <h1>My profile</h1>
@@ -2207,13 +2197,7 @@ function SharedTeam({
         />
       ) : section === "Stats" && access ? (
         <Stats key={access.access_revision} server={server} team={team.id} actor={actor}
-          navigation={<div className="stats-nav">
-            <button ref={statsMenuButton} type="button" aria-haspopup="dialog" aria-controls="stats-team-menu" onClick={() => statsMenu.current?.showModal()}>
-              <Icon name="menu" />Menu
-            </button>
-            <button type="button" className="stats-brand" aria-label="TeamStats home, Announcements"
-              onClick={() => void navigate("Announcements")}>TeamStats</button>
-          </div>}
+          navigation={teamNavigation}
           isOwner={access.is_owner} games={games} activeRoster={roster}
           roster={Array.from(new Map([...revisions, ...roster].map(p => [p.id, p])).values())} onDenied={conceal} />
       ) : section === "Roster" && access ? (

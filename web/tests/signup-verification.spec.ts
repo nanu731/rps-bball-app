@@ -150,7 +150,7 @@ test("a returning signed applicant sees server-confirmed approval without return
     window.dispatchEvent(new Event("focus"));
   });
   await expect(page.getByText("The team server confirmed your access request was approved.")).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Team section" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to TeamStats" })).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-sign-in-flash", "no");
 });

@@ -198,6 +198,18 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
     await expect(stats.getByLabel("Games included")).toHaveCount(0);
     const brand = page.getByRole("button", { name: "TeamStats home, Announcements" });
     if (role === "manager") {
+      await page.emulateMedia({ colorScheme: "dark" });
+      for (const [preference, scheme] of [["Light", "light"], ["Dark", "dark"], ["Use device setting", "dark"]]) {
+        await goToTeamPage(page, "Settings");
+        await page.getByRole("radio", { name: preference, exact: true }).check();
+        await goToTeamPage(page, "Stats");
+        await expect(stats).toHaveCSS("color-scheme", scheme);
+        const drawer = await openTeamMenu(page);
+        await expect(drawer).toHaveCSS("color-scheme", scheme);
+        await page.keyboard.press("Escape");
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+      await expect(stats).toHaveCSS("color-scheme", "light");
       await brand.focus();
       await brand.press("Enter");
     } else {
