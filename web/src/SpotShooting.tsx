@@ -374,8 +374,9 @@ export function SpotShooting({
         ))) return;
         const o = records.find((o) => o.id === last?.id);
         if (o) {
-          if (append([withdraw(o)])) return;
-          setSpot("");
+          const problem = append([withdraw(o)]);
+          if (problem) { setMessage(problem); return; }
+          setSpot(last && shooter?.id === last.playerID && last.rotation === round ? last.spot : "");
           setMessage(`${lastShooter ?? "Player"} · ${last?.make ? "make" : "miss"} removed.`);
         }
       }}

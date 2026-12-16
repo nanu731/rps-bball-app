@@ -1461,12 +1461,12 @@ test("a signed recorder reopens their assigned practice hoop and sees one held c
   await expect(recorder.getByText(/Hoop 1.*1 change held on this tab/)).toBeVisible();
   const before = await make.boundingBox();
   await recorder.getByRole("button", { name: /Miss for .*Player A/ }).tap();
-  await expect(recorder.getByText("1 made · 1 missed")).toBeVisible();
+  await expect(recorder.getByText("1/2 this turn")).toBeVisible();
   expect(before).not.toBeNull();
   await recorder.touchscreen.tap(before!.x + before!.width / 2, before!.y + before!.height / 2);
-  await expect(recorder.getByText("2 made · 1 missed")).toBeVisible();
+  await expect(recorder.getByText("2/3 this turn")).toBeVisible();
   await recorder.getByRole("button", { name: /^Undo .*’s make$/ }).tap();
-  await expect(recorder.getByText("1 made · 1 missed")).toBeVisible();
+  await expect(recorder.getByText("1/2 this turn")).toBeVisible();
   await recorder.getByRole("button", { name: "Save hoop to practice" }).tap();
   await expect(recorder.getByText(/^Hoop 1.*saved to practice/)).toBeVisible();
   await recorder.getByRole("button", { name: "Back to practice", exact: true }).tap();
@@ -1604,8 +1604,9 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   const save = page.getByRole("button", { name: "Save hoop to practice", exact: true });
   const back = page.getByRole("button", { name: "Back to practice", exact: true });
   const spots = page.getByRole("group", { name: "Shooting location" });
-  const finishTurn = async (last: boolean) => {
-    await page.getByRole("button", { name: "Next shooter", exact: true }).click();
+  const finishTurn = async (last: boolean, empty = false) => {
+    await page.getByRole("button", { name: /^Finish rotation/ }).click();
+    if (empty) await page.getByRole("button", { name: "Skip turn", exact: true }).click();
     await page.getByRole("button", { name: last ? "Finish this hoop" : "Next rotation", exact: true }).click();
   };
   const perimeterRounds = ["Left corner three", "Left wing three", "Top of key three", "Right wing three", "Right corner three"];
@@ -1638,16 +1639,16 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await back.click();
   await recordAtHoop("25 minute shooting", 2).click();
   const nextRotation = page.getByRole("button", { name: "Next rotation", exact: true });
-  await expect(page.getByRole("button", { name: "Next shooter", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Next shooter", exact: true }).press("Enter");
+  await expect(page.getByRole("button", { name: "Finish rotation 1", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Finish rotation 1", exact: true }).press("Enter");
   await expect(nextRotation).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(make).toBeFocused();
   for (let index = 1; index < 8; index++) {
     const location = perimeterRounds[index - 3];
-    if (location) await expect(spots).toHaveText(location + " · 3PT");
+    if (location) await expect(spots).toHaveText("Next shot: " + location);
     await make.click();
-    if (location) await expect(spots).toHaveText(location + " · 3PT");
+    if (location) await expect(spots).toHaveText("Next shot: " + location);
     await miss.click();
     await finishTurn(index === 7);
   }
@@ -1662,7 +1663,7 @@ test("signed planned shooting keeps held work on its occurrence and publishes 12
   await page.getByRole("radio", { name: "Start from left side" }).check();
   await page.getByRole("button", { name: /^Start rotation 1/ }).click();
   await page.getByRole("button", { name: "Make for " + secondPlayer.name, exact: true }).click();
-  for (let index = 0; index < 8; index++) await finishTurn(index === 7);
+  for (let index = 0; index < 8; index++) await finishTurn(index === 7, index > 0);
   await expect(page.getByText("This hoop’s shots are confirmed for the practice report.", { exact: true })).toBeVisible();
   await back.click();
 
@@ -2075,7 +2076,7 @@ test("phone drill recovery preserves signed hoop shots and the previous shooter 
     await expect(button("Make for " + first.name)).toBeFocused();
     await button("Next shooter").tap();
     await button("Miss for " + last.name).tap();
-    await button("Next shooter").tap();
+    await button("Finish rotation 1").tap();
     await expect(page.getByRole("heading",{name:"Waiting for next rotation"})).toBeVisible();
     await button("Back to " + last.name).tap();
     await expect(button("Make for " + last.name)).toBeEnabled();

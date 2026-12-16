@@ -137,3 +137,18 @@ test.describe("iPhone starting side", () => {
     }
   }
 });
+
+test("Undo preserves a manual spot when correcting a miss", async ({ page, baseURL }) => {
+  await openFixture(page, baseURL, 25, 1);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.getByRole("checkbox", { name: /Avery/ }).check();
+  await page.getByRole("radio", { name: "Start from right side" }).check();
+  await button("Start rotation 1 from right").tap();
+  await button("Switch spot").tap();
+  await button("Miss for Avery").tap();
+  await button("Undo Avery’s miss").tap();
+  await expect(page.getByText("Next shot: Right short corner")).toBeVisible();
+  await button("Make for Avery").tap();
+  await page.reload();
+  await expect(page.getByText("Last: Avery · Make · Right short corner")).toBeVisible();
+});

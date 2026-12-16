@@ -237,7 +237,7 @@ export function CaptureEntry({
       <div className={shared ? "actions chart-score" : "actions"}>
         {shared && <>
           <strong>Shot chart <small>{s.date} · {s.title}</small></strong>
-          <div className="chart-points" aria-label="Points from chart entries">
+          <div className="chart-points" role="group" aria-label="Points from chart entries">
             Us <output>{score.ours} – {score.opponent}</output> Opp
           </div>
         </>}
@@ -251,7 +251,6 @@ export function CaptureEntry({
         </button>}
         {shared && <button type="button" onClick={() => review.current?.focus()}>Review</button>}
       </div>
-      {quarterEnd}
       {issue && <Notice error>{issue}</Notice>}
       <div className={shared && !correct ? "visually-hidden" : "section-heading"}>
         <h2 id={shared ? "active-chart-correction" : undefined} tabIndex={shared ? -1 : undefined}>
@@ -340,7 +339,7 @@ export function CaptureEntry({
               />
               <div className="court-commit">
                 {shared && <strong>{team === "opponent" ? "Opponent" :
-                  selected ? `#${selected.number} ${selected.name}` : "Choose a player"}</strong>}
+                  selected ? `#${selected.number} ${recorderName(selected.name, shooters)}` : "Choose a player"}</strong>}
                 {shared && <div className="chart-target">{point ? `${value} points · Location selected` : "Tap the court"}</div>}
                 {selectionNotice && <p className={shared ? "visually-hidden" : "capture-feedback"} role="status">{selectionNotice}</p>}
                 <fieldset className="entry-fields segmented" disabled={blocked}>
@@ -431,6 +430,7 @@ export function CaptureEntry({
                 </button>
                 {saveControl}
             </div>
+            {quarterEnd}
             {scratchKey && <details>
               <summary>Private scratch notes</summary>
               <p>Notes are held for this account on this tab.</p>
