@@ -216,3 +216,24 @@ test("Mendham and newer final reports fill blank counts only for players who pla
   assert.equal(figuresFor("2026-12-09")[0].figures.PRA, null);
   assert.deepEqual(records[0].values, { offensiveRebounds: 2 });
 });
+
+test("Quick Entry omits unused shot types without creating a false opponent score difference", () => {
+  const input = fixture();
+  input.chartFinished = false;
+  input.opponentBox = { twosMade: 1, twosAttempts: 1 };
+  input.boxRecords = [
+    { playerID: "a", values: { points: 4, twosMade: 2, twosMissed: 1 } },
+    { playerID: "b", values: { points: 3, threesMade: 1, threesMissed: 0 } },
+  ];
+  const partial = mergeGameFinish(input);
+  assert.equal(partial.totals.FG, "3/4");
+  assert.equal(boxFigures([partial.opponent!]).PTS, 2);
+  input.chartFinished = true;
+  const opponent = () => mergeGameFinish(input).discrepancies.filter(d => d.id === "opponent");
+  assert.deepEqual(opponent(), []);
+  input.opponentBox = { twosMade: 2, twosAttempts: 2 };
+  assert.ok(opponent().some(d => d.field === "points" && d.box === 4 && d.chart === 2));
+  input.chartFinished = false;
+  input.boxRecords[0].values = { points: 4, twosMade: 2 };
+  assert.equal(mergeGameFinish(input).totals.FG, null);
+});

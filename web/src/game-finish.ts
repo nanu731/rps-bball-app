@@ -57,6 +57,22 @@ for (const shot of BOX_SHOTS) {
   zeroShooting[shot.attempted] = 0;
 }
 
+// Quick Entry omits unused shot types. Only complete paired entries support a
+// subtotal. A missing denominator on an entered shot remains unknown.
+function enteredShooting(line: StatLine) {
+  const result = { ...line };
+  let entered = false;
+  for (const shot of BOX_SHOTS) {
+    if ([shot.made, shot.missed, shot.attempted].every(k => line[k] == null)) {
+      result[shot.made] = result[shot.missed] = 0;
+    } else if (line[shot.made] != null && (line[shot.missed] != null || line[shot.attempted] != null)) {
+      entered = true;
+    } else return line;
+  }
+  if (!entered || (line.points != null && Number(line.points) !== boxFigures([result]).PTS)) return line;
+  return result;
+}
+
 function shootingCounts(line: StatLine) {
   const counts: Record<string, number | null> = {};
   const read = (key: string) => count(String(line[key] ?? ""));
@@ -187,11 +203,11 @@ export function mergeGameFinish(input: GameFinishInput) {
       ? mergeLine(
           "opponent",
           "Opponent",
-          input.boxFinished ? (input.opponentBox ?? (shots.opponent ? {} : undefined)) : undefined,
+          input.boxFinished ? (input.opponentBox ? enteredShooting(input.opponentBox) : shots.opponent ? {} : undefined) : undefined,
           input.chartFinished ? (shots.opponent ?? zeroShooting) : undefined,
         )
       : null;
-  const totals = boxFigures(rows.flatMap((row) => row.lines), true);
+  const totals = boxFigures(rows.flatMap((row) => input.chartFinished ? row.lines : row.lines.map(enteredShooting)), true);
   if (input.chartFinished) {
     const teamLines = Object.entries(shots)
       .filter(([id]) => id !== "opponent")
