@@ -3,6 +3,8 @@ import { confirmAction } from "./Dialog.tsx";
 import type { Game, CoreServer } from "./server.ts";
 import type { Manual, Player } from "./domain.ts";
 import type { GameSeats } from "./GameAssignments.tsx";
+import { mergeGameFinish, type GameFinishInput } from "./game-finish.ts";
+import { boxFigures } from "./box-score.ts";
 import { teamScore } from "./BoxEntry.tsx";
 import {
   breakdown,
@@ -43,47 +45,96 @@ export function useLiveBox(
   scope: Scope,
   players: Player[],
   seat: number | null,
+  actor: string,
 ) {
   const [issue, setIssue] = useState(false);
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const pending = useRef<{ before: Pair; score: Pair; seat: number }[]>([]);
-  const active = useRef(true);
+  type Update = { before: Pair; score: Pair; playId?: string; seat: number };
+  const key =
+    "teamstats-pm-feed:" +
+    [scope.server.namespace, actor, scope.team, scope.game, seat].join(":");
+  const pending = useRef<Update[]>([]);
+  const paused = useRef(false);
+  const sending = useRef(false);
+  const generation = useRef(0);
   useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-    };
-  }, []);
-  const pump = () => {
-    const epoch = scope.server.epoch;
-    queue.current = queue.current.then(async () => {
-      while (pending.current.length && scope.server.epoch === epoch) {
-        try {
-          await rpc(scope, "score", pending.current[0]);
-          pending.current.shift();
-        } catch {
-          if (active.current) setIssue(true);
-          return;
-        }
+    pending.current = [];
+    paused.current = false;
+    sending.current = false;
+    setIssue(false);
+    if (seat === null) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+      if (
+        Array.isArray(saved) &&
+        saved.length &&
+        saved.every((x) => x?.seat === seat)
+      ) {
+        pending.current = saved;
+        paused.current = true;
+        setIssue(true);
       }
-      if (active.current) setIssue(false);
-    });
-  };
+    } catch {
+      /* The ordinary box score backup is independent. */
+    }
+    return () => {
+      generation.current++;
+    };
+  }, [key, seat]);
+  function persist() {
+    try {
+      if (pending.current.length)
+        sessionStorage.setItem(key, JSON.stringify(pending.current));
+      else sessionStorage.removeItem(key);
+    } catch {
+      /* Keep the queue in memory while the recorder is open. */
+    }
+  }
+  async function pump() {
+    if (sending.current || paused.current) return;
+    const current = generation.current;
+    const epoch = scope.server.epoch;
+    sending.current = true;
+    try {
+      while (pending.current.length && scope.server.epoch === epoch) {
+        await rpc(scope, "score", pending.current[0]);
+        if (current !== generation.current) return;
+        pending.current.shift();
+        persist();
+      }
+      setIssue(pending.current.length > 0);
+    } catch {
+      if (current === generation.current) {
+        paused.current = true;
+        setIssue(true);
+      }
+    } finally {
+      if (current === generation.current) sending.current = false;
+    }
+  }
   return {
     issue,
-    retry: pump,
-    update: (prev: Manual, next: Manual) => {
+    retry: () => {
+      paused.current = false;
+      void pump();
+    },
+    update: (prev: Manual, next: Manual, playId?: string) => {
       if (seat === null) return;
       const before = boxPoints(prev, players, teamScore),
         score = boxPoints(next, players, teamScore);
-      if (!before || !score || scoreText(before) === scoreText(score)) return;
-      pending.current.push({ seat, before, score });
-      pump();
+      if (
+        !before ||
+        !score ||
+        (!playId && scoreText(before) === scoreText(score))
+      )
+        return;
+      pending.current.push({ seat, before, score, playId });
+      persist();
+      void pump();
     },
   };
 }
 
-function useTracking(scope: Scope, live: boolean) {
+function useTracking(scope: Scope, live: boolean, report = false) {
   const [data, setData] = useState<Tracking | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -96,7 +147,10 @@ function useTracking(scope: Scope, live: boolean) {
     const n = ++request.current;
     try {
       const result = await rpc(scope);
-      if (request.current === n) setData(result);
+      if (request.current === n) {
+        setData(result);
+        setError((old) => (old.startsWith("Could not check") ? "" : old));
+      }
     } catch {
       if (n === request.current)
         setError("Could not check the live score. Refresh before continuing.");
@@ -106,17 +160,21 @@ function useTracking(scope: Scope, live: boolean) {
   }
   useEffect(() => {
     void read();
-    const timer = live
-      ? setInterval(() => {
-          if (!document.hidden) void read();
-        }, 1400)
-      : undefined;
+    const timer =
+      live || report
+        ? setInterval(
+            () => {
+              if (!document.hidden) void read();
+            },
+            live ? 1400 : 15000,
+          )
+        : undefined;
     return () => {
       clearInterval(timer);
       request.current++;
       reading.current = false;
     };
-  }, [scope.game, scope.team, scope.server, live]);
+  }, [scope.game, scope.team, scope.server, live, report]);
   async function save(action: string, input: object) {
     if (!data || saving.current) return false;
     const n = ++request.current;
@@ -168,7 +226,10 @@ export function PlusMinusStation(props: Props) {
   const { data, busy, error, refresh, save } = useTracking(props, open);
   const mine = data?.holder === actor && data.eligible;
   useEffect(() => {
-    if (data) setManager(data.holder ?? "");
+    if (data) {
+      setManager(data.holder ?? "");
+      if (data.holder !== actor) setOpen(false);
+    }
   }, [data?.holder]);
   useEffect(() => {
     onActive(!!(open && mine && !data?.finished));
@@ -190,10 +251,12 @@ export function PlusMinusStation(props: Props) {
         (data.finished ? (
           <>
             <p>Plus/minus finished</p>
-            <details>
-              <summary>View plus/minus report</summary>
-              <Report data={data} roster={players} />
-            </details>
+            {mine && data.runs.length > 0 && (
+              <details>
+                <summary>View plus/minus report</summary>
+                <Report data={data} roster={players} />
+              </details>
+            )}
           </>
         ) : (
           <>
@@ -265,19 +328,26 @@ export function PlusMinusStation(props: Props) {
     </fieldset>
   );
 }
-export function PlusMinusReport(
-  props: Scope & { roster: Player[]; official?: Pair },
-) {
-  const { data, error, refresh } = useTracking(props, false);
+export function PlusMinusReport(props: Scope & { input: GameFinishInput }) {
+  const { data, error, refresh } = useTracking(props, false, true);
   if (error)
     return (
       <p role="alert">
         Could not load plus/minus. <button onClick={refresh}>Try again</button>
       </p>
     );
-  return data?.finished && data.runs.length ? (
-    <Report data={data} roster={props.roster} official={props.official} />
-  ) : null;
+  if (!data?.finished || !data.runs.length) return null;
+  const { totals, opponent } = mergeGameFinish(props.input);
+  const them = opponent && boxFigures([opponent]).PTS;
+  return (
+    <Report
+      data={data}
+      roster={props.input.players}
+      official={
+        totals.PTS != null && them != null ? [totals.PTS, them] : undefined
+      }
+    />
+  );
 }
 function Report({
   data,

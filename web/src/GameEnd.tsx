@@ -220,7 +220,7 @@ function GameEndPanel({
         </button>
       )}
       {input && report && <GameFinishReport game={typeof game === "string" ? undefined : game} {...input} />}
-      {input && report?.started && <PlusMinusReport key={id+report.status} server={server} team={team} game={id} roster={input.players}/>}
+      {input && report?.started && <PlusMinusReport key={id+report.status} server={server} team={team} game={id} input={input}/>}
       {latest && (
         <div className="muted">
           <p>

@@ -3,7 +3,7 @@ import { recorderName } from "./player-label.ts";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { BoxShot, Manual, Player, Values } from "./domain.ts";
 import {
-  BOX_SHOTS as shots,
+  id as newPlayId, BOX_SHOTS as shots,
   count,
   enteredBoxMisses,
   rebound,
@@ -292,6 +292,7 @@ export type QuickGame = {
 };
 
 type QuickPlay = {
+  playId?: string;
   order: number;
   player: string;
   before: Values | undefined;
@@ -806,7 +807,7 @@ function Points({
 type BoxEntryProps = {
   manual: Manual;
   players: Player[];
-  onChange: (m: Manual) => void;
+  onChange: (m: Manual, playId?: string) => void;
   shared: boolean;
   courtShooting?: Record<string, Values>;
   onOpenChart: () => void;
@@ -916,9 +917,9 @@ function BoxEntryEditor({
       : [];
   });
 
-  function setValues(playerID: string, next: Values | undefined) {
+  function setValues(playerID: string, next: Values | undefined, playId?: string) {
     const box = withRow(manual.box, playerID, next);
-    onChange({ ...manual, box });
+    onChange({ ...manual, box }, playId);
     return box;
   }
 
@@ -929,10 +930,11 @@ function BoxEntryEditor({
     { awarded = 0, detail, correctsTotals = false }: QuickOutcome = {},
   ) {
     if (!next) return;
-    const box = setValues(p.id, next);
+    const playId = newPlayId();
+    const box = setValues(p.id, next, playId);
     const to = courtShooting ? total : scoreFor(box);
     const play = {
-      order: nextOrder(),
+      playId, order: nextOrder(),
       player: p.id,
       before: manual.box[p.id],
       after: next,
@@ -955,10 +957,10 @@ function BoxEntryEditor({
   function recordOpponent(next: Values, description: string) {
     const box = { [opponent]: next };
     const shot = shotActions.find(option => option.label === description)?.shot;
-    const play = { order: nextOrder(), player: opponent, before: manual.opponentBox, after: next,
+    const play = { playId: newPlayId(), order: nextOrder(), player: opponent, before: manual.opponentBox, after: next,
       description, detail: shot ? quickShotTotals(next, shot) : undefined,
       from: scoreOpponent(opponentRows), to: scoreOpponent(box), awarded: 0 };
-    onChange({ ...manual, opponentBox: next });
+    onChange({ ...manual, opponentBox: next }, play.playId);
     saveHistory(true, { box: boxSignature(box), roster: "", courtTotal: undefined,
       plays: [...(currentOpponent?.plays ?? []), play], latest: play });
   }
@@ -969,8 +971,8 @@ function BoxEntryEditor({
     if (!active || !undoTarget) return;
     const box = active.correction?.box ?? withRow(isOpponent ? opponentRows : manual.box, undoTarget.player, undoTarget.before);
     // An omitted opponent line keeps the last published score. An empty line clears it.
-    if (isOpponent) onChange({ ...manual, opponentBox: box[opponent] ?? {} });
-    else onChange({ ...manual, box });
+    if (isOpponent) onChange({ ...manual, opponentBox: box[opponent] ?? {} }, undoTarget.playId);
+    else onChange({ ...manual, box }, undoTarget.playId);
     const score = isOpponent ? scoreOpponent : courtShooting ? () => total : scoreFor;
     saveHistory(isOpponent, {
       ...active,
@@ -995,8 +997,8 @@ function BoxEntryEditor({
     const box = isOpponent ? opponentRows : manual.box;
     const result = revisePlay(active, box, target, replacement, isOpponent ? scoreOpponent : courtShooting ? () => total : scoreFor);
     if (!result) return false;
-    if (isOpponent) onChange({ ...manual, opponentBox: result.box[opponent] ?? {} });
-    else onChange({ ...manual, box: result.box });
+    if (isOpponent) onChange({ ...manual, opponentBox: result.box[opponent] ?? {} }, target.playId);
+    else onChange({ ...manual, box: result.box }, target.playId);
     saveHistory(isOpponent, { ...active, box: boxSignature(result.box), plays: result.plays,
       courtTotal: isOpponent ? undefined : courtTotal,
       latest: result.latest, correction: { box, plays: active.plays } });

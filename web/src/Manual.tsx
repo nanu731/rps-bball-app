@@ -17,7 +17,7 @@ export function ManualEntry({
 }: {
   manual: Manual;
   players: Player[];
-  onChange: (m: Manual) => void;
+  onChange: (m: Manual, playId?: string) => void;
   only?: string;
   shared?: boolean;
   courtShooting?: Record<string, Values>;

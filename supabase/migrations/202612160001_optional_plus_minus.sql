@@ -4,6 +4,7 @@ create table team_private.plus_minus (
   recorder uuid references auth.users(id) on delete set null,
   revision bigint not null default 0,
   score jsonb not null default '[0,0]',
+  play_indexes jsonb not null default '{}',
   plays jsonb not null default '[]',
   runs jsonb not null default '[]',
   finished boolean not null default false
@@ -32,6 +33,7 @@ declare
  actor uuid:=team_private.member_actor(p_team_id); g public.games; r team_private.plus_minus;
  eligible boolean:=team_private.game_seat_eligible(p_team_id,actor,'box');
  owner_ok boolean:=team_private.is_owner(p_team_id,actor);
+ play_key text; play_index int;
  holder uuid; delta int; i int; j int; n int; points int; prev int:=-1; run jsonb;
  incoming jsonb:=p_input->'score'; next_plays jsonb; available text[]; report jsonb;
 begin
@@ -71,13 +73,28 @@ begin
       exists (select 1 from jsonb_array_elements(incoming) v where jsonb_typeof(v)<>'number' or v::text !~ '^[0-9]{1,4}$') then
      raise exception 'Invalid score' using errcode='22023';
    end if;
-   if incoming=r.score then return 'true'; end if;
+   -- A later draft can never edit signed-off lineups. Compare against the
+   -- authoritative game report at display time, even if that report changes.
+   if r.finished then return 'true'; end if;
+   play_key:=(p_input->>'playId')::uuid::text;
+   play_index:=(r.play_indexes->>play_key)::int;
+   if incoming=r.score and (play_key is null or play_index is not null) then return 'true'; end if;
    if r.score is distinct from p_input->'before' then raise exception 'Stale score' using errcode='PT409'; end if;
    next_plays:=r.plays;
-   -- Keep stable indexes. An Undo across a substitution removes points from the original stint.
+   -- Reserve the position of every Quick Entry, including misses that may
+   -- later be changed to makes. Revisions keep the original substitution boundary.
+   if play_key is not null and play_index is null then
+     play_index:=jsonb_array_length(next_plays);
+     r.play_indexes:=r.play_indexes||jsonb_build_object(play_key,play_index);
+     next_plays:=next_plays||'[[0,0]]'::jsonb;
+   end if;
    for i in 0..1 loop
      delta:=(incoming->>i)::int-(r.score->>i)::int;
-     if delta>0 then
+     if play_index is not null then
+       points:=(next_plays->play_index->>i)::int+delta;
+       if points<0 then raise exception 'Reconcile score' using errcode='PT409'; end if;
+       next_plays:=jsonb_set(next_plays,array[play_index::text,i::text],to_jsonb(points));
+     elsif delta>0 then
        next_plays:=next_plays||jsonb_build_array(case when i=0 then jsonb_build_array(delta,0) else jsonb_build_array(0,delta) end);
      elsif delta<0 then
        for j in reverse jsonb_array_length(next_plays)-1..0 loop
@@ -90,11 +107,7 @@ begin
      end if;
    end loop;
    if jsonb_array_length(next_plays)>4096 then raise exception 'Review score' using errcode='22023'; end if;
-   -- Scoring after a manager signs off is a coverage gap, never credit the last five.
-   if r.finished and jsonb_array_length(next_plays)>jsonb_array_length(r.plays) and r.runs->-1->'five'<>'null' then
-     r.runs:=r.runs||jsonb_build_array(jsonb_build_object('at',jsonb_array_length(r.plays),'five',null,'adjust','[0,0]'::jsonb));
-   end if;
-   update team_private.plus_minus set score=incoming,plays=next_plays,runs=r.runs,revision=revision+1 where game_id=g.id;
+   update team_private.plus_minus set score=incoming,plays=next_plays,play_indexes=r.play_indexes,revision=revision+1 where game_id=g.id;
    return 'true';
  elsif p_action='save' then
    if r.recorder is distinct from actor or r.finished then raise exception 'Current tracker required' using errcode='42501'; end if;

@@ -2783,9 +2783,9 @@ function SharedGame({
     } else encodeRecords(held.manual, version.dataset_type, game.id, covered);
     return held.manual;
   }
-  const feed=useLiveBox({server,team:game.team_id,game:game.id},players,boxEpoch)
-  const buffer = (m: Manual) => {
-    if(rostered && kind==="box_scores" && boxAllowed && boxEpoch===seats?.box.revision) feed.update(manual,m)
+  const feed=useLiveBox({server,team:game.team_id,game:game.id},players,boxEpoch,actor)
+  const buffer = (m: Manual, playId?: string) => {
+    if(rostered && kind==="box_scores" && boxAllowed && boxEpoch===seats?.box.revision) feed.update(manual,m,playId)
     setManual(m);
     setMessage("");
     setDirty(true);
