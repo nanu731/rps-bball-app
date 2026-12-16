@@ -1,3 +1,4 @@
+import { PlusMinusReport } from "./PlusMinus.tsx";
 import { confirmAction } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { StatsCsvExport } from "./StatsCsvExport.tsx";
@@ -453,6 +454,7 @@ export function Results({
           <>
             {scope === "Game" && !player && data.games[0]?.finish_report?.started && (
               <details><summary>{data.games[0].finish_report.status === "final" ? "Coach report and shooting comparison" : "Partial coach report"}</summary>
+                <PlusMinusReport key={data.games[0].id} server={server} team={team} game={data.games[0].id} roster={roster}/>
                 <GameFinishReport game={data.games[0]} {...gameFinishInput(data.games[0].finish_report, roster, data.games[0].date)} />
               </details>
             )}

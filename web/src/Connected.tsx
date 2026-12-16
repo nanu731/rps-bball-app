@@ -1,3 +1,4 @@
+import { PlusMinusStation, useLiveBox } from "./PlusMinus.tsx";
 import { rosterLabels } from "./domain.ts";
 import { DialogBack, ActionDialog as ReceiptDialog } from "./Dialog.tsx";
 import { confirmAction } from "./Dialog.tsx";
@@ -2520,7 +2521,8 @@ function SharedGame({
   const [bufferFailed, setBufferFailed] = useState(false);
   const recordingBox = view === "Draft entry" && kind === "box_scores" && editing && boxAllowed &&
     access.can_propose_stats && (directSave || editing.status === "draft") && (dirty || !boxFinished);
-  const exitMessage = recordingBox ? (dirty && bufferFailed ? "These entries are only in memory. Save or download them before leaving." :
+  const [tracking,setTracking]=useState(false)
+  const exitMessage = tracking ? "Leave plus/minus? Only confirmed substitutions are saved." : recordingBox ? (dirty && bufferFailed ? "These entries are only in memory. Save or download them before leaving." :
     uncertain ? "Your save is unconfirmed. Return to this game to check its status." :
     busy ? "Team stats are updating. Return to this game to check what saved." :
     dirty ? "Your changes are backed up in this tab. Return to this box score here to continue." :
@@ -2781,7 +2783,9 @@ function SharedGame({
     } else encodeRecords(held.manual, version.dataset_type, game.id, covered);
     return held.manual;
   }
+  const feed=useLiveBox({server,team:game.team_id,game:game.id},players,boxEpoch)
   const buffer = (m: Manual) => {
+    if(rostered && kind==="box_scores" && boxAllowed && boxEpoch===seats?.box.revision) feed.update(manual,m)
     setManual(m);
     setMessage("");
     setDirty(true);
@@ -3106,6 +3110,8 @@ function SharedGame({
             if (editing && kind === "box_scores" && boxEpoch === seats?.box.revision) setView("Draft entry");
             else if (await navigationGuard.current()) void openWorking("box_scores");
           }} onOpenChart={onOpenCharts} onChange={setSeats}/>}
+        {access.can_propose_stats && seats && <PlusMinusStation key={game.id} server={server} team={game.team_id} game={game.id} match={game} seats={seats} players={players} actor={actor} onActive={setTracking}/>}
+        {feed.issue && <p role="alert">Live plus/minus score out of sync. Check the score with the other manager. <button onClick={feed.retry}>Retry score sync</button></p>}
         {access.can_propose_stats && <GameRosterAdd server={server} game={game} onChange={onRosterChange}/>}
         <GameEnd roster={roster} server={server} team={game.team_id} game={game} role={boxAllowed ? "box" : null} onStationFinished={setBoxFinished}
           disabled={busy || dirty || uncertain} onDenied={onDenied}/>

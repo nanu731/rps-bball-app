@@ -1,3 +1,4 @@
+import { PlusMinusReport } from "./PlusMinus.tsx";
 import { rosterLabels } from "./domain.ts";
 import { DialogBack, ActionDialog } from "./Dialog.tsx";
 import { useEffect, useRef, useState } from "react";
@@ -219,6 +220,7 @@ function GameEndPanel({
         </button>
       )}
       {input && report && <GameFinishReport game={typeof game === "string" ? undefined : game} {...input} />}
+      {input && report?.started && <PlusMinusReport key={id+report.status} server={server} team={team} game={id} roster={input.players}/>}
       {latest && (
         <div className="muted">
           <p>

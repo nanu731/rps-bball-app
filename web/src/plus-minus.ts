@@ -1,0 +1,99 @@
+import type { Manual, Player } from "./domain.ts";
+export type Pair = [number, number];
+export type Stint = { at: number; five: string[] | null; adjust: Pair };
+export type Tracking = {
+  holder: string | null;
+  label: string | null;
+  eligible: boolean;
+  revision: number;
+  finished: boolean;
+  plays: Pair[];
+  score: Pair;
+  runs: Stint[];
+};
+export const newStint = (at: number, five: string[] | null): Stint => ({
+  at,
+  five,
+  adjust: [0, 0],
+});
+export const net = ([a, b]: Pair) => a - b;
+export const signed = (n: number) => (n > 0 ? "+" + n : String(n));
+export const scoreText = (score: Pair) => score.join("–");
+export const add = (a: Pair, b: Pair): Pair => [a[0] + b[0], a[1] + b[1]];
+export function boxPoints(
+  manual: Manual,
+  players: Player[],
+  points: (values: Manual["box"][string][]) => number | null,
+): Pair | null {
+  const us = points(players.map((p) => manual.box[p.id] ?? {})),
+    them = points([manual.opponentBox ?? {}]);
+  return us == null || them == null ? null : [us, them];
+}
+export function breakdown(plays: Pair[], runs: Stint[]) {
+  const players = new Map<string, Pair>(),
+    groups = new Map<
+      string,
+      { five: string[]; score: Pair; indexes: number[] }
+    >();
+  const tracked: Pair = [0, 0],
+    missing: Pair = [0, 0];
+  const lines = runs.map(({ at, five, adjust }, i) => {
+    const score = plays.slice(at, runs[i + 1]?.at).reduce(add, adjust);
+    const bucket = five ? tracked : missing;
+    bucket[0] += score[0];
+    bucket[1] += score[1];
+    if (five) {
+      const key = [...five].sort().join(",");
+      const group = groups.get(key) ?? { five, score: [0, 0], indexes: [] };
+      group.score = add(group.score, score);
+      group.indexes.push(i);
+      groups.set(key, group);
+      for (const id of five)
+        players.set(id, add(players.get(id) ?? [0, 0], score));
+    }
+    return { at, score, five };
+  });
+  return {
+    lines,
+    tracked,
+    missing,
+    adjusted: add(tracked, missing),
+    partial: runs.some((r) => !r.five),
+    players: [...players].sort((a, b) => net(b[1]) - net(a[1])),
+    groups: [...groups.values()].sort((a, b) => net(b.score) - net(a.score)),
+  };
+}
+export function changeFive(five: string[], out: string[], incoming: string[]) {
+  if (
+    !out.length ||
+    incoming.length !== out.length ||
+    !out.every((id) => five.includes(id)) ||
+    incoming.some((id) => five.includes(id)) ||
+    new Set(out).size !== out.length
+  )
+    return null;
+  const next = five.map((id) => incoming[out.indexOf(id)] ?? id);
+  return new Set(next).size === 5 ? next : null;
+}
+export function pairSwap(
+  out: string[],
+  incoming: string[],
+  x: string,
+  y: string,
+) {
+  const a = [...out],
+    b = [...incoming],
+    i = a.indexOf(x),
+    j = b.indexOf(y),
+    k = Math.min(a.length, b.length);
+  if (i >= 0 && j >= 0 && i !== j) return null;
+  if (i >= 0 && i < k) b[i] = y;
+  else if (j >= 0 && j < k) a[j] = x;
+  else {
+    if (i >= 0) a.splice(i, 1);
+    if (j >= 0) b.splice(j, 1);
+    a.splice(k, 0, x);
+    b.splice(k, 0, y);
+  }
+  return { out: a, incoming: b };
+}

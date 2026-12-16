@@ -651,7 +651,7 @@ export class CoreServer {
     args: Record<string, unknown>,
     options?: { signal: AbortSignal; onAuthority?: (access: Access) => void },
   ): Promise<T> {
-    const readOnly = [
+    const readOnly = (name==="web_plus_minus" && args.p_action==="read") || [
       "web_results", "web_stats_export_access", "web_stats_export",
       "web_game_seats", "web_game_seat_candidates", "web_game_end_review", "web_game_report",
       "web_announcements",

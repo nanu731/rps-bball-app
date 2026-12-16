@@ -1,0 +1,821 @@
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { confirmAction } from "./Dialog.tsx";
+import type { Game, CoreServer } from "./server.ts";
+import type { Manual, Player } from "./domain.ts";
+import type { GameSeats } from "./GameAssignments.tsx";
+import { teamScore } from "./BoxEntry.tsx";
+import {
+  breakdown,
+  boxPoints,
+  changeFive,
+  newStint,
+  net,
+  pairSwap,
+  scoreText,
+  signed,
+  type Stint,
+  type Tracking,
+  type Pair,
+} from "./plus-minus.ts";
+import "./plus-minus.css";
+
+type Scope = { server: CoreServer; team: string; game: string };
+const rpc = (
+  { server, team, game }: Scope,
+  action = "read",
+  input: object = {},
+) =>
+  server.command<Tracking>(team, "web_plus_minus", {
+    p_game_id: game,
+    p_action: action,
+    p_input: input,
+  });
+const label = (p: Player) => "#" + p.number + " " + p.name.split(" ")[0];
+const title = (roster: Player[], id: string) => {
+  const p = roster.find((x) => x.id === id);
+  return p ? label(p) : "Unavailable player";
+};
+const listing = (roster: Player[], ids: string[] | null) =>
+  ids?.map((id) => title(roster, id)).join(" · ") ?? "Untracked";
+
+// Queue the live scoreboard separately. This is never a receipt for a box-score save.
+export function useLiveBox(
+  scope: Scope,
+  players: Player[],
+  seat: number | null,
+) {
+  const [issue, setIssue] = useState(false);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef<{ before: Pair; score: Pair; seat: number }[]>([]);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const pump = () => {
+    const epoch = scope.server.epoch;
+    queue.current = queue.current.then(async () => {
+      while (pending.current.length && scope.server.epoch === epoch) {
+        try {
+          await rpc(scope, "score", pending.current[0]);
+          pending.current.shift();
+        } catch {
+          if (active.current) setIssue(true);
+          return;
+        }
+      }
+      if (active.current) setIssue(false);
+    });
+  };
+  return {
+    issue,
+    retry: pump,
+    update: (prev: Manual, next: Manual) => {
+      if (seat === null) return;
+      const before = boxPoints(prev, players, teamScore),
+        score = boxPoints(next, players, teamScore);
+      if (!before || !score || scoreText(before) === scoreText(score)) return;
+      pending.current.push({ seat, before, score });
+      pump();
+    },
+  };
+}
+
+function useTracking(scope: Scope, live: boolean) {
+  const [data, setData] = useState<Tracking | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const request = useRef(0),
+    saving = useRef(false),
+    reading = useRef(false);
+  async function read() {
+    if (saving.current || reading.current) return;
+    reading.current = true;
+    const n = ++request.current;
+    try {
+      const result = await rpc(scope);
+      if (request.current === n) setData(result);
+    } catch {
+      if (n === request.current)
+        setError("Could not check the live score. Refresh before continuing.");
+    } finally {
+      reading.current = false;
+    }
+  }
+  useEffect(() => {
+    void read();
+    const timer = live
+      ? setInterval(() => {
+          if (!document.hidden) void read();
+        }, 1400)
+      : undefined;
+    return () => {
+      clearInterval(timer);
+      request.current++;
+      reading.current = false;
+    };
+  }, [scope.game, scope.team, scope.server, live]);
+  async function save(action: string, input: object) {
+    if (!data || saving.current) return false;
+    const n = ++request.current;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await rpc(scope, action, {
+        revision: data.revision,
+        ...input,
+      });
+      if (n !== request.current) return false;
+      setData(result);
+      return true;
+    } catch {
+      if (n === request.current)
+        setError(
+          "Change unconfirmed. Refresh and check the lineup and score before trying again.",
+        );
+      return false;
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+  return {
+    data,
+    busy,
+    error,
+    save,
+    refresh: () => {
+      setError("");
+      void read();
+    },
+  };
+}
+
+type Props = Scope & {
+  actor: string;
+  players: Player[];
+  seats: GameSeats;
+  match: Game;
+  onActive: (active: boolean) => void;
+};
+export function PlusMinusStation(props: Props) {
+  const { actor, players, seats, match, onActive } = props;
+  const [open, setOpen] = useState(false),
+    [manager, setManager] = useState("");
+  const { data, busy, error, refresh, save } = useTracking(props, open);
+  const mine = data?.holder === actor && data.eligible;
+  useEffect(() => {
+    if (data) setManager(data.holder ?? "");
+  }, [data?.holder]);
+  useEffect(() => {
+    onActive(!!(open && mine && !data?.finished));
+    return () => onActive(false);
+  }, [open, mine, data?.finished, onActive]);
+  const assign = async (user: string | null) => {
+    if (await save("assign", { user })) setOpen(user === actor);
+  };
+  if (!data && !error) return null;
+  return (
+    <fieldset className="pm" disabled={busy}>
+      <legend>Plus/minus · Optional</legend>
+      {error && (
+        <p role="alert">
+          {error} <button onClick={refresh}>Refresh lineup</button>
+        </p>
+      )}
+      {data &&
+        (data.finished ? (
+          <>
+            <p>Plus/minus finished</p>
+            <details>
+              <summary>View plus/minus report</summary>
+              <Report data={data} roster={players} />
+            </details>
+          </>
+        ) : (
+          <>
+            <div className="actions">
+              <span>
+                {data.label ?? "Unassigned"}
+                {mine ? " (you)" : ""}
+              </span>
+              {mine ? (
+                <button onClick={() => setOpen(!open)}>
+                  {open ? "Close plus/minus" : "Open plus/minus"}
+                </button>
+              ) : (
+                !data.holder &&
+                data.eligible && (
+                  <button
+                    aria-label="Take this assignment: Plus/minus"
+                    onClick={() => void assign(actor)}
+                  >
+                    Take this assignment
+                  </button>
+                )
+              )}
+              {!open && <button onClick={refresh}>Check assignment</button>}
+            </div>
+            {seats.owner && !open && (
+              <details>
+                <summary>Change plus/minus manager</summary>
+                <select
+                  aria-label="Plus/minus manager"
+                  value={manager}
+                  onChange={(e) => setManager(e.target.value)}
+                >
+                  <option value="">Unassigned</option>
+                  {seats.candidates
+                    .filter(
+                      (c) =>
+                        c.box &&
+                        (c.id === actor ||
+                          ![seats.box.user_id, seats.chart.user_id].includes(
+                            c.id,
+                          )),
+                    )
+                    .map((c) => (
+                      <option value={c.id} key={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  disabled={manager === (data.holder ?? "")}
+                  onClick={() => void assign(manager || null)}
+                >
+                  Save plus/minus assignment
+                </button>
+              </details>
+            )}
+            {mine && open && (
+              <Recorder
+                players={players}
+                data={data}
+                match={match.opponent}
+                busy={busy}
+                save={save}
+              />
+            )}
+          </>
+        ))}
+    </fieldset>
+  );
+}
+export function PlusMinusReport(
+  props: Scope & { roster: Player[]; official?: Pair },
+) {
+  const { data, error, refresh } = useTracking(props, false);
+  if (error)
+    return (
+      <p role="alert">
+        Could not load plus/minus. <button onClick={refresh}>Try again</button>
+      </p>
+    );
+  return data?.finished && data.runs.length ? (
+    <Report data={data} roster={props.roster} official={props.official} />
+  ) : null;
+}
+function Report({
+  data,
+  roster,
+  official,
+}: {
+  data: Tracking;
+  roster: Player[];
+  official?: Pair;
+}) {
+  const result = breakdown(data.plays, data.runs);
+  return (
+    <section className="pm pm-report" aria-label="Plus/minus report">
+      <h3>Plus/minus</h3>
+      <p>
+        {result.partial ? "Partial coverage · " : ""}Tracked points{" "}
+        {scoreText(result.tracked)}
+        {result.partial ? " · Untracked " + scoreText(result.missing) : ""}
+      </p>
+      {scoreText(data.score) !== scoreText(result.adjusted) && (
+        <p>
+          Adjusted for plus/minus · {scoreText(result.adjusted)} · Box feed{" "}
+          {scoreText(data.score)}
+        </p>
+      )}
+      {official && scoreText(official) !== scoreText(result.adjusted) && (
+        <p role="status">
+          Report score {scoreText(official)} differs from plus/minus. Review the
+          recorded stints.
+        </p>
+      )}
+      <div className="pm-columns">
+        <section>
+          <h4>Lineups · Best first</h4>
+          {result.groups.map((g) => (
+            <details key={g.five.join()}>
+              <summary>
+                {listing(roster, g.five)}{" "}
+                <strong>{signed(net(g.score))}</strong> · {g.indexes.length}{" "}
+                stint{g.indexes.length === 1 ? "" : "s"}
+              </summary>
+              {g.indexes.map((i) => (
+                <p key={i}>
+                  Stint {i + 1} · {scoreText(result.lines[i].score)} ·{" "}
+                  {signed(net(result.lines[i].score))}
+                </p>
+              ))}
+            </details>
+          ))}
+        </section>
+        <section>
+          <h4>Player +/−</h4>
+          {result.players.map(([id, points]) => (
+            <div className="pm-row" key={id}>
+              <span>{title(roster, id)}</span>
+              <span>{scoreText(points)}</span>
+              <strong>{signed(net(points))}</strong>
+            </div>
+          ))}
+        </section>
+      </div>
+    </section>
+  );
+}
+
+type RecorderProps = {
+  players: Player[];
+  data: Tracking;
+  match: string;
+  busy: boolean;
+  save: (action: string, input: object) => Promise<boolean>;
+};
+const toggle = (ids: string[], id: string) =>
+  ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+function Recorder({ players, data, match, busy, save }: RecorderProps) {
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => {
+    root.current?.scrollIntoView({ block: "start" });
+  }, []);
+  const [starters, setStarters] = useState<string[]>([]);
+  const [out, setOut] = useState<string[]>([]),
+    [incoming, setIn] = useState<string[]>([]);
+  const [note, setNote] = useState(""),
+    [editing, setEditing] = useState(false);
+  const [undo, setUndo] = useState<{ previous: Stint[]; saved: string } | null>(
+    null,
+  );
+  const { runs, plays } = data;
+  const five = runs.at(-1)?.five ?? starters,
+    live = !!runs.at(-1)?.five;
+  const result = breakdown(plays, runs),
+    line = result.lines.at(-1);
+  const next = changeFive(five, out, incoming);
+  const current = live ? line?.score : null;
+  const clear = () => {
+    setOut([]);
+    setIn([]);
+    setNote("");
+  };
+  async function commit(updated: Stint[], message: string, finish = false) {
+    if (await save("save", { runs: updated, finish })) {
+      setUndo({ previous: runs, saved: JSON.stringify(updated) });
+      clear();
+      setStarters([]);
+      setEditing(false);
+      setNote(message);
+    }
+  }
+  const begin = () =>
+    commit(
+      [
+        ...(!runs.length && plays.length ? [newStint(0, null)] : runs),
+        newStint(plays.length, five),
+      ],
+      "Five saved",
+    );
+  const finish = async () => {
+    if (
+      await confirmAction(
+        "Finish plus/minus?",
+        "Check the last score and lineup. This locks the stints for the report. Box score and shot chart finish separately.",
+        "Finish plus/minus",
+      )
+    )
+      await commit(runs, "", true);
+  };
+  function select(id: string) {
+    setNote("");
+    if (!live) {
+      if (five.includes(id) || five.length < 5) setStarters(toggle(five, id));
+      else setNote("Choose a starter to remove first.");
+      return;
+    }
+    if (five.includes(id)) setOut(toggle(out, id));
+    else if (incoming.length < 5 || incoming.includes(id))
+      setIn(toggle(incoming, id));
+  }
+  const drag = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    moving: boolean;
+  } | null>(null);
+  const [over, setOver] = useState("");
+  const [ghost, setGhost] = useState<{
+    x: number;
+    y: number;
+    name: string;
+  } | null>(null);
+  function pointer(e: PointerEvent<HTMLButtonElement>, id: string) {
+    if (!e.isPrimary || e.button !== 0) return;
+    drag.current = { id, x: e.clientX, y: e.clientY, moving: false };
+    if (five.length === 5) e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function move(e: PointerEvent<HTMLButtonElement>, drop = false) {
+    const d = drag.current;
+    if (!e.isPrimary || !d || five.length !== 5) return;
+    if (!d.moving && Math.hypot(d.x - e.clientX, d.y - e.clientY) < 9) return;
+    d.moving = true;
+    const target =
+      document
+        .elementFromPoint(e.clientX, e.clientY)
+        ?.closest<HTMLElement>("[data-pm]")?.dataset.pm ?? "";
+    setOver(drop ? "" : target);
+    setGhost(
+      drop ? null : { x: e.clientX, y: e.clientY, name: title(players, d.id) },
+    );
+    if (!drop) return;
+    if (!target || five.includes(d.id) === five.includes(target)) {
+      setNote("Drop on a player on the other side. No changes made.");
+      return;
+    }
+    const [from, to] = five.includes(d.id) ? [d.id, target] : [target, d.id];
+    if (!live) {
+      setStarters(five.map((x) => (x === from ? to : x)));
+      setNote("");
+      return;
+    }
+    const pair = pairSwap(out, incoming, from, to);
+    if (!pair) {
+      setNote(
+        "These players already have different swaps. Clear to start again.",
+      );
+      return;
+    }
+    setOut(pair.out);
+    setIn(pair.incoming);
+    setNote("");
+  }
+  function card(id: string) {
+    const court = five.includes(id),
+      selected = court ? out.includes(id) : incoming.includes(id);
+    const points = result.players.find(([key]) => key === id)?.[1];
+    return (
+      <button
+        type="button"
+        key={id}
+        data-pm={id}
+        data-over={over === id}
+        aria-pressed={live ? selected : court}
+        onPointerDown={(e) => pointer(e, id)}
+        onPointerMove={(e) => {
+          if (e.buttons) move(e);
+        }}
+        onPointerUp={(e) => move(e, true)}
+        onPointerCancel={() => {
+          drag.current = null;
+          setOver("");
+          setGhost(null);
+        }}
+        onClick={(e) => {
+          if (!e.detail || !drag.current?.moving) select(id);
+          drag.current = null;
+        }}
+      >
+        <b>{title(players, id)}</b>
+        <span>
+          {selected
+            ? court
+              ? "✓ OUT"
+              : "✓ IN"
+            : points
+              ? signed(net(points))
+              : "—"}
+        </span>
+      </button>
+    );
+  }
+  return (
+    <section ref={root} aria-label="Plus/minus recorder">
+      <header className="pm-bar">
+        <div>
+          <small>
+            Plus/minus · {live ? "Live" : runs.length ? "Paused" : "Setup"}
+          </small>
+          <h3>vs. {match}</h3>
+        </div>
+        <div>
+          <strong>
+            {scoreText(runs.length ? result.adjusted : data.score)}
+          </strong>
+          <small>
+            Us – Opp ·{" "}
+            {scoreText(result.adjusted) !== scoreText(data.score) && runs.length
+              ? "Adjusted"
+              : "Auto from box"}
+          </small>
+        </div>
+        <div>
+          <strong>{current ? signed(net(current)) : "—"}</strong>
+          <small>
+            {current ? "This stint · " + scoreText(current) : "Choose five"}
+          </small>
+        </div>
+      </header>
+      {runs.length > 0 && (
+        <>
+          <div className="pm-tools">
+            <b>
+              Stint {runs.length} · {live ? "Now" : "Untracked"}
+            </b>
+            <button
+              disabled={!!(out.length || incoming.length)}
+              onClick={() => setEditing(!editing)}
+            >
+              {editing ? "Close review" : "Review & correct"}
+            </button>
+            {live && (
+              <button
+                disabled={editing || !!(out.length || incoming.length)}
+                onClick={() =>
+                  void commit(
+                    [...runs, newStint(plays.length, null)],
+                    "Paused. New points are untracked.",
+                  )
+                }
+              >
+                Pause
+              </button>
+            )}
+            <button
+              disabled={editing || !!(out.length || incoming.length)}
+              onClick={() => void finish()}
+            >
+              Finish
+            </button>
+          </div>
+          <div className="pm-tools">
+            <span>
+              {busy ? "Saving…" : "Saved to team"} · Box {scoreText(data.score)}{" "}
+              · Player +/− for game
+            </span>
+            <button
+              disabled={
+                !undo?.previous.length ||
+                undo.saved !== JSON.stringify(runs) ||
+                editing ||
+                !!(out.length || incoming.length)
+              }
+              onClick={() => {
+                if (undo)
+                  void commit(undo.previous, "Change undone").then(() =>
+                    setUndo(null),
+                  );
+              }}
+            >
+              Undo
+            </button>
+          </div>
+        </>
+      )}
+      <div role="status">{note}</div>
+      {editing ? (
+        <Correct data={data} players={players} commit={commit} />
+      ) : (
+        <>
+          {live ? (
+            <p>
+              <b>Next five</b> · {listing(players, next ?? five)}
+            </p>
+          ) : (
+            <p>
+              Choose five starters · {five.length}/5.{" "}
+              {plays.length > 0
+                ? "Earlier points stay untracked until corrected."
+                : ""}
+            </p>
+          )}
+          <div className="pm-columns">
+            <div>
+              <h3>On court</h3>
+              {five.map(card)}
+            </div>
+            <div>
+              <h3>Bench</h3>
+              <div className="pm-bench">
+                {players
+                  .filter((p) => !five.includes(p.id))
+                  .map((p) => card(p.id))}
+              </div>
+            </div>
+          </div>
+          {ghost && (
+            <span className="pm-ghost" style={{ left: ghost.x, top: ghost.y }}>
+              {ghost.name}
+            </span>
+          )}
+          <div className="pm-tools pm-confirm">
+            <div>
+              {out.length || incoming.length ? (
+                <b>
+                  Out {listing(players, out)} / In {listing(players, incoming)}
+                </b>
+              ) : null}
+              <small>
+                {live
+                  ? "Tap or drag to swap. Points stay with the current five until confirmed."
+                  : "Tap players to select. Drag between groups to swap."}
+              </small>
+            </div>
+            <button
+              onClick={() => {
+                clear();
+                setStarters([]);
+              }}
+            >
+              Clear
+            </button>
+            {live ? (
+              <button
+                className="primary"
+                disabled={!next}
+                onClick={() =>
+                  next &&
+                  void commit(
+                    [...runs, newStint(plays.length, next)],
+                    "Substitution saved",
+                  )
+                }
+              >
+                Confirm sub{out.length > 1 ? "s" : ""}
+              </button>
+            ) : (
+              <button
+                className="primary"
+                disabled={five.length !== 5}
+                onClick={() => void begin()}
+              >
+                {runs.length ? "Resume tracking" : "Start tracking"}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+// Edit a snapshot so a score arriving during review cannot be silently overwritten.
+function Correct({
+  data,
+  players,
+  commit,
+}: {
+  data: Tracking;
+  players: Player[];
+  commit: (runs: Stint[], note: string) => Promise<void>;
+}) {
+  const [snapshot, setSnapshot] = useState(data);
+  const [index, setIndex] = useState(0);
+  const lines = breakdown(snapshot.plays, snapshot.runs).lines;
+  const [chosen, setChosen] = useState(lines[0].five);
+  const [score, setScore] = useState(lines[0].score.map(String));
+  const [at, setAt] = useState(lines[0].at);
+  function pick(i: number, d = snapshot) {
+    const line = breakdown(d.plays, d.runs).lines[i];
+    setSnapshot(d);
+    setIndex(i);
+    setChosen(line.five);
+    setScore(line.score.map(String));
+    setAt(line.at);
+  }
+  const run = snapshot.runs[index];
+  const limit = snapshot.runs[index + 1]?.at ?? snapshot.plays.length;
+  const split = at > run.at;
+  const stale = data.revision !== snapshot.revision;
+  const computed = breakdown(snapshot.plays, [
+    newStint(at, null),
+    newStint(limit, null),
+  ]).lines[0].score;
+  function apply() {
+    const edited: Stint = {
+      at,
+      five: chosen,
+      adjust: [Number(score[0]) - computed[0], Number(score[1]) - computed[1]],
+    };
+    const list = [...snapshot.runs];
+    list.splice(index + (split ? 1 : 0), split ? 0 : 1, edited);
+    void commit(list, "Correction saved for plus/minus only");
+  }
+  return (
+    <fieldset>
+      <legend>Correct a lineup or its points</legend>
+      <label>
+        Stint
+        <select value={index} onChange={(e) => pick(Number(e.target.value))}>
+          {lines.map((l, i) => (
+            <option key={i} value={i}>
+              {i + 1} · {scoreText(l.score)} · {listing(players, l.five)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {limit > run.at && (
+        <label>
+          Apply change from
+          <select
+            value={at}
+            onChange={(e) => {
+              const start = Number(e.target.value);
+              setAt(start);
+              setScore(
+                (start === run.at
+                  ? lines[index].score
+                  : breakdown(snapshot.plays, [
+                      newStint(start, null),
+                      newStint(limit, null),
+                    ]).lines[0].score
+                ).map(String),
+              );
+            }}
+          >
+            <option value={run.at}>Start of stint</option>
+            {snapshot.plays.slice(run.at, limit).map((s, i) => (
+              <option key={i} value={run.at + i + 1}>
+                After play {run.at + i + 1} · {scoreText(s)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        <input
+          type="checkbox"
+          checked={!chosen}
+          onChange={(e) => setChosen(e.target.checked ? null : [])}
+        />{" "}
+        Untracked gap
+      </label>
+      {chosen && (
+        <div className="pm-bench">
+          {players.map((p) => (
+            <button
+              key={p.id}
+              aria-pressed={chosen.includes(p.id)}
+              onClick={() => setChosen(toggle(chosen, p.id))}
+            >
+              {label(p)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="pm-columns">
+        {["Our points", "Opponent points"].map((side, i) => (
+          <label key={i}>
+            {side} {split ? "after split" : "this stint"}
+            <input
+              type="number"
+              min="0"
+              max="9999"
+              value={score[i]}
+              onChange={(e) =>
+                setScore(score.map((s, j) => (i === j ? e.target.value : s)))
+              }
+            />
+          </label>
+        ))}
+      </div>
+      {stale && (
+        <p role="alert">
+          Score or lineup changed.{" "}
+          <button
+            onClick={() => pick(Math.min(index, data.runs.length - 1), data)}
+          >
+            Reload review
+          </button>
+        </p>
+      )}
+      <button
+        disabled={
+          stale ||
+          !!(chosen && chosen.length !== 5) ||
+          score.some((x) => !/^\d{1,4}$/.test(x))
+        }
+        onClick={apply}
+      >
+        Save correction
+      </button>
+    </fieldset>
+  );
+}

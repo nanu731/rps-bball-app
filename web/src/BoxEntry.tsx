@@ -166,7 +166,7 @@ function enteredPoints(values: Values) {
   return subtotal && validCount(subtotal) ? Number(subtotal) : null;
 }
 
-function teamScore(rows: Values[]) {
+export function teamScore(rows: Values[]) {
   let total = 0;
   for (const row of rows) {
     const value = enteredPoints(row);
