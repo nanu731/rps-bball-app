@@ -535,7 +535,7 @@ test("both marker-free Quick entry lists explicitly expose list semantics", asyn
   }
 });
 
-test("Rail corrects a recent play independently of opponent Undo and resumes matching history", async ({ page }) => {
+test("Matchup compares totals and keeps player and opponent corrections independent after reload", async ({ page }) => {
   await page.setViewportSize({ width: 1194, height: 834 });
   await page.route("**/quick-rail-fixture", route => route.fulfill({
     contentType: "text/html",
@@ -555,13 +555,22 @@ test("Rail corrects a recent play independently of opponent Undo and resumes mat
   const opponent = page.getByLabel("Opponent points");
   await expect(team).toHaveText("4");
   await expect(opponent).toHaveText("3");
+  const shooting = page.getByRole("table", { name: "Entered shooting totals" });
+  await expect(shooting.locator("tbody tr").nth(1).getByRole("cell").first()).toHaveText("66.7%2/3");
+  await expect(shooting.locator("tbody tr").nth(0).getByRole("cell").first()).toHaveText("50.0%1/2");
+  const counts = page.getByRole("table", { name: "Entered counting totals" });
+  await expect(counts.locator("tbody tr").nth(1).getByRole("cell").nth(4)).toHaveText("—");
+  await button(page, "#1 TEST ONLY Player B").click();
+  await expect(shooting.getByRole("rowheader", { name: "#1 TEST ONLY Player B" })).toHaveCount(1);
+  await expect(shooting.locator("tbody tr").nth(0).getByRole("cell").first()).toHaveText("100%1/1");
+  await button(page, "#0 TEST ONLY Player A").click();
   const recent = page.getByRole("list", { name: "Recent quick entries" });
   const away = await page.getByRole("region", { name: "Opponent shooting" }).boundingBox();
   const rail = await page.getByRole("complementary", { name: "Recent plays" }).boundingBox();
   expect(rail!.x).toBeGreaterThan(away!.x + away!.width);
   if (process.env.TEAMSTATS_EVIDENCE) {
     mkdirSync(process.env.TEAMSTATS_EVIDENCE, { recursive: true });
-    await page.screenshot({ path: process.env.TEAMSTATS_EVIDENCE + "/quick-rail-1194.png", fullPage: true });
+    await page.screenshot({ path: process.env.TEAMSTATS_EVIDENCE + "/quick-matchup-1194.png", fullPage: true });
   }
   const play = recent.getByRole("button", { name: /Player A 2P make/ });
   await play.click();
@@ -592,6 +601,55 @@ test("Rail corrects a recent play independently of opponent Undo and resumes mat
   await button(page, "Undo 2P miss for TEST ONLY Player A").click();
   await expect(team).toHaveText("4");
   await expect(recent.getByRole("button", { name: /Player A 2P miss/ })).toHaveCount(0);
+});
+
+test.describe("Matchup touch entry", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("Matchup keeps a partial shooting denominator unknown and offers two-tap entry for every stat", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/quick-rail-fixture?partial", route => route.fulfill({
+      contentType: "text/html",
+      body: `<meta name="viewport" content="width=device-width, initial-scale=1"><main></main><script type="module">
+      import Refresh from "/@react-refresh";
+      Refresh.injectIntoGlobalHook(window); window.$RefreshReg$=()=>{}; window.$RefreshSig$=()=>type=>type;
+      window.__vite_plugin_react_preamble_installed__=true;
+      await import("/tests/box-entry-fixture.tsx");
+      </script>`,
+    }));
+    await page.goto("/quick-rail-fixture?partial");
+    await button(page, "Quick entry").tap();
+    const totals = page.getByRole("region", { name: "Player and team comparison" });
+    const shooting = totals.getByRole("table", { name: "Entered shooting totals" });
+    const teamFG = shooting.locator("tbody tr").nth(1).getByRole("cell").first();
+    const playerFG = shooting.locator("tbody tr").nth(0).getByRole("cell").first();
+    const tally = totals.getByRole("table", { name: "Entered counting totals" });
+    await expect(tally.locator("tbody tr").nth(1).getByRole("cell").nth(4)).toHaveText("0");
+    await expect(tally.locator("tbody tr").nth(0).getByRole("cell").nth(4)).toHaveText("—");
+    await button(page, "Record 2P make").tap();
+    await expect(teamFG).toHaveText("—3/–");
+    await expect(playerFG).toHaveText("100%1/1");
+    await button(page, "Undo 2P make for TEST ONLY Player A").tap();
+    const quick = page.getByRole("region", { name: "Quick box-score entry" });
+    for (const action of ["2P make", "3P make", "FT make", "2P miss", "3P miss", "FT miss",
+      "Offensive rebounds", "Defensive rebounds", "Assists", "Steals", "Blocks", "Turnovers", "Fouls", "Charges drawn"]) {
+      await button(page, "#1 TEST ONLY Player B").tap();
+      await button(page, "#0 TEST ONLY Player A").tap();
+      const record = quick.getByRole("button", { name: new RegExp(`^Record ${action}(?::|$)`) });
+      const target = await record.boundingBox();
+      expect(target?.width).toBeGreaterThanOrEqual(44);
+      expect(target?.height).toBeGreaterThanOrEqual(44);
+      await record.tap();
+      await expect(quick.getByRole("complementary", { name: "Last entry" })).toContainText(`TEST ONLY Player A · ${action}`);
+    }
+    expect(await totals.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    if (process.env.TEAMSTATS_EVIDENCE) {
+      mkdirSync(process.env.TEAMSTATS_EVIDENCE, { recursive: true });
+      await page.screenshot({ path: process.env.TEAMSTATS_EVIDENCE + "/quick-matchup-390.png", fullPage: true });
+    }
+    await page.addStyleTag({ content: ":root { font-size: 200%; }" });
+    expect(await totals.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(quick.getByRole("button", { name: /^Record Charges drawn:/ })).toBeEnabled();
+  });
 });
 
 test("a changed game roster starts a new running total with the rows that can be saved", async ({

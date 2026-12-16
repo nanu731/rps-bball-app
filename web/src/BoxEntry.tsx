@@ -14,6 +14,7 @@ import {
 import { Count, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
 import { boxFigures } from "./box-score.ts";
 import "./box-entry-rail.css";
+import "./box-entry-matchup.css";
 
 const counts = [
   ["offensiveRebounds", "OREB", "Offensive rebounds", "Off. reb"],
@@ -204,6 +205,78 @@ function PlayerLine({ player, values, shooting }: { player: Player; values: Valu
     <dl>{metrics.map(key => <div key={key}><dt>{key}</dt>
       <dd>{key === "PTS" ? <output aria-label="Points">{teamScore([shooting]) ?? "—"}</output> : figures[key] ?? "—"}</dd></div>)}</dl>
   </header>;
+}
+
+const matchupCounts = ["PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "CHG"] as const;
+const matchupSplits = [["FG%", "FG"], ["2P%", "2PT"], ["3P%", "3PT"], ["FT%", "FT"]] as const;
+
+function hasShotEntry(values: Values, shot: BoxShot) {
+  return [shot.made, shot.missed, shot.attempted].some(field => !!values[field]);
+}
+
+function matchupFigures(players: Player[], manual: Manual, shooting: Record<string, Values>) {
+  const rows = players.map(player => shooting[player.id] ?? {});
+  const figures = boxFigures(players.map(player => manual.box[player.id] ?? {}), true);
+  const fieldGoals = shots.filter(shot => shot.points !== 1);
+  // FG covers the entered field-goal categories. A partially entered category
+  // keeps its unknown values, so a missing denominator can't appear as a percentage.
+  const combined = boxFigures(rows.filter(row => fieldGoals.some(shot => hasShotEntry(row, shot))).map(row => {
+    const entered = { ...row };
+    for (const shot of fieldGoals) {
+      if (hasShotEntry(row, shot)) continue;
+      entered[shot.made] = entered[shot.attempted] = "0";
+    }
+    return entered;
+  }));
+  figures.FG = combined.FG;
+  figures["FG%"] = combined["FG%"];
+  for (const [index, shot] of shots.entries()) {
+    const [percent, fraction] = matchupSplits[index + 1];
+    const entered = boxFigures(rows.filter(row => hasShotEntry(row, shot)));
+    figures[percent] = entered[percent];
+    figures[fraction] = entered[fraction];
+  }
+  return figures;
+}
+
+function MatchupTotals({ player, players, manual, shooting, teamPoints }: {
+  player: Player;
+  players: Player[];
+  manual: Manual;
+  shooting: Record<string, Values>;
+  teamPoints: number | null;
+}) {
+  const playerName = `#${player.number} ${player.name}`;
+  const playerFigures = matchupFigures([player], manual, shooting);
+  const teamFigures = matchupFigures(players, manual, shooting);
+  playerFigures.PTS = enteredPoints(shooting[player.id] ?? {});
+  teamFigures.PTS = teamPoints;
+  const rows = [
+    { name: playerName, label: `#${player.number}`, values: playerFigures },
+    { name: "Our team", label: "Our team", values: teamFigures },
+  ];
+  return <section className="quick-matchup" aria-label="Player and team comparison">
+    <h3>{playerName}</h3>
+    <table className="matchup-counts" aria-label="Entered counting totals">
+      <thead><tr><th scope="col">Stats</th>{matchupCounts.map(key => <th key={key} scope="col" aria-label={key}>
+        {key === "OREB" || key === "DREB" ? <><span>{key}</span><abbr title={key}>{key[0]}R</abbr></> : key}
+      </th>)}</tr></thead>
+      <tbody>{rows.map(({ name, label, values }) => <tr key={name}>
+        <th scope="row" aria-label={name}>{label}</th>
+        {matchupCounts.map(key => <td key={key}>{values[key] ?? "—"}</td>)}
+      </tr>)}</tbody>
+    </table>
+    <table className="matchup-shooting" aria-label="Entered shooting totals">
+      <thead><tr><th scope="col">Shooting</th>
+        {matchupSplits.map(([percent]) => <th scope="col" key={percent}>{percent}</th>)}
+      </tr></thead>
+      <tbody>{rows.map(({ name, label, values }) => <tr key={name}>
+        <th scope="row" aria-label={name}>{label}</th>
+        {matchupSplits.map(([percent, fraction]) => <td key={percent}>{values[percent] === "100.0%" ? "100%" : values[percent] ?? "—"}
+          <small>{values[fraction] ?? "—"}</small></td>)}
+      </tr>)}</tbody>
+    </table>
+  </section>;
 }
 
 export type QuickGame = {
@@ -528,6 +601,7 @@ function QuickLastEntry({
   saveStatus,
   saveControl,
   showTransition,
+  matchup = false,
   undo,
 }: {
   history: QuickHistory | null;
@@ -535,6 +609,7 @@ function QuickLastEntry({
   saveStatus: string;
   saveControl?: React.ReactNode;
   showTransition: boolean;
+  matchup?: boolean;
   undo: () => void;
 }) {
   const last = history?.latest;
@@ -558,7 +633,7 @@ function QuickLastEntry({
             {!last.undone && last.detail && (
               <small className="quick-outcome">{last.detail}</small>
             )}
-            {showTransition && last.from !== null && last.to !== null && (
+            {showTransition && (!matchup || last.from !== last.to) && last.from !== null && last.to !== null && (
               <div
                 className="quick-change"
                 role="img"
@@ -585,11 +660,11 @@ function QuickLastEntry({
         >
           {target ? (
             <>
-              Undo {history?.correction ? "correction" : target.description}
+              Undo {matchup ? "our " : ""}{history?.correction ? "correction" : target.description}
               <small>{name(target)}</small>
             </>
           ) : (
-            "Undo"
+            matchup ? "Undo our play" : "Undo"
           )}
         </button>
         {saveControl}
@@ -982,6 +1057,7 @@ function BoxEntryEditor({
 
   const recent = [...(currentHistory?.plays ?? []), ...(currentOpponent?.plays ?? [])]
     .sort((a, b) => a.order - b.order).slice(-4);
+  const matchup = shared && !!quickGame.opponentEntry;
   const opponentPanel = quickGame.opponentEntry && <OpponentShootingEntry
     values={manual.opponentBox ?? {}} onChange={opponentBox => onChange({ ...manual, opponentBox })}
     onRecord={recordOpponent} onUndo={() => undo(true)}
@@ -1105,7 +1181,7 @@ function BoxEntryEditor({
       ) : mode === "Quick entry" ? (
         <section
           ref={quickBook}
-          className={`quick-scorebook box-rail${quickGame.opponentEntry ? " with-opponent" : ""}`}
+          className={`quick-scorebook box-rail${quickGame.opponentEntry ? " with-opponent" : ""}${matchup ? " with-matchup" : ""}`}
           aria-label="Quick box-score entry"
         >
           {scoreboard}
@@ -1129,12 +1205,13 @@ function BoxEntryEditor({
                 </button>
               ))}
             </div>
+            {matchup && <MatchupTotals player={player} players={players} manual={manual} shooting={scoringRows} teamPoints={total} />}
             <div
               className="quick-pad"
               role="group"
               aria-label={`Record for ${player.name}`}
             >
-              <PlayerLine player={player} values={values} shooting={scoringRows[player.id] ?? {}} />
+              {!matchup && <PlayerLine player={player} values={values} shooting={scoringRows[player.id] ?? {}} />}
               {!courtShooting && (
                 <QuickShootingPad
                   key={player.id}
@@ -1161,7 +1238,7 @@ function BoxEntryEditor({
                       onClick={() =>
                         next &&
                         record(player, next, label, {
-                          detail: `${next[field]} entered`,
+                          detail: matchup ? `${shown(values[field])} → ${next[field]}` : `${next[field]} entered`,
                         })
                       }
                     >
@@ -1177,6 +1254,7 @@ function BoxEntryEditor({
               saveStatus={quickGame.saveStatus}
               saveControl={quickGame.saveControl}
               showTransition={showTransition}
+              matchup={matchup}
               undo={() => undo()}
             />
             {opponentPanel}

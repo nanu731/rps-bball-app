@@ -1,0 +1,87 @@
+.with-matchup .rail-score-strip { margin-block-start: 0; }
+.with-matchup .rail-score-strip > .live-score {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 40px;
+}
+.with-matchup > .quick-controls {
+  grid-template-areas: "roster" "compare" "player" "receipt" "opponent" "plays" "tape";
+}
+.with-matchup .quick-shooters { border-block-end: 0; padding-block-end: 0; }
+.with-matchup .quick-pad > .quick-shots { margin-block: 0; }
+.with-matchup .quick-pad .quick-shot-totals { display: none; }
+
+.quick-matchup {
+  grid-area: compare;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: .25rem .5rem;
+  min-width: 0;
+}
+.quick-matchup h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--accent);
+  font-size: clamp(1.125rem, 2.1cqi, 1.65rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.quick-matchup table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+}
+.quick-matchup :is(td, th) {
+  position: static;
+  text-align: center;
+  padding: .2rem .08rem;
+  border: 0;
+  font-weight: 650;
+  line-height: 1.18;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.quick-matchup th:first-child {
+  text-align: start;
+  width: 5.7rem;
+  padding-inline: .45rem .1rem;
+}
+.quick-matchup thead th { color: var(--muted); background: var(--soft); font-size: .7rem; letter-spacing: 0; }
+.quick-matchup tbody tr:first-child > * { color: var(--accent); background: var(--surface); }
+.quick-matchup tbody tr:last-child > * { color: white; background: var(--masthead); }
+.quick-matchup tbody td { font-size: .95rem; }
+.quick-matchup td small { display: block; font-size: .75rem; color: inherit; font-weight: 500; }
+.quick-matchup th abbr { display: none; text-decoration: none; }
+
+@container (min-width: 43rem) {
+  .box-rail.with-matchup > .quick-controls {
+    grid-template-areas: "roster roster" "compare compare" "player opponent" "receipt receipt" "tape plays";
+  }
+}
+@container (min-width: 59rem) {
+  .box-rail.with-matchup > .quick-controls {
+    grid-template-areas: "roster roster plays" "compare compare plays" "player opponent plays" "receipt receipt receipt" "tape tape tape";
+  }
+}
+@container (max-width: 55rem) {
+  .quick-matchup { grid-template-columns: minmax(0, 1fr); }
+  .quick-matchup td small { display: inline; margin-inline-start: .35em; }
+}
+@container (max-width: 44rem) {
+  .quick-matchup th:first-child { width: 3.5rem; padding-inline: .15rem 0; }
+  .quick-matchup tbody th:first-child { font-size: .7rem; }
+  .quick-matchup td small { display: block; margin: 0; font-size: .6875rem; }
+  .quick-matchup tbody td { font-size: .81rem; }
+  .quick-matchup thead th { font-size: .625rem; }
+  .quick-matchup th:has(abbr) span { display: none; }
+  .quick-matchup th abbr { display: inline; }
+  .with-matchup .quick-shooters .quick-player {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .1rem;
+    text-align: center;
+  }
+}

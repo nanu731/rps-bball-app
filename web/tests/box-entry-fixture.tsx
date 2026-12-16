@@ -12,6 +12,9 @@ if (rail) {
   game.players.forEach((player, index) => { player.id = `test-only-rail-player-${index}`; });
 }
 game.manual.box[game.players[1].id] = { points: "2", twosMade: "1", twosMissed: "0" };
+if (rail && new URLSearchParams(location.search).has("partial")) {
+  game.manual.box[game.players[1].id] = { points: "4", twosMade: "2", assists: "0" };
+}
 
 function Fixture() {
   const [manual, setManual] = useState(() => {
