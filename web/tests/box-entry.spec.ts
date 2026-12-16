@@ -278,7 +278,8 @@ test("Quick entry remembers each game's shooter and leaves saved totals without 
     "true",
   );
   await expect(score).toHaveText("15");
-  await expect(running.getByRole("listitem")).toHaveCount(0);
+  await expect(running.getByRole("listitem")).toHaveCount(1);
+  await expect(running.getByRole("listitem", { name: /Player B.*total 15/ })).toBeVisible();
   await page.reload();
   await button(page, "My drafts").click();
   await button(page, "Try sample demo").click();
@@ -288,7 +289,7 @@ test("Quick entry remembers each game's shooter and leaves saved totals without 
     "true",
   );
   await expect(score).toHaveText("15");
-  await expect(button(page, "Undo")).toBeDisabled();
+  await expect(button(page, "Undo 3P make for TEST ONLY Player B")).toBeEnabled();
 });
 
 test("manual corrections invalidate quick Undo without replacing the corrected player row", async ({
@@ -528,10 +529,61 @@ test("both marker-free Quick entry lists explicitly expose list semantics", asyn
   await button(page, "Record 2P miss").click();
   for (const name of ["Running score", "Recent quick entries"]) {
     const list = page.getByRole("list", { name });
-    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list.getByRole("listitem")).toHaveCount(name === "Running score" ? 1 : 2);
     await expect(list).toHaveAttribute("role", "list", { timeout: 1200 });
     await expect(list).toHaveCSS("list-style-type", "none");
   }
+});
+
+test("Rail corrects a recent play independently of opponent Undo and resumes matching history", async ({ page }) => {
+  await page.setViewportSize({ width: 1194, height: 834 });
+  await page.route("**/quick-rail-fixture", route => route.fulfill({
+    contentType: "text/html",
+    body: `<main></main><script type="module">
+    import Refresh from "/@react-refresh";
+    Refresh.injectIntoGlobalHook(window); window.$RefreshReg$=()=>{}; window.$RefreshSig$=()=>type=>type;
+    window.__vite_plugin_react_preamble_installed__=true;
+    await import("/tests/box-entry-fixture.tsx");
+    </script>`,
+  }));
+  await page.goto("/quick-rail-fixture");
+  await button(page, "Quick entry").click();
+  await button(page, "Record 2P make").click();
+  await button(page, "Record opponent 3P make").click();
+  await button(page, "Record 2P miss").click();
+  const team = page.getByLabel("Entered team points");
+  const opponent = page.getByLabel("Opponent points");
+  await expect(team).toHaveText("4");
+  await expect(opponent).toHaveText("3");
+  const recent = page.getByRole("list", { name: "Recent quick entries" });
+  const away = await page.getByRole("region", { name: "Opponent shooting" }).boundingBox();
+  const rail = await page.getByRole("complementary", { name: "Recent plays" }).boundingBox();
+  expect(rail!.x).toBeGreaterThan(away!.x + away!.width);
+  if (process.env.TEAMSTATS_EVIDENCE) {
+    mkdirSync(process.env.TEAMSTATS_EVIDENCE, { recursive: true });
+    await page.screenshot({ path: process.env.TEAMSTATS_EVIDENCE + "/quick-rail-1194.png", fullPage: true });
+  }
+  const play = recent.getByRole("button", { name: /Player A 2P make/ });
+  await play.click();
+  const dialog = page.getByRole("dialog", { name: "Correct entry" });
+  await dialog.getByRole("combobox", { name: "Entry", exact: true }).selectOption("3P make");
+  await dialog.getByRole("button", { name: "Apply correction" }).click();
+  await expect(team).toHaveText("5");
+  await expect(recent.getByRole("button", { name: /Player A 2P miss/ })).toBeVisible();
+  await expect(opponent).toHaveText("3");
+  await page.reload();
+  await button(page, "Quick entry").click();
+  await expect(team).toHaveText("5");
+  await expect(opponent).toHaveText("3");
+  await button(page, "Undo opponent 3P make").click();
+  await expect(opponent).toHaveText("0");
+  await expect(team).toHaveText("5");
+  await button(page, "Undo correction to 3P make for TEST ONLY Player A").click();
+  await expect(team).toHaveText("4");
+  await expect(opponent).toHaveText("0");
+  await button(page, "Undo 2P miss for TEST ONLY Player A").click();
+  await expect(team).toHaveText("4");
+  await expect(recent.getByRole("button", { name: /Player A 2P miss/ })).toHaveCount(0);
 });
 
 test("a changed game roster starts a new running total with the rows that can be saved", async ({

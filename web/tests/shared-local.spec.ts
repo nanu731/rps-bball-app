@@ -757,7 +757,7 @@ test("a committed Quick entry save with a lost reply reconciles after remount wi
   await button("Quick entry").click();
   await expect(second).toHaveAttribute("aria-pressed", "true");
   await expect(quick.getByLabel("Entered team points")).toHaveText("2");
-  await expect(button("Undo")).toBeDisabled();
+  await expect(button("Undo 2P make for TEST ONLY Web Player B")).toBeEnabled();
   const accepted = (await rpc("player", "web_results", { p_team_id: fixture.team, p_game_id: game })).versions;
   expect(accepted).toHaveLength(1);
   expect(accepted[0].records.filter((record: { values: Record<string, number> }) => record.values.points === 2))

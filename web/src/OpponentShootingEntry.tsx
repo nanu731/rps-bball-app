@@ -1,44 +1,54 @@
-import { useState } from "react";
-import { BOX_SHOTS, count, validCount, type Values } from "./domain.ts";
+import { BOX_SHOTS, count, validCount, type BoxShot, type Values } from "./domain.ts";
 import { Count } from "./ui.tsx";
 
-export function OpponentShootingEntry({ values, onChange }: { values: Values; onChange: (v: Values) => void }) {
-  const [last, setLast] = useState<{ before: Values; after: Values; label: string }>();
+export function opponentShot(values: Values, shot: BoxShot, make: boolean): Values | null {
+  const made = values[shot.made] ?? "";
+  const attempted = values[shot.attempted] ?? "";
+  if (!validCount(made) || !validCount(attempted) || (made === "") !== (attempted === "")
+    || Number(made) > Number(attempted) || Number(attempted) === Number.MAX_SAFE_INTEGER) return null;
+  return { ...values, [shot.made]: String((count(made) ?? 0) + Number(make)),
+    [shot.attempted]: String((count(attempted) ?? 0) + 1) };
+}
+
+export function OpponentShootingEntry({ values, onChange, onRecord, onUndo, latest, undoLabel }: {
+  values: Values;
+  onChange: (values: Values) => void;
+  onRecord: (values: Values, description: string) => void;
+  onUndo: () => void;
+  latest?: string;
+  undoLabel?: string;
+}) {
   return <section className="opponent-shooting" aria-label="Opponent shooting">
+    <h4>Opponent</h4>
     <div className="opponent-pad">
-    {BOX_SHOTS.map(shot => {
-      const made = values[shot.made] ?? "";
-      const attempted = values[shot.attempted] ?? "";
-      const ready = validCount(made) && validCount(attempted) && (made === "") === (attempted === "")
-        && Number(made) <= Number(attempted) && Number(attempted) < Number.MAX_SAFE_INTEGER;
-      function record(make: boolean) {
-        const after = { ...values, [shot.made]: String((count(made) ?? 0) + Number(make)),
-          [shot.attempted]: String((count(attempted) ?? 0) + 1) };
-        setLast({ before: values, after, label: shot.short + (make ? " make" : " miss") });
-        onChange(after);
-      }
-      return <div className="opponent-shot-row" key={shot.made}>
-        <strong>Opp. {shot.short} · {made || "0"}/{attempted || "0"}</strong>
-        <div className="actions">
-          <button type="button" className="primary" aria-label={`Record opponent ${shot.short} make`}
-            disabled={!ready} onClick={() => record(true)}>Make</button>
-          <button type="button" aria-label={`Record opponent ${shot.short} miss`}
-            disabled={!ready} onClick={() => record(false)}>Miss</button>
-        </div>
-      </div>;
-    })}
+      {BOX_SHOTS.map(shot => {
+        const made = values[shot.made];
+        const attempted = values[shot.attempted];
+        return <div className="opponent-shot-row" key={shot.made}>
+          <strong>{shot.short} <small>{made || attempted ? `${made || "—"}/${attempted || "—"}` : "—"}</small></strong>
+          <div className="actions">
+            {[true, false].map(make => {
+              const next = opponentShot(values, shot, make);
+              const description = `${shot.short} ${make ? "make" : "miss"}`;
+              return <button key={description} type="button" className={make ? "primary" : undefined}
+                aria-label={`Record opponent ${description}`} disabled={!next}
+                onClick={() => next && onRecord(next, description)}>{description}</button>;
+            })}
+          </div>
+        </div>;
+      })}
     </div>
     <div className="opponent-tools">
-    <button type="button" disabled={!last || last.after !== values}
-      onClick={() => { if (last) onChange(last.before); setLast(undefined); }}>
-      Undo opponent {last?.label}</button>
-    <details><summary>Edit totals</summary>
-      {BOX_SHOTS.map(shot => <div className="field-grid" key={shot.made}>
-        <Count label={`Opponent ${shot.label.toLowerCase()} made`} value={values[shot.made] ?? ""}
-          onChange={raw => onChange({ ...values, [shot.made]: raw })} />
-        <Count label={`Opponent ${shot.label.toLowerCase()} attempted`} value={values[shot.attempted] ?? ""}
-          onChange={raw => onChange({ ...values, [shot.attempted]: raw })} />
-      </div>)}
-    </details></div>
+      <small role="status">{latest ?? "No opponent entries recorded here"}</small>
+      <button type="button" disabled={!undoLabel} onClick={onUndo}>Undo opponent{undoLabel ? " " + undoLabel : ""}</button>
+      <details><summary>Edit opponent totals</summary>
+        {BOX_SHOTS.map(shot => <div className="field-grid" key={shot.made}>
+          <Count label={`Opponent ${shot.label.toLowerCase()} made`} value={values[shot.made] ?? ""}
+            onChange={raw => onChange({ ...values, [shot.made]: raw })} />
+          <Count label={`Opponent ${shot.label.toLowerCase()} attempted`} value={values[shot.attempted] ?? ""}
+            onChange={raw => onChange({ ...values, [shot.attempted]: raw })} />
+        </div>)}
+      </details>
+    </div>
   </section>;
 }

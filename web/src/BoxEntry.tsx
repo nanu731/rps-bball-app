@@ -1,6 +1,6 @@
-import { OpponentShootingEntry } from "./OpponentShootingEntry.tsx";
+import { OpponentShootingEntry, opponentShot } from "./OpponentShootingEntry.tsx";
 import { recorderName } from "./player-label.ts";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { BoxShot, Manual, Player, Values } from "./domain.ts";
 import {
   BOX_SHOTS as shots,
@@ -13,6 +13,7 @@ import {
 } from "./domain.ts";
 import { Count, Empty, Notice, Scroller, Tabs } from "./ui.tsx";
 import { boxFigures } from "./box-score.ts";
+import "./box-entry-rail.css";
 
 const counts = [
   ["offensiveRebounds", "OREB", "Offensive rebounds", "Off. reb"],
@@ -197,12 +198,11 @@ function PlayerLine({ player, values, shooting }: { player: Player; values: Valu
     delete row[shot.missed];
   }
   const figures = boxFigures([row]);
-  const metrics = ["OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "FG%", "3P%", "FT%"] as const;
+  const metrics = ["PTS", "OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "CHG", "FG%", "3P%", "FT%"] as const;
   return <header className="player-line">
     <h3>#{player.number} {player.name}</h3>
     <dl>{metrics.map(key => <div key={key}><dt>{key}</dt>
-      <dd>{figures[key] ?? (key.endsWith("%") ? "—" : 0)}</dd></div>)}</dl>
-    <strong><output aria-label="Points">{teamScore([shooting]) ?? "—"}</output> PTS</strong>
+      <dd>{key === "PTS" ? <output aria-label="Points">{teamScore([shooting]) ?? "—"}</output> : figures[key] ?? "—"}</dd></div>)}</dl>
   </header>;
 }
 
@@ -213,12 +213,15 @@ export type QuickGame = {
   date: string;
   venue: "home" | "away";
   saveStatus: string;
+  historyScope?: number | null;
   visible?: boolean;
 };
 
 type QuickPlay = {
+  order: number;
   player: string;
   before: Values | undefined;
+  after: Values;
   description: string;
   detail?: string;
   from: number | null;
@@ -238,8 +241,84 @@ type QuickHistory = {
   roster: string;
   courtTotal: number | null | undefined;
   plays: QuickPlay[];
-  latest: QuickPlay & { undone?: true };
+  latest: QuickPlay & { undone?: true; correctionLabel?: string };
+  correction?: { box: Manual["box"]; plays: QuickPlay[] };
 };
+
+const opponent = "opponent";
+const shotActions = shots.flatMap(shot => [true, false].map(made => ({
+  shot, made, label: `${shot.short} ${made ? "make" : "miss"}`,
+})));
+
+function readHistory(key: string): QuickHistory | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? "null") as QuickHistory | null;
+    const row = (candidate: Values | undefined) => candidate !== null && typeof candidate === "object" &&
+      !Array.isArray(candidate) && Object.values(candidate).every(field => typeof field === "string");
+    const play = (candidate: QuickPlay) => candidate && Number.isSafeInteger(candidate.order) &&
+      typeof candidate.player === "string" && typeof candidate.description === "string" &&
+      Number.isSafeInteger(candidate.awarded) && candidate.awarded >= 0 && candidate.awarded <= 3 &&
+      row(candidate.after) && (candidate.before === undefined || row(candidate.before));
+    const list = (candidate: QuickPlay[]) => Array.isArray(candidate) && candidate.every(play);
+    if (!value || typeof value.box !== "string" || typeof value.roster !== "string" || !list(value.plays) || !play(value.latest)) return null;
+    if (value.correction && (!list(value.correction.plays) || !value.correction.box ||
+      !Object.values(value.correction.box).every(row))) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+function nextQuickValues(values: Values, action: string, isOpponent: boolean) {
+  const shot = shotActions.find(option => option.label === action);
+  if (shot) return isOpponent ? opponentShot(values, shot.shot, shot.made)
+    : canAppendShot(values) ? quickShot(values, shot.shot, shot.made) : null;
+  const stat = counts.find(([, , name]) => name === action);
+  return !isOpponent && stat ? quickCount(values, stat[0]) : null;
+}
+
+function withRow(box: Manual["box"], player: string, values?: Values) {
+  const next = { ...box };
+  if (values) next[player] = values;
+  else delete next[player];
+  return next;
+}
+
+function revisePlay(history: QuickHistory, box: Manual["box"], target: QuickPlay,
+  replacement: { player: string; description: string } | null, score: (rows: Manual["box"]) => number | null,
+) {
+  let rebuilt = box;
+  const initialized = new Set<string>();
+  for (const play of history.plays) {
+    if (initialized.has(play.player)) continue;
+    initialized.add(play.player);
+    rebuilt = withRow(rebuilt, play.player, play.before);
+  }
+  const plays: QuickPlay[] = [];
+  let changed = target;
+  for (const play of history.plays) {
+    const editing = play.order === target.order;
+    if (editing && !replacement) continue;
+    const { player, description } = editing && replacement ? replacement : play;
+    const before = rebuilt[player];
+    const next = nextQuickValues(before ?? {}, description, player === opponent);
+    const repair = !shotActions.some(option => option.label === description) && !counts.some(([, , name]) => name === description);
+    const after = repair && !editing && boxSignature({ row: before ?? {} }) === boxSignature({ row: play.before ?? {} })
+      ? play.after : next;
+    if (!after) return null;
+    const from = score(rebuilt);
+    rebuilt = withRow(rebuilt, player, after);
+    const to = score(rebuilt);
+    const shot = shotActions.find(option => option.label === description);
+    const awarded = shot?.made ? shot.shot.points : 0;
+    const revised = { ...play, player, description, before, after, from, to, awarded,
+      detail: shot ? `${shot.shot.label}: ${quickShotTotals(after, shot.shot)}` : editing ? undefined : play.detail };
+    plays.push(revised);
+    if (editing) changed = revised;
+  }
+  return { box: rebuilt, plays, latest: { ...changed, from: score(box), to: score(rebuilt),
+    correctionLabel: replacement ? "Corrected" : "Removed" } };
+}
 
 function rememberedShooter(key: string) {
   try {
@@ -380,6 +459,15 @@ function QuickShootingPad({
   return (
     <>
       <div className="quick-shots">
+        {pad.map(({ shot }) => {
+          const made = values[shot.made];
+          const attempted = attempts(values, shot);
+          return <div className="quick-shot-totals" key={shot.made}>
+            <span className="visually-hidden">{shot.label}: {quickShotTotals(values, shot)}</span>
+            <b aria-hidden="true">{shot.short}</b>{" "}
+            <small aria-hidden="true">{made || attempted ? `${made || "—"}/${attempted || "—"}` : "—"}</small>
+          </div>;
+        })}
         {[true, false].flatMap((made) =>
           pad.map(({ shot, make, miss }) => {
             const next = made ? make : miss;
@@ -404,14 +492,6 @@ function QuickShootingPad({
             );
           }),
         )}
-        {pad.map(({ shot }) => (
-          <div className="quick-shot-totals" key={shot.made}>
-            <small>
-              <span className="visually-hidden">{shot.label}: </span>
-              <span>{quickShotTotals(values, shot)}</span>
-            </small>
-          </div>
-        ))}
       </div>
       {pad
         .filter(({ make, miss }) => !make && !miss)
@@ -454,11 +534,11 @@ function QuickLastEntry({
   undo: () => void;
 }) {
   const last = history?.latest;
-  const target = history?.plays.at(-1);
+  const target = history?.correction ? history.latest : history?.plays.at(-1);
   const name = (play: QuickPlay) =>
     players.find((p) => p.id === play.player)?.name ?? "Player";
   const undoName = target
-    ? `Undo ${target.description} for ${name(target)}`
+    ? `Undo ${history?.correction ? "correction to " : ""}${target.description} for ${name(target)}`
     : "Undo";
 
   return (
@@ -469,7 +549,7 @@ function QuickLastEntry({
             <strong>
               {last.undone
                 ? `Undid ${last.description.toLowerCase()} for ${name(last)}.`
-                : `${name(last)} · ${last.description}`}
+                : `${last.correctionLabel ? `${last.correctionLabel} · ` : ""}${name(last)} · ${last.description}`}
             </strong>
             {!last.undone && last.detail && (
               <small className="quick-outcome">{last.detail}</small>
@@ -501,7 +581,7 @@ function QuickLastEntry({
         >
           {target ? (
             <>
-              Undo {target.description}
+              Undo {history?.correction ? "correction" : target.description}
               <small>{name(target)}</small>
             </>
           ) : (
@@ -524,10 +604,7 @@ function QuickRunningScore({
 }) {
   const player = (play: QuickPlay) => players.find((p) => p.id === play.player);
   const name = (play: QuickPlay) => player(play)?.name ?? "Player";
-  const description = (play: QuickPlay) =>
-    `${name(play)} · ${play.description}`;
   const plays = history?.plays ?? [];
-  const latest = history?.latest;
   const tapeStart = plays.reduce(
     (start, play, index) => (play.startsNewTape ? index + 1 : start),
     0,
@@ -544,9 +621,6 @@ function QuickRunningScore({
         )
         .slice(-5)
     : [];
-  const earlierPlays = (latest?.undone ? plays : plays.slice(0, -1))
-    .slice(-3)
-    .reverse();
   return (
     <>
       <section className="quick-tape" aria-label="Running score">
@@ -572,19 +646,48 @@ function QuickRunningScore({
           ))}
         </ol>
       </section>
-      {earlierPlays.length > 0 && (
-        <ul
-          className="quick-earlier"
-          role="list"
-          aria-label="Recent quick entries"
-        >
-          {earlierPlays.map((play, i) => (
-            <li key={i}>{description(play)}</li>
-          ))}
-        </ul>
-      )}
     </>
   );
+}
+
+function RailCorrection({ play, players, shootingLocked, apply, close }: {
+  play: QuickPlay; players: Player[]; shootingLocked: boolean;
+  apply: (replacement: { player: string; description: string } | null) => boolean;
+  close: () => void;
+}) {
+  const title = useId();
+  const isOpponent = play.player === opponent;
+  const actions = shotActions.some(action => action.label === play.description)
+    ? shotActions.map(action => action.label) : counts.map(([, , name]) => name);
+  const [player, setPlayer] = useState(play.player);
+  const [description, setDescription] = useState(play.description);
+  const [error, setError] = useState(false);
+  const editable = actions.some(action => action === play.description)
+    && !(shootingLocked && !isOpponent && shotActions.some(action => action.label === play.description));
+  const commit = (replacement: { player: string; description: string } | null) => {
+    if (apply(replacement)) close();
+    else setError(true);
+  };
+  return <section aria-labelledby={title}>
+    <h3 id={title}>Correct entry</h3>
+    <p>{isOpponent ? "Opponent" : players.find(option => option.id === play.player)?.name} · {play.description}</p>
+    {editable ? <>
+      {!isOpponent && <label className="field">Player<select value={player} onChange={event => setPlayer(event.target.value)}>
+        {players.map(option => <option key={option.id} value={option.id}>#{option.number} {option.name}</option>)}
+      </select></label>}
+      <label className="field">Entry<select value={description} onChange={event => setDescription(event.target.value)}>
+        {actions.map(action => <option key={action}>{action}</option>)}
+      </select></label>
+      {error && <p role="alert">This change conflicts with the entered totals. Existing entries were kept.</p>}
+      <div className="actions">
+        <button type="button" className="primary" disabled={player === play.player && description === play.description}
+          onClick={() => commit({ player, description })}>Apply correction</button>
+        <button type="button" onClick={() => commit(null)}>Remove entry</button>
+        <button type="button" onClick={close}>Cancel</button>
+      </div>
+      <small>Save the box score to keep this correction.</small>
+    </> : <><p>Review these totals in the entry sheet.</p><button type="button" onClick={close}>Close</button></>}
+  </section>;
 }
 
 function Points({
@@ -620,15 +723,7 @@ function Points({
   );
 }
 
-export function BoxEntry({
-  manual,
-  players,
-  onChange,
-  shared,
-  courtShooting,
-  onOpenChart,
-  quickGame,
-}: {
+type BoxEntryProps = {
   manual: Manual;
   players: Player[];
   onChange: (m: Manual) => void;
@@ -636,7 +731,21 @@ export function BoxEntry({
   courtShooting?: Record<string, Values>;
   onOpenChart: () => void;
   quickGame: QuickGame;
-}) {
+};
+
+export function BoxEntry(props: BoxEntryProps) {
+  return <BoxEntryEditor key={JSON.stringify([props.quickGame.key, props.quickGame.historyScope ?? null])} {...props} />;
+}
+
+function BoxEntryEditor({
+  manual,
+  players,
+  onChange,
+  shared,
+  courtShooting,
+  onOpenChart,
+  quickGame,
+}: BoxEntryProps) {
   const [mode, setMode] = useState(() =>
     Object.values(manual.box).some((row) =>
       Object.values(row).some((value) => value !== ""),
@@ -656,10 +765,16 @@ export function BoxEntry({
   }, [mode, quickGame.key, quickGame.visible]);
 
   const selectionKey = "teamstats-quick-shooter:" + quickGame.key;
+  const historyKey = "teamstats-quick-history:" + JSON.stringify([quickGame.key, quickGame.historyScope ?? null]);
+  const opponentKey = historyKey + ":opponent";
   const [selected, setSelected] = useState(() =>
     rememberedShooter(selectionKey),
   );
-  const [history, setHistory] = useState<QuickHistory | null>(null);
+  const [history, setHistory] = useState(() => readHistory(historyKey));
+  const [opponentHistory, setOpponentHistory] = useState(() => readHistory(opponentKey));
+  const [correction, setCorrection] = useState<QuickPlay | null>(null);
+  const correctionButton = useRef<HTMLButtonElement | null>(null);
+  const correctionDialog = useRef<HTMLDialogElement>(null);
   const player = players.find((p) => p.id === selected) ?? players[0];
   const values = player ? (manual.box[player.id] ?? {}) : {};
   const roster = JSON.stringify(players.map((p) => p.id).sort());
@@ -669,15 +784,39 @@ export function BoxEntry({
     history.box === boxSignature(manual.box)
       ? history
       : null;
-  // A replaced draft or roster must not reactivate old Undo after another refresh.
-  if (history && !currentHistory) setHistory(null);
-  const undoTarget = currentHistory?.plays.at(-1);
+  const opponentRows = { [opponent]: manual.opponentBox ?? {} };
+  const currentOpponent = opponentHistory?.box === boxSignature(opponentRows) ? opponentHistory : null;
+  // A replaced draft or roster must never reactivate old Undo after another refresh.
+  useEffect(() => {
+    if (history && !currentHistory) saveHistory(false, null);
+    if (opponentHistory && !currentOpponent) saveHistory(true, null);
+  }, [history, currentHistory, opponentHistory, currentOpponent, historyKey]);
+  useLayoutEffect(() => {
+    if (correction) correctionDialog.current?.showModal();
+  }, [correction]);
   const scoringRows = courtShooting ?? manual.box;
   const scoreFor = (box: Manual["box"]) =>
     teamScore(players.map((p) => box[p.id] ?? {}));
   const total = scoreFor(scoringRows);
   const courtTotal = courtShooting ? total : undefined;
   const showTransition = currentHistory?.courtTotal === courtTotal;
+  const scoreOpponent = (box: Manual["box"]) => teamScore([box[opponent] ?? {}]);
+
+  function saveHistory(isOpponent: boolean, next: QuickHistory | null) {
+    (isOpponent ? setOpponentHistory : setHistory)(next);
+    try {
+      const key = isOpponent ? opponentKey : historyKey;
+      if (next) sessionStorage.setItem(key, JSON.stringify(next));
+      else sessionStorage.removeItem(key);
+    } catch {
+      // The existing save and recovery path owns the actual box-score records.
+    }
+  }
+
+  function nextOrder() {
+    return Math.max(Date.now(), (currentHistory?.plays.at(-1)?.order ?? 0) + 1,
+      (currentOpponent?.plays.at(-1)?.order ?? 0) + 1);
+  }
 
   function selectPlayer(playerID: string) {
     setSelected(playerID);
@@ -698,9 +837,7 @@ export function BoxEntry({
   });
 
   function setValues(playerID: string, next: Values | undefined) {
-    const box = { ...manual.box };
-    if (next) box[playerID] = next;
-    else delete box[playerID];
+    const box = withRow(manual.box, playerID, next);
     onChange({ ...manual, box });
     return box;
   }
@@ -715,8 +852,10 @@ export function BoxEntry({
     const box = setValues(p.id, next);
     const to = courtShooting ? total : scoreFor(box);
     const play = {
+      order: nextOrder(),
       player: p.id,
       before: manual.box[p.id],
+      after: next,
       description,
       detail,
       from: total,
@@ -724,7 +863,7 @@ export function BoxEntry({
       awarded,
       startsNewTape: correctsTotals && (total === null || total !== to),
     };
-    setHistory({
+    saveHistory(false, {
       box: boxSignature(box),
       roster,
       courtTotal,
@@ -733,21 +872,61 @@ export function BoxEntry({
     });
   }
 
-  function undo() {
-    if (!currentHistory || !undoTarget) return;
-    const box = setValues(undoTarget.player, undoTarget.before);
-    setHistory({
+  function recordOpponent(next: Values, description: string) {
+    const box = { [opponent]: next };
+    const shot = shotActions.find(option => option.label === description)?.shot;
+    const play = { order: nextOrder(), player: opponent, before: manual.opponentBox, after: next,
+      description, detail: shot ? quickShotTotals(next, shot) : undefined,
+      from: scoreOpponent(opponentRows), to: scoreOpponent(box), awarded: 0 };
+    onChange({ ...manual, opponentBox: next });
+    saveHistory(true, { box: boxSignature(box), roster: "", courtTotal: undefined,
+      plays: [...(currentOpponent?.plays ?? []), play], latest: play });
+  }
+
+  function undo(isOpponent = false) {
+    const active = isOpponent ? currentOpponent : currentHistory;
+    const undoTarget = active?.correction ? active.latest : active?.plays.at(-1);
+    if (!active || !undoTarget) return;
+    const box = active.correction?.box ?? withRow(isOpponent ? opponentRows : manual.box, undoTarget.player, undoTarget.before);
+    if (isOpponent) onChange({ ...manual, opponentBox: box[opponent] });
+    else onChange({ ...manual, box });
+    const score = isOpponent ? scoreOpponent : courtShooting ? () => total : scoreFor;
+    saveHistory(isOpponent, {
+      ...active,
       box: boxSignature(box),
-      roster,
-      courtTotal,
-      plays: currentHistory.plays.slice(0, -1),
+      courtTotal: isOpponent ? undefined : courtTotal,
+      correction: undefined,
+      plays: active.correction?.plays ?? active.plays.slice(0, -1),
       latest: {
         ...undoTarget,
-        from: total,
-        to: courtShooting ? total : scoreFor(box),
+        from: score(isOpponent ? opponentRows : manual.box),
+        to: score(box),
         undone: true,
       },
     });
+  }
+
+  function applyCorrection(target: QuickPlay, replacement: { player: string; description: string } | null) {
+    const isOpponent = target.player === opponent;
+    const active = isOpponent ? currentOpponent : currentHistory;
+    if (!active?.plays.includes(target) || (!isOpponent && courtShooting &&
+      [target.description, replacement?.description].some(description => shotActions.some(option => option.label === description)))) return false;
+    const box = isOpponent ? opponentRows : manual.box;
+    const result = revisePlay(active, box, target, replacement, isOpponent ? scoreOpponent : courtShooting ? () => total : scoreFor);
+    if (!result) return false;
+    if (isOpponent) onChange({ ...manual, opponentBox: result.box[opponent] });
+    else onChange({ ...manual, box: result.box });
+    saveHistory(isOpponent, { ...active, box: boxSignature(result.box), plays: result.plays,
+      courtTotal: isOpponent ? undefined : courtTotal,
+      latest: result.latest, correction: { box, plays: active.plays } });
+    return true;
+  }
+
+  function closeCorrection() {
+    correctionDialog.current?.close();
+    setCorrection(null);
+    if (correctionButton.current?.isConnected) correctionButton.current.focus();
+    else quickBook.current?.querySelector<HTMLButtonElement>('.quick-player[aria-pressed="true"]')?.focus();
   }
 
   function shootingField(
@@ -795,6 +974,25 @@ export function BoxEntry({
     );
   }
 
+  const recent = [...(currentHistory?.plays ?? []), ...(currentOpponent?.plays ?? [])]
+    .sort((a, b) => a.order - b.order).slice(-4);
+  const opponentPanel = quickGame.opponentEntry && <OpponentShootingEntry
+    values={manual.opponentBox ?? {}} onChange={opponentBox => onChange({ ...manual, opponentBox })}
+    onRecord={recordOpponent} onUndo={() => undo(true)}
+    latest={currentOpponent?.latest && [
+      currentOpponent.latest.undone ? "Undid" : currentOpponent.latest.correctionLabel ?? "Last",
+      currentOpponent.latest.description,
+      !currentOpponent.latest.undone && currentOpponent.latest.detail,
+    ].filter(Boolean).join(" · ")}
+    undoLabel={currentOpponent?.correction ? "correction" : currentOpponent?.plays.at(-1)?.description}
+  />;
+  const scoreboard = <div className={`score-strip${mode === "Quick entry" ? " rail-score-strip" : ""}`}>
+    <div className="live-score">Us <output aria-label="Entered team points">{total ?? "Unavailable"}</output>
+      {quickGame.opponentEntry && <>– <output aria-label="Opponent points">{scoreOpponent(opponentRows) ?? "—"}</output> Opponent</>}
+    </div>
+    {(mode !== "Quick entry" || !player) && opponentPanel}
+  </div>;
+
   return (
     <>
       {discrepancies.length > 0 && (
@@ -820,13 +1018,7 @@ export function BoxEntry({
         }
         label="Box-score entry mode"
       />
-      <div className="score-strip">
-        <div className="live-score">Us <output aria-label="Entered team points">{total ?? "Unavailable"}</output>
-          {quickGame.opponentEntry && <>– <output aria-label="Opponent points">{teamScore([manual.opponentBox ?? {}]) ?? "—"}</output> Opponent</>}
-        </div>
-        {quickGame.opponentEntry && <OpponentShootingEntry key={quickGame.key} values={manual.opponentBox ?? {}}
-          onChange={opponentBox => onChange({ ...manual, opponentBox })} />}
-      </div>
+      {(mode !== "Quick entry" || !player) && scoreboard}
       {!player ? (
         <Empty title="No players included">
           {shared
@@ -907,12 +1099,11 @@ export function BoxEntry({
       ) : mode === "Quick entry" ? (
         <section
           ref={quickBook}
-          className="quick-scorebook"
+          className={`quick-scorebook box-rail${quickGame.opponentEntry ? " with-opponent" : ""}`}
           aria-label="Quick box-score entry"
         >
-          <PlayerLine player={player} values={values} shooting={scoringRows[player.id] ?? {}} />
+          {scoreboard}
           <div className="quick-controls">
-            <h4>Players</h4>
             <div
               className="quick-shooters"
               role="group"
@@ -937,6 +1128,7 @@ export function BoxEntry({
               role="group"
               aria-label={`Record for ${player.name}`}
             >
+              <PlayerLine player={player} values={values} shooting={scoringRows[player.id] ?? {}} />
               {!courtShooting && (
                 <QuickShootingPad
                   key={player.id}
@@ -978,14 +1170,37 @@ export function BoxEntry({
               players={players}
               saveStatus={quickGame.saveStatus}
               showTransition={showTransition}
-              undo={undo}
+              undo={() => undo()}
             />
-            <QuickRunningScore
-              history={currentHistory}
-              players={players}
-              showTape={!courtShooting}
-            />
+            {opponentPanel}
+            <aside className="box-rail-plays" aria-label="Recent plays">
+              <h4>Recent plays</h4>
+              {recent.length ? <ul role="list" aria-label="Recent quick entries">
+                {recent.map(play => {
+                  const shooter = players.find(option => option.id === play.player);
+                  return <li key={play.order}>
+                    <button type="button" aria-label={`Correct ${shooter?.name ?? "opponent"} ${play.description}`} onClick={event => {
+                      correctionButton.current = event.currentTarget;
+                      setCorrection(play);
+                    }}>
+                      <strong>{shooter ? `#${shooter.number} ${shooter.name}` : "Opponent"}</strong>
+                      <span>{play.description}</span>
+                    </button>
+                  </li>;
+                })}
+              </ul> : <p className="muted">No entries yet</p>}
+            </aside>
+            <div className="box-rail-tape">
+              <QuickRunningScore history={currentHistory} players={players} showTape={!courtShooting} />
+            </div>
           </div>
+          <dialog className="box-rail-dialog" aria-label="Correct entry" ref={correctionDialog} onCancel={event => {
+            event.preventDefault();
+            closeCorrection();
+          }}>
+            {correction && <RailCorrection key={correction.order} play={correction} players={players}
+              shootingLocked={!!courtShooting} apply={replacement => applyCorrection(correction, replacement)} close={closeCorrection} />}
+          </dialog>
         </section>
       ) : (
         <>
