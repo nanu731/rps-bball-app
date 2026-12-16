@@ -184,12 +184,12 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(page.locator(".team-stats .page-skeleton i").first()).toHaveCSS("animation-name","none");
   release(); slowResults = undefined;
   const stats = page.locator(".team-stats");
-  const row = stats.getByRole("row").filter({ hasText: /^.*TEST ONLY player/ });
-  await expect(row.getByRole("cell").nth(0)).toHaveText("2");
-  await expect(row.getByRole("cell").nth(1)).toHaveText("4.0");
-  await expect(row.getByRole("cell").nth(3)).toHaveText("2.0 (1g)");
+  const row = stats.getByRole("row").filter({ hasText: "TEST ONLY player" });
   const headline = stats.getByRole("region", { name: "My published per-game averages" });
-  await expect(headline.getByText("Assists", {exact:true}).locator("..")).toContainText("2.0 · 1 of 2 games");
+  const headlinePoints = headline.locator("dd").first();
+  await expect(headlinePoints).toHaveText("4.0");
+  await expect(headline.getByText("AST", { exact: true }).locator("..")).toContainText("2.0 (1g)");
+  await expect(stats.getByRole("region", { name: "Personal game log" }).getByRole("row")).toHaveCount(3);
   // Hold both the return visit and the focus refresh until their previous rows are inspected.
   for (const action of ["return", "focus"]) {
     if (action === "return") await goToTeamPage(page, "Announcements");
@@ -198,21 +198,12 @@ test("the printed scorebook contains only the selected published game or season"
     if (action === "return") await goToTeamPage(page, "Stats");
     else await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await requested;
-    await expect(row.getByRole("cell").nth(1)).toHaveText((earlierPoints / 2).toFixed(1));
+    await expect(headlinePoints).toHaveText((earlierPoints / 2).toFixed(1));
     await expect(stats.locator(".page-skeleton")).toHaveCount(0);
     earlierPoints = action === "return" ? 10 : 8;
     release(); slowResults = undefined;
-    await expect(row.getByRole("cell").nth(1)).toHaveText((earlierPoints / 2).toFixed(1));
+    await expect(headlinePoints).toHaveText((earlierPoints / 2).toFixed(1));
   }
-  const averagesTable = stats.getByRole("table");
-  await expect(averagesTable.getByRole("columnheader", { name: "PRA" })).toHaveAttribute("aria-sort", "descending");
-  await stats.getByRole("group", { name: "Per-game columns" }).getByRole("button", { name: "Shooting" }).click();
-  const attemptsHeader = averagesTable.getByRole("columnheader", { name: "2PA", exact: true });
-  await attemptsHeader.getByRole("button").click();
-  await expect(attemptsHeader).toHaveAttribute("aria-sort", "descending");
-  await attemptsHeader.getByRole("button").click();
-  await expect(attemptsHeader).toHaveAttribute("aria-sort", "ascending");
-  await stats.getByRole("group", { name: "Per-game columns" }).getByRole("button", { name: "Player stats" }).click();
   await expect(stats.getByRole("button",{name:"My stats",exact:true})).toHaveAttribute("aria-current","page");
   await expect(stats.locator(".stats-heading h1").filter({hasText:"#02 TEST ONLY player"})).toBeVisible();
   await expect(stats.getByRole("row",{name:/athlete with no published row/})).toHaveCount(0);
@@ -233,6 +224,7 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(trends.getByLabel("Trends for")).toHaveCount(0);
   const locations = stats.getByRole("list", {name: "Shot locations"});
   await expect(locations.getByRole("listitem")).toHaveText("Center, middle of the half court · 2-point miss");
+  await stats.getByText("Chart filters", { exact: true }).click();
   await stats.getByLabel("Shot type").selectOption("3");
   await expect(locations).toHaveCount(0);
   await expect(stats.locator("figcaption")).toContainText("No recorded shots");
@@ -243,7 +235,7 @@ test("the printed scorebook contains only the selected published game or season"
   await expect(recent).toBeFocused();
   await expect(stats.getByLabel("Shot type")).toHaveValue("3");
   await stats.getByRole("button",{name:"Totals",exact:true}).click();
-  await expect(stats.locator("tfoot td").first()).toHaveText("8");
+  await expect(stats.locator(".personal-totals dd").first()).toHaveText("8");
   const categories = stats.getByRole("navigation", { name: "Stats category" });
   const practices = categories.getByRole("button", { name: "Practice shot charts" });
   await practices.click();
@@ -275,7 +267,7 @@ test("the printed scorebook contains only the selected published game or season"
   await stats.getByRole("combobox", { name: "Drill", exact: true }).selectOption("25");
   await expect(stats.getByText("14/24 made · 58.3%")).toBeVisible();
   await categories.getByRole("button", { name: "Game stats" }).click();
-  await expect(stats.locator("tfoot td").first()).toHaveText("8");
+  await expect(stats.locator(".personal-totals dd").first()).toHaveText("8");
   mismatchedSnapshot = true;
   await practices.click();
   await expect(stats.getByRole("button", { name: "Retry practice stats" })).toBeVisible();
@@ -300,11 +292,12 @@ test("the printed scorebook contains only the selected published game or season"
   await stats.getByRole("button", {name:"Shot chart",exact:true}).click();
   await stats.getByRole("combobox", {name:"Shooter",exact:true}).selectOption("opponent");
   await expect(stats.locator("figcaption")).toContainText("2 of 3 field goals made");
+  await stats.getByText("Chart filters", { exact: true }).click();
   await stats.getByRole("combobox", {name:"Show",exact:true}).selectOption("misses");
   await expect(stats.locator("figcaption")).toContainText("1 shown");
   await stats.getByRole("button", {name:"Back to box score",exact:false}).click();
   await stats.getByRole("button",{name:"Totals",exact:true}).click();
-  await expect(stats.locator("tfoot td").first()).toHaveText("8");
+  await expect(stats.locator('tfoot [data-metric="PTS"]')).toHaveText("8");
   await stats.getByLabel("Games included").selectOption("game:"+game.id);
   await expect(stats.locator("tfoot td").first()).toHaveText("0");
   await expect(stats.locator("tbody tr").filter({ hasText: "Former roster player" })).toContainText("Did not play (DNP)");

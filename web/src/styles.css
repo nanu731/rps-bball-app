@@ -3000,3 +3000,116 @@ body:has(.stats-team-menu[open]) { overflow: hidden; }
   .stats-single .stats-book th[scope="row"] button .stats-roster-name { max-width: 6.9rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .stats-single .table-scroll td { padding-inline: .2rem; }
 }
+
+/* Combined box score and personal game log */
+.courtside-hub .hub-content { max-width: 90rem; padding-inline: clamp(.75rem, 4vw, 3.625rem); }
+.stats-heading-actions, .courtside-panel-heading, .stats-book-tabs > div, .stats-table-note {
+  display: flex; align-items: center; gap: .35rem 1rem; flex-wrap: wrap;
+}
+.stats-heading-actions { justify-content: flex-end; }
+.courtside-hub .stats-heading-actions .tabs, .courtside-panel-heading .tabs, .stats-book-tabs .tabs {
+  gap: .35rem; margin: 0; padding: 0; border: 0;
+}
+.courtside-hub .stats-heading-actions .tabs button, .courtside-panel-heading .tabs button, .stats-book-tabs .tabs button {
+  min-height: 44px; padding-inline: .3rem; border: 0; background: transparent; color: var(--muted); border-radius: 0;
+}
+.courtside-panel-heading .tabs button[aria-current="page"], .stats-book-tabs .tabs button[aria-current="page"] { color: var(--accent); }
+.courtside-hub .stats-heading-actions .stats-scope { position: relative; flex: 0 1 13.25rem; }
+.stats-heading-actions .stats-scope > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.courtside-hub .stats-heading-actions .stats-scope select, .courtside-chart .stats-shooter select {
+  padding: .25rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent;
+}
+.stats-book-tabs { justify-content: space-between; margin-bottom: 0; border-bottom: 1px solid var(--border); }
+.stats-book-tabs > div { gap: .2rem .65rem; }
+.stats-book .table-scroll { border: 0; background: var(--surface); }
+.stats-book .courtside-table { width: 100%; min-width: max-content; border-spacing: 0; white-space: nowrap; }
+.stats-book .courtside-table :is(th, td) { height: 48px; padding: 0 .45rem; text-align: right; background: transparent; border-bottom: 1px solid var(--border); }
+.stats-book .courtside-table th:first-child { text-align: start; }
+.courtside-table thead tr:last-child th { color: var(--muted); background: #231f21; }
+.courtside-table thead button { font-size: .8rem; padding-inline: .14rem; }
+.courtside-table thead th[aria-sort] button, .courtside-table [data-metric="PTS"] { color: var(--accent); font-weight: 780; }
+.courtside-table [data-metric="PRA"] { font-weight: 780; }
+.stats-book .courtside-table .courtside-groups > * { height: 26px; font-size: .65rem; letter-spacing: .09em; text-transform: uppercase; background: #302429; color: var(--muted); }
+.stats-book .courtside-table .courtside-groups th:first-of-type { text-align: start; }
+.stats-book .courtside-table .courtside-groups th:last-child { color: var(--accent); border-inline-start: 1px solid var(--border); }
+.stats-book .courtside-table.is-combined :where(thead tr:last-child, tbody tr, tfoot tr) > :nth-last-child(-n+3) { background: #221c20; }
+.stats-book .courtside-table.is-combined :where(thead tr:last-child, tbody tr, tfoot tr) > :nth-last-child(3) { border-inline-start: 1px solid var(--border); }
+.stats-book .courtside-table tbody th[scope="row"] { background: var(--surface); }
+.stats-book .courtside-table tbody tr:is(:hover, :focus-within, [data-highlighted="true"]) > :is(th, td) { background: var(--soft); }
+.stats-book .courtside-table tbody tr:is(:focus-within, [data-highlighted="true"]) > th:first-child { box-shadow: inset 3px 0 var(--accent); }
+.stats-book .courtside-table th[scope="row"] button { display: inline-flex; align-items: baseline; gap: .3rem; white-space: nowrap; font-size: inherit; color: var(--text); }
+.stats-book .courtside-table th[scope="row"] button .stats-roster-name { color: inherit; font-size: inherit; }
+.stats-book .courtside-table tfoot :is(th,td) { border-top: 1px solid #9a858d; background: #292225; }
+.stats-table-note { justify-content: space-between; margin-block: .65rem; color: var(--muted); font-size: .8rem; }
+.stats-ledger.is-personal { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(1rem, 3vw, 2.75rem); }
+.courtside-panel-heading { min-height: 44px; justify-content: space-between; border-bottom: 1px solid var(--border); }
+.courtside-hub .courtside-panel-heading h2 { margin: 0; font: 750 1.15rem/1.25 system-ui; }
+.stats-ledger.is-personal .stats-chart-pane, .stats-chart-pane:not(:has(.is-player)) { width: 100%; max-width: none; }
+.stats-ledger .personal-totals dl { border-top: 0; padding: .9rem 0; margin: 0; }
+.stats-ledger .personal-totals dl + dl dd { font-size: clamp(1rem,1.6vw,1.35rem); }
+.stats-ledger .personal-totals dt, .courtside-splits dt { font-weight: 750; letter-spacing: .04em; }
+.stats-ledger .personal-totals dd small, .courtside-metrics dd small { font-size: .7rem; }
+.courtside-splits { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .35rem; }
+.courtside-splits dt, .courtside-efficiency { color: var(--muted); font-size: .75rem; }
+.courtside-splits dd { margin: .2rem 0 0; font-weight: 760; font-variant-numeric: tabular-nums; }
+.courtside-splits dd small { display: block; color: var(--muted); font-size: .75rem; }
+.courtside-game-log h2 { margin-block: 1rem .45rem; font: 750 1rem/1.25 system-ui; }
+.courtside-game-log :is(th, td) { padding: .2rem .35rem; text-align: right; }
+.courtside-game-log th:first-child { text-align: start; }
+.courtside-game-log tbody th:first-child { background: var(--surface); }
+.courtside-chart .stats-shooter { width: min(45%, 16rem); margin: 0; }
+.courtside-chart .courtside-chart-filters { margin-block: .4rem; }
+.courtside-chart-filters summary { cursor: pointer; color: var(--muted); min-height: 32px; align-content: center; font-size: .8rem; }
+.courtside-chart-filters .field { margin: 0; }
+.courtside-chart .published-court { display: flex; flex-direction: column; max-width: none; margin-block: .65rem; }
+.courtside-chart .published-court figcaption { order: 2; margin: .5rem 0; font-size: .8rem; justify-content: space-between; }
+.stats-shot-details { order: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; min-height: 52px; padding-block: .25rem; border-block: 1px solid var(--border); }
+.stats-shot-details p { flex: 1 1 8rem; margin: 0; font-size: .85rem; font-weight: 650; color: var(--accent); }
+.stats-shot-details button { min-height: 44px; min-width: 44px; padding: .25rem .5rem; background: transparent; }
+.courtside-chart .report-mark.is-picked { outline: 2px solid #7ac9ff; outline-offset: -13px; }
+@media (min-width: 73.75rem) {
+  .stats-book .courtside-table.is-combined { table-layout: fixed; min-width: 0; }
+  .courtside-table.is-combined thead tr:last-child th:first-child { width: 18%; }
+  .courtside-table.is-combined thead tr:last-child th:nth-last-child(-n+3) { width: 8%; }
+  .stats-book .courtside-table th[scope="row"] button { width: 100%; min-width: 0; }
+  .stats-book .courtside-table .stats-roster-name { overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 53rem) {
+  .courtside-chart:not(.is-player) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: 2.2rem; align-items: start; }
+  .courtside-chart:not(.is-player) .courtside-panel-heading { grid-column: 2; grid-row: 1; }
+  .courtside-chart:not(.is-player) .courtside-metrics { grid-column: 1; grid-row: 1; }
+  .courtside-chart:not(.is-player) .courtside-splits { grid-column: 1; grid-row: 2; }
+  .courtside-chart:not(.is-player) .published-court { grid-column: 2; grid-row: 2; }
+  .courtside-chart:not(.is-player) .courtside-chart-filters { grid-column: 2; grid-row: 3; }
+}
+@media (max-width: 47.99rem) {
+  .courtside-hub .hub-content { padding-inline: .75rem; }
+  .courtside-hub .stats-heading { flex-wrap: wrap; gap: .1rem .5rem; }
+  .stats-heading-actions { gap: 0 .5rem; flex: 1 1 10rem; }
+  .stats-heading-actions .tabs button { font-size: .8rem; }
+  .stats-heading-actions .stats-scope { flex: 0 1 8.75rem; min-width: 0; }
+  .stats-heading-actions .stats-scope select { width: 100%; text-overflow: ellipsis; }
+  .stats-book-tabs, .stats-book-tabs > div { gap: .1rem .35rem; }
+  .stats-book-tabs button, .stats-book-tabs .tabs button { padding-inline: .15rem; font-size: .8rem; }
+  .stats-book .courtside-table :is(th, td) { height: 44px; padding-inline: .25rem; font-size: .83rem; }
+  .stats-book .courtside-table thead button { font-size: .75rem; padding-inline: .1rem; }
+  .stats-book .courtside-table .courtside-groups { display: none; }
+  .stats-book .courtside-table th[scope="row"] button { gap: .25rem; padding-inline: 0; }
+  .stats-book .courtside-table .stats-roster-name { overflow: hidden; max-width: 6.9rem; text-overflow: ellipsis; }
+  .stats-ledger.is-personal { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+}
+@media (min-width: 53rem) {
+  .courtside-chart:not(.is-player) .courtside-player-chart-log { grid-column: 1; grid-row: 2 / 4; }
+}
+.stats-book .courtside-table.is-combined tbody tr:is(:hover, :focus-within, [data-highlighted="true"]) > :is(th, td) { background: var(--soft); }
+@media (min-width: 73.75rem) {
+  .stats-book .courtside-table.is-combined { width: 100%; max-width: 100%; min-width: 0; table-layout: fixed; }
+  .courtside-table.is-combined .courtside-player-col { width: 18%; }
+  .courtside-table.is-combined .courtside-rate-col { width: 8%; }
+  .stats-book .courtside-table.is-combined thead tr:last-child th { width: auto; }
+  .stats-book .courtside-table th[scope="row"] button { justify-content: flex-start; }
+}
+.courtside-chart-coverage { margin-block: .25rem; font-size: .8rem; }
+@media (min-width: 53rem) {
+  .courtside-chart:not(.is-player) .courtside-chart-coverage { grid-column: 2; grid-row: 4; }
+}

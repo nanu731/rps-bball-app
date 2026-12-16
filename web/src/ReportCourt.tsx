@@ -14,9 +14,11 @@ const outcome = (s: Capture) => `${s.value}-point ${s.made ? "make" : "miss"}`;
 export function ReportCourt({
   shots,
   team,
+  inlineDetails = false,
 }: {
   shots: ReportShot[];
   team: Capture["team"];
+  inlineDetails?: boolean;
 }) {
   const court = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -42,7 +44,7 @@ export function ReportCourt({
     selection && visible.find((s) => s.id === selection.ids[selection.index]);
   const opened = Boolean(shot);
   useEffect(() => {
-    if (!opened) return;
+    if (!opened || inlineDetails) return;
     panel.current?.focus({ preventScroll: true });
     function outside(e: PointerEvent) {
       if (e.target instanceof Node && !panel.current?.contains(e.target))
@@ -60,25 +62,37 @@ export function ReportCourt({
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape);
     };
-  }, [opened]);
-  function open(e: React.MouseEvent<HTMLButtonElement>, anchor: ReportShot) {
+  }, [opened, inlineDetails]);
+  function nearby(anchor: ReportShot, pointer?: { x: number; y: number }) {
     const bounds = court.current!.getBoundingClientRect();
-    // Include nearby marks covered by a fingertip, even when a neighbor's button received the tap.
-    const pointer = e.detail > 0;
-    const x = pointer ? e.clientX - bounds.left : anchor.x! * bounds.width;
-    const y = pointer ? e.clientY - bounds.top : anchor.y! * bounds.height;
+    const x = pointer ? pointer.x - bounds.left : anchor.x! * bounds.width;
+    const y = pointer ? pointer.y - bounds.top : anchor.y! * bounds.height;
     const distance = (s: ReportShot) =>
       Math.hypot(s.x! * bounds.width - x, s.y! * bounds.height - y);
-    const ids = visible
+    return visible
       .filter((s) => s.id === anchor.id || distance(s) <= 32)
       .sort((a, b) => distance(a) - distance(b))
       .map((s) => s.id);
+  }
+  function open(e: React.MouseEvent<HTMLButtonElement>, anchor: ReportShot) {
+    // Include nearby marks covered by a fingertip, even when a neighbor's button received the tap.
+    const ids = nearby(anchor, e.detail > 0 ? { x: e.clientX, y: e.clientY } : undefined);
     trigger.current = e.currentTarget;
-    select({ ids, index: 0 });
+    select(previous => ({
+      ids,
+      index: inlineDetails && previous?.ids.join() === ids.join()
+        ? (previous.index + 1) % ids.length : 0,
+    }));
+  }
+  function step(direction: number) {
+    const index = shot ? visible.findIndex(item => item.id === shot.id) : direction > 0 ? -1 : 0;
+    const next = visible[(index + direction + visible.length) % visible.length];
+    const ids = nearby(next);
+    select({ ids, index: ids.indexOf(next.id) });
   }
   return (
     <>
-      {visible.length > 0 && (
+      {!inlineDetails && visible.length > 0 && (
         <p className="muted">Select a shot for details.</p>
       )}
       <div className="report-court" ref={court}>
@@ -89,7 +103,7 @@ export function ReportCourt({
             <button
               key={key}
               type="button"
-              className="report-mark"
+              className={"report-mark" + (inlineDetails && shot?.x === s.x && shot?.y === s.y ? " is-picked" : "")}
               style={{
                 left: `clamp(22px, ${s.x! * 100}%, 100% - 22px)`,
                 top: `clamp(22px, ${s.y! * 100}%, 100% - 22px)`,
@@ -99,12 +113,12 @@ export function ReportCourt({
                   ? `${group.length} shots at this location`
                   : `${shooter(s)}, ${outcome(s)}, ${s.period || "quarter not recorded"}`
               }
-              aria-haspopup="dialog"
+              aria-haspopup={inlineDetails ? undefined : "dialog"}
               onClick={(e) => open(e, s)}
             />
           );
         })}
-        {shot && selection && (
+        {!inlineDetails && shot && selection && (
           <div
             ref={panel}
             className={"shot-detail " + (shot.y! > 0.5 ? "above" : "below")}
@@ -159,6 +173,17 @@ export function ReportCourt({
           </div>
         )}
       </div>
+      {inlineDetails && visible.length > 0 && <div className="stats-shot-details">
+        <p aria-live="polite">{shot
+          ? [shooter(shot), shot.game?.opponent, shot.period || "Quarter not recorded", outcome(shot)].filter(Boolean).join(" · ")
+          : "Select a shot or use the arrows"}</p>
+        {selection && selection.ids.length > 1 && <button type="button"
+          onClick={() => select({ ...selection, index: (selection.index + 1) % selection.ids.length })}>
+          Overlap {selection.index + 1} of {selection.ids.length} · Next at this spot
+        </button>}
+        <button type="button" aria-label="Previous shot" onClick={() => step(-1)}>←</button>
+        <button type="button" aria-label="Next shot" onClick={() => step(1)}>→</button>
+      </div>}
     </>
   );
 }
