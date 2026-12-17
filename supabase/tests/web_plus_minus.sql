@@ -150,6 +150,17 @@ begin
   state:=public.web_plus_minus(t,g,'review',jsonb_build_object('revision',state->'revision','op','move','play',3,'run',0));
   assert state->'pending'='[4]'::jsonb and state#>>'{moves,3,run}'='0';
   assert state->'plays'='[[2,0],[2,0],[0,2],[2,0],[0,2]]'::jsonb;
+  -- Undo, reverse the attribution at zero, then restore the same play.
+  perform pg_temp.sign_in(2);
+  perform public.web_plus_minus(t,g,'score','{"before":[6,4],"score":[4,4],"seat":1,"playId":"10000000-0000-4000-8000-000000000004"}');
+  perform pg_temp.sign_in(6);
+  state:=public.web_plus_minus(t,g);
+  state:=public.web_plus_minus(t,g,'review',jsonb_build_object('revision',state->'revision','op','reopen','play',3));
+  perform pg_temp.sign_in(2);
+  perform public.web_plus_minus(t,g,'score','{"before":[4,4],"score":[6,4],"seat":1,"playId":"10000000-0000-4000-8000-000000000004"}');
+  perform pg_temp.sign_in(6);
+  state:=public.web_plus_minus(t,g);
+  assert state->'pending'='[3,4]'::jsonb and state->'score'='[6,4]'::jsonb;
   perform pg_temp.sign_in(3);
   assert public.web_plus_minus(t,g)->'runs'='[]'::jsonb;
 end $$;
