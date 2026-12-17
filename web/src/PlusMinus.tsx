@@ -3,6 +3,7 @@ import { confirmAction } from "./Dialog.tsx";
 import type { Game, CoreServer } from "./server.ts";
 import type { Manual, Player } from "./domain.ts";
 import type { GameSeats } from "./GameAssignments.tsx";
+import { managerName } from "./GameAssignments.tsx";
 import { mergeGameFinish, type GameFinishInput } from "./game-finish.ts";
 import { boxFigures } from "./box-score.ts";
 import { teamScore } from "./BoxEntry.tsx";
@@ -292,6 +293,21 @@ function useTracking(scope: Scope, live: boolean, report = false) {
   };
 }
 
+export function PlusMinusShortcut(
+  props: Scope & { actor: string; open: () => void },
+) {
+  const { data, error, refresh } = useTracking(props, false);
+  if (error)
+    return <button onClick={refresh}>Check plus/minus assignment</button>;
+  if (!data || data.finished || data.holder !== props.actor || !data.eligible)
+    return null;
+  return (
+    <button onClick={props.open}>
+      {data.runs.length ? "Resume" : "Open"} plus/minus
+    </button>
+  );
+}
+
 type Props = Scope & {
   actor: string;
   players: Player[];
@@ -305,6 +321,7 @@ export function PlusMinusStation(props: Props) {
   const [open, setOpen] = useState(props.initiallyOpen ?? false),
     [manager, setManager] = useState("");
   const { data, busy, error, refresh, save } = useTracking(props, open);
+  const [pending, setPending] = useState(false);
   const mine = data?.holder === actor && data.eligible;
   useEffect(() => {
     if (data) {
@@ -343,12 +360,30 @@ export function PlusMinusStation(props: Props) {
           <>
             <div className="actions">
               <span>
-                {data.label ?? "Unassigned"}
+                {managerName(data.label, data.holder, seats.candidates)}
                 {mine ? " (you)" : ""}
               </span>
               {mine ? (
-                <button onClick={() => setOpen(!open)}>
-                  {open ? "Close plus/minus" : "Open plus/minus"}
+                <button
+                  onClick={async () => {
+                    if (
+                      open &&
+                      pending &&
+                      !(await confirmAction(
+                        "Leave with a pending substitution?",
+                        "Leaving discards your picks. The current five will keep tracking.",
+                        "Discard picks and leave",
+                      ))
+                    )
+                      return;
+                    setOpen(!open);
+                  }}
+                >
+                  {open
+                    ? "Close plus/minus"
+                    : data.runs.length
+                      ? "Resume plus/minus"
+                      : "Open plus/minus"}
                 </button>
               ) : (
                 !data.holder &&
@@ -383,7 +418,7 @@ export function PlusMinusStation(props: Props) {
                     )
                     .map((c) => (
                       <option value={c.id} key={c.id}>
-                        {c.label}
+                        {managerName(c.label, c.id, seats.candidates)}
                       </option>
                     ))}
                 </select>
@@ -397,6 +432,7 @@ export function PlusMinusStation(props: Props) {
             )}
             {mine && open && (
               <Recorder
+                onPending={setPending}
                 players={players}
                 data={data}
                 match={match.opponent}
@@ -501,6 +537,7 @@ function Report({
 }
 
 type RecorderProps = {
+  onPending: (value: boolean) => void;
   players: Player[];
   data: Tracking;
   match: string;
@@ -509,12 +546,19 @@ type RecorderProps = {
 };
 const toggle = (ids: string[], id: string) =>
   ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
-function Recorder({ players, data, match, busy, save }: RecorderProps) {
+function Recorder({
+  onPending,
+  players,
+  data,
+  match,
+  busy,
+  save,
+}: RecorderProps) {
   const root = useRef<HTMLElement>(null);
   useEffect(() => {
     root.current?.scrollIntoView({ block: "start" });
   }, []);
-  const [starters, setStarters] = useState<string[]>([]);
+  const [starters, setStarters] = useState<string[] | null>(null);
   const [out, setOut] = useState<string[]>([]),
     [incoming, setIn] = useState<string[]>([]);
   const [note, setNote] = useState(""),
@@ -524,7 +568,18 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
   );
   const { runs, plays } = data;
   const delayed = data.pending[0];
-  const five = runs.at(-1)?.five ?? starters,
+  const pending = !!(out.length || incoming.length);
+  const missing = out.length - incoming.length;
+  useEffect(() => {
+    onPending(pending);
+    return () => onPending(false);
+  }, [pending, onPending]);
+  const previous =
+    runs
+      .slice()
+      .reverse()
+      .find((run) => run.five)?.five ?? [];
+  const five = runs.at(-1)?.five ?? starters ?? previous,
     live = !!runs.at(-1)?.five;
   const result = breakdown(plays, runs),
     line = result.lines.at(-1);
@@ -539,7 +594,7 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
     if (await save("save", { runs: updated, finish })) {
       setUndo({ previous: runs, saved: JSON.stringify(updated) });
       clear();
-      setStarters([]);
+      setStarters(null);
       setEditing(false);
       setNote(message);
     }
@@ -556,7 +611,7 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
     if (
       await confirmAction(
         "Finish plus/minus?",
-        "Confirm the box recorder has sent every play. Check the last score and lineup. This locks the stints for the report. Box score and shot chart finish separately.",
+        `Score ${scoreText(result.adjusted)} · ${live ? listing(players, five) : "Paused · Untracked"}. Confirm the box recorder has sent every play. This locks the stints for the report. Box score and shot chart finish separately.`,
         "Finish plus/minus",
       )
     )
@@ -586,7 +641,7 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
     name: string;
   } | null>(null);
   function pointer(e: PointerEvent<HTMLButtonElement>, id: string) {
-    if (!e.isPrimary || e.button !== 0) return;
+    if (!live || !e.isPrimary || e.button !== 0) return;
     drag.current = { id, x: e.clientX, y: e.clientY, moving: false };
     if (five.length === 5) e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -653,13 +708,17 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
       >
         <b>{title(players, id)}</b>
         <span>
-          {selected
-            ? court
-              ? "✓ OUT"
-              : "✓ IN"
-            : points
-              ? signed(net(points))
-              : "—"}
+          {!live && court
+            ? "✓"
+            : !live && !runs.length
+              ? ""
+              : selected
+                ? court
+                  ? "✓ OUT"
+                  : "✓ IN"
+                : points
+                  ? signed(net(points))
+                  : "—"}
         </span>
       </button>
     );
@@ -745,12 +804,19 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
             {live && (
               <button
                 disabled={editing || !!(out.length || incoming.length)}
-                onClick={() =>
-                  void commit(
-                    [...runs, newStint(plays.length, null)],
-                    "Paused. New points are untracked.",
+                onClick={async () => {
+                  if (
+                    await confirmAction(
+                      "Pause tracking?",
+                      "New points will be untracked until you resume. You can leave the recorder without pausing.",
+                      "Pause tracking",
+                    )
                   )
-                }
+                    await commit(
+                      [...runs, newStint(plays.length, null)],
+                      "Paused. Check the five before resuming.",
+                    );
+                }}
               >
                 Pause
               </button>
@@ -768,8 +834,12 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
           </div>
           <div className="pm-tools">
             <span>
-              {busy ? "Saving…" : "Saved to team"} · Box {scoreText(data.score)}{" "}
-              · Player +/− for game
+              {busy
+                ? "Saving…"
+                : pending
+                  ? "Pending substitution · Current five still tracking"
+                  : "Saved to team"}{" "}
+              · Box {scoreText(data.score)} · Player +/− for game
             </span>
             <button
               disabled={
@@ -795,32 +865,43 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
         <Correct data={data} players={players} commit={commit} />
       ) : (
         <>
-          {live ? (
-            <p>
-              <b>Next five</b> · {listing(players, next ?? five)}
-            </p>
-          ) : (
-            <p>
-              Choose five starters · {five.length}/5.{" "}
-              {plays.length > 0
-                ? "Earlier points stay untracked until corrected."
-                : ""}
-            </p>
-          )}
-          <div className="pm-columns">
-            <div>
-              <h3>On court</h3>
-              {five.map(card)}
-            </div>
-            <div>
-              <h3>Bench</h3>
-              <div className="pm-bench">
-                {players
-                  .filter((p) => !five.includes(p.id))
+          {!live ? (
+            <>
+              <p role="status">
+                {runs.length
+                  ? "Confirm who’s on court"
+                  : "Choose five starters"}{" "}
+                · {five.length}/5.{" "}
+                {runs.length
+                  ? "New points are untracked until you resume."
+                  : plays.length
+                    ? "Earlier points stay untracked until corrected."
+                    : ""}
+              </p>
+              <div className="pm-starters">
+                {[...players]
+                  .sort((a, b) => Number(a.number) - Number(b.number))
                   .map((p) => card(p.id))}
               </div>
-            </div>
-          </div>
+            </>
+          ) : (
+            <>
+              <div className="pm-columns">
+                <div>
+                  <h3>On court</h3>
+                  {five.map(card)}
+                </div>
+                <div>
+                  <h3>Bench</h3>
+                  <div className="pm-bench">
+                    {players
+                      .filter((p) => !five.includes(p.id))
+                      .map((p) => card(p.id))}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
           {ghost && (
             <span className="pm-ghost" style={{ left: ghost.x, top: ghost.y }}>
               {ghost.name}
@@ -830,13 +911,21 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
             <div>
               {out.length || incoming.length ? (
                 <b>
-                  Out {listing(players, out)} / In {listing(players, incoming)}
+                  Out {listing(players, out) || "—"} / In{" "}
+                  {listing(players, incoming) || "—"}
+                  <span role="status">
+                    {missing
+                      ? ` · Choose ${Math.abs(missing)} more from the ${missing > 0 ? "bench" : "court"}`
+                      : next
+                        ? " · Next five " + listing(players, next)
+                        : ""}
+                  </span>
                 </b>
               ) : null}
               <small>
                 {live
                   ? "Tap or drag to swap. Points stay with the current five until confirmed."
-                  : "Tap players to select. Drag between groups to swap."}
+                  : "Tap a player again to remove them."}
               </small>
             </div>
             <button
@@ -845,7 +934,7 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
                 setStarters([]);
               }}
             >
-              Clear
+              {live ? "Clear picks" : "Clear five"}
             </button>
             {live ? (
               <button
@@ -859,7 +948,7 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
                   )
                 }
               >
-                Confirm sub{out.length > 1 ? "s" : ""}
+                Confirm {out.length > 1 ? out.length + " subs" : "sub"}
               </button>
             ) : (
               <button
@@ -954,7 +1043,8 @@ function Correct({
             <option value={run.at}>Start of stint</option>
             {snapshot.plays.slice(run.at, limit).map((s, i) => (
               <option key={i} value={run.at + i + 1}>
-                After play {run.at + i + 1} · {scoreText(s)}
+                After play {run.at + i + 1} · Play points (us – opponent){" "}
+                {scoreText(s)}
               </option>
             ))}
           </select>
@@ -968,6 +1058,16 @@ function Correct({
         />{" "}
         Untracked gap
       </label>
+      {chosen && (
+        <p role="status">
+          {chosen.length}/5 selected
+          {chosen.length < 5
+            ? " · Choose " + (5 - chosen.length) + " more"
+            : chosen.length > 5
+              ? " · Remove " + (chosen.length - 5)
+              : ""}
+        </p>
+      )}
       {chosen && (
         <div className="pm-bench">
           {players.map((p) => (

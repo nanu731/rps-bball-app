@@ -5,6 +5,10 @@ type Seat = "box" | "chart";
 type Candidate = { id: string; label: string; box: boolean; chart: boolean };
 type Assignment = { user_id: string | null; label: string | null; revision: number; eligible: boolean };
 export type GameSeats = { box: Assignment; chart: Assignment; owner: boolean; candidates: Candidate[] };
+export function managerName(label: string | null, id: string | null, candidates: Candidate[]) {
+  if (!id) return "Unassigned";
+  return [candidates.find(c => c.id === id)?.label, label].find(value => value && !/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(value)) || "Assigned manager";
+}
 const seats = ["box", "chart"] as const;
 const labels = { plus_minus: "Plus/minus", box: "Box score stats", chart: "Shot chart" };
 
@@ -77,7 +81,7 @@ function ManagerPicker({ seat, candidates, value, other, excluded = "", ownerId,
   return <label className="field">{labels[seat]} manager
     <select value={value} onChange={e => change(e.target.value)}>
       <option value="">Unassigned</option>
-      {candidates.filter(c => c[seat === "plus_minus" ? "box" : seat] && (c.id === ownerId || (c.id !== other && c.id !== excluded))).map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+      {candidates.filter(c => c[seat === "plus_minus" ? "box" : seat] && (c.id === ownerId || (c.id !== other && c.id !== excluded))).map(c => <option key={c.id} value={c.id}>{managerName(c.label, c.id, candidates)}</option>)}
     </select>
   </label>;
 }
@@ -157,7 +161,7 @@ export function GameAssignments({ boxReady, server, team, game, actor, onOpenBox
       const other = state[seat === "box" ? "chart" : "box"].user_id;
       return <fieldset key={seat} disabled={busy}>
         <legend>{labels[seat]}</legend>
-        <p>{assignment.label ?? "Unassigned"}{assignment.user_id === actor ? " (you)" : ""}</p>
+        <p>{managerName(assignment.label, assignment.user_id, state.candidates)}{assignment.user_id === actor ? " (you)" : ""}</p>
         {assignment.user_id === actor && assignment.eligible
           ? <button type="button" disabled={seat === "box" && !boxReady} onClick={seat === "box" ? onOpenBox : onOpenChart}>Open assigned {labels[seat].toLowerCase()}</button>
           : !assignment.user_id && assignment.eligible && (other !== actor || state.owner) &&

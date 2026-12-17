@@ -143,3 +143,18 @@
     padding: 6px 9px;
   }
 }
+
+.pm-starters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 8px;
+}
+.pm .pm-starters [data-pm] {
+  touch-action: manipulation;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .pm-starters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pm .pm-starters [data-pm] { flex-direction: column; justify-content: center; min-height: 66px; }
+}
+.pm-starters [data-pm] span { min-height: 1.3em; }

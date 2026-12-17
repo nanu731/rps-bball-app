@@ -1,4 +1,4 @@
-import { PlusMinusStation, useLiveBox } from "./PlusMinus.tsx";
+import { PlusMinusShortcut, PlusMinusStation, useLiveBox } from "./PlusMinus.tsx";
 import { rosterLabels } from "./domain.ts";
 import { DialogBack, ActionDialog as ReceiptDialog } from "./Dialog.tsx";
 import { confirmAction } from "./Dialog.tsx";
@@ -1760,7 +1760,7 @@ function SharedTeam({
           </time><div><strong>vs. {first.title}</strong><small>{date.toLocaleDateString("en-US", { weekday: "long" })}</small></div>
             <div className="actions">{items.map(item => {
               const station = item.kind === "plus_minus" ? "plus/minus" : item.kind === "box" ? "box score" : "shot chart";
-              const label = `Resume ${station}`;
+              const label = item.kind === "plus_minus" ? "Open plus/minus" : `Resume ${station}`;
               return <button key={workKey(item)} onClick={() => void openWork(item)}
                 aria-label={section === "Published results" ? `${label} for ${first.title}, ${first.date}` : undefined}>
                 {section === "Published results" ? label : item.kind === "plus_minus" ? "Plus/minus" : item.kind === "box" ? "Box score" : "Shot chart"}
@@ -2230,6 +2230,8 @@ function SharedTeam({
           recordingActions={gameTools && !retained ? gameID => {
             const selected = games.find(g => g.id === gameID);
             if (!selected) return null;
+            const pm = gameWork.get(selected.id)?.find(item => item.kind === "plus_minus");
+            const shortcut = pm && <PlusMinusShortcut key={selected.id} server={server} team={team.id} game={selected.id} actor={actor} open={() => void openWork(pm)} />;
             if (!selected.game_roster) {
               const assigned = gameWork.get(selected.id)?.filter(item => item.kind === "chart");
               return assigned?.length ? <div className="actions" role="group" aria-label="Resume recording">
@@ -2238,8 +2240,8 @@ function SharedTeam({
                 </button>)}
               </div> : null;
             }
-            if (selected.box_user_id !== actor && selected.chart_user_id !== actor) return null;
-            return <GameRecordingResume key={`${selected.id}:${accessRevision}`} server={server} team={team.id}
+            if (selected.box_user_id !== actor && selected.chart_user_id !== actor) return shortcut ?? null;
+            return <>{shortcut}<GameRecordingResume key={`${selected.id}:${accessRevision}`} server={server} team={team.id}
               game={selected.id} match={`${selected.opponent} · ${selected.date}`} actor={actor} onOpen={(seat, session) => {
                 if (retainedWrite()) return;
                 setGame(selected);
@@ -2247,7 +2249,7 @@ function SharedTeam({
                 setChartGame(seat === "chart" ? selected : null);
                 setChartShortcut(session ?? "");
                 setSection(seat === "box" ? "Game stats" : "Published results");
-              }} />;
+              }} /></>;
           } : undefined}
           onOpenGameCharts={
             (selectedGame) => {
