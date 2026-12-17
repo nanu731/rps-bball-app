@@ -1264,7 +1264,7 @@ function ScorePanel({
               rows[i] && (
                 <div className="pm-tools" key={i}>
                   <b>
-                    Delayed entry · {rows[i].name}
+                    Check lineup · {rows[i].name}
                     <small>{rows[i].context}</small>
                   </b>
                   <button onClick={() => choose(i)}>Choose lineup</button>
@@ -1371,40 +1371,43 @@ function ScorePanel({
         ))}
       <details>
         <summary>Scoring record · Box {scoreText(data.score)}</summary>
-        {rows.reverse().map((r) => (
-          <div key={r.play} className="pm-tools">
-            <span>
-              {r.name}
-              {r.matched ? " · Matched" : ""}
-              <small>{r.context}</small>
-            </span>
-            {r.matched ? (
-              <button
-                onClick={async () => {
-                  if (
-                    await confirmAction(
-                      "Reverse match?",
-                      r.name +
-                        ". Reopen the flag and restore the original stint. " +
-                        unchanged,
-                      "Reopen flag",
+        {rows
+          .filter((r) => r.active || r.matched)
+          .reverse()
+          .map((r) => (
+            <div key={r.play} className="pm-tools">
+              <span>
+                {r.name}
+                {r.matched ? " · Matched" : ""}
+                <small>{r.context}</small>
+              </span>
+              {r.matched ? (
+                <button
+                  onClick={async () => {
+                    if (
+                      await confirmAction(
+                        "Reverse match?",
+                        r.name +
+                          ". Reopen the flag and check which five should get credit. " +
+                          unchanged,
+                        "Reopen flag",
+                      )
                     )
-                  )
-                    void commit(
-                      { op: "reopen", play: r.play },
-                      "Match reopened. Verify the correct play.",
-                    );
-                }}
-              >
-                Reverse match
-              </button>
-            ) : (
-              r.active && (
-                <button onClick={() => choose(r.play)}>Move play</button>
-              )
-            )}
-          </div>
-        ))}
+                      void commit(
+                        { op: "reopen", play: r.play },
+                        "Match reopened. Verify the correct play.",
+                      );
+                  }}
+                >
+                  Reverse match
+                </button>
+              ) : (
+                r.active && (
+                  <button onClick={() => choose(r.play)}>Move play</button>
+                )
+              )}
+            </div>
+          ))}
         {history.length > 0 && (
           <>
             <h3>Review history</h3>
