@@ -48,7 +48,14 @@ export function useLiveBox(
   actor: string,
 ) {
   const [issue, setIssue] = useState(false);
-  type Update = { before: Pair; score: Pair; playId?: string; seat: number };
+  const observed = useRef(0);
+  type Update = {
+    observed?: number;
+    before: Pair;
+    score: Pair;
+    playId?: string;
+    seat: number;
+  };
   const key =
     "teamstats-pm-feed:" +
     [scope.server.namespace, actor, scope.team, scope.game, seat].join(":");
@@ -61,7 +68,22 @@ export function useLiveBox(
     paused.current = false;
     sending.current = false;
     setIssue(false);
+    observed.current = 0;
     if (seat === null) return;
+    const current = generation.current;
+    async function observe() {
+      try {
+        const { revision } = await rpc(scope, "revision");
+        if (current === generation.current)
+          observed.current = Math.max(observed.current, revision);
+      } catch {
+        // A stale observation safely routes uncertain baskets to review.
+      }
+    }
+    void observe();
+    const timer = setInterval(() => {
+      if (!document.hidden) void observe();
+    }, 3000);
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) ?? "[]");
       if (
@@ -77,6 +99,7 @@ export function useLiveBox(
       /* The ordinary box score backup is independent. */
     }
     return () => {
+      clearInterval(timer);
       generation.current++;
     };
   }, [key, seat]);
@@ -131,7 +154,13 @@ export function useLiveBox(
         (!playId && scoreText(before) === scoreText(score))
       )
         return;
-      pending.current.push({ seat, before, score, playId });
+      pending.current.push({
+        observed: observed.current,
+        seat,
+        before,
+        score,
+        playId,
+      });
       persist();
       void pump();
     },
@@ -221,11 +250,12 @@ type Props = Scope & {
   players: Player[];
   seats: GameSeats;
   match: Game;
+  initiallyOpen?: boolean;
   onActive: (active: boolean) => void;
 };
 export function PlusMinusStation(props: Props) {
   const { actor, players, seats, match, onActive } = props;
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(props.initiallyOpen ?? false),
     [manager, setManager] = useState("");
   const { data, busy, error, refresh, save } = useTracking(props, open);
   const mine = data?.holder === actor && data.eligible;
@@ -366,6 +396,12 @@ function Report({
   return (
     <section className="pm pm-report" aria-label="Plus/minus report">
       <h3>Plus/minus</h3>
+      {"lateScore" in data && data.lateScore === true && (
+        <p role="alert">
+          A score arrived after signoff. Check the locked stints against the box
+          score.
+        </p>
+      )}
       <p>
         {result.partial ? "Partial coverage · " : ""}Tracked points{" "}
         {scoreText(result.tracked)}
@@ -473,7 +509,7 @@ function Recorder({ players, data, match, busy, save }: RecorderProps) {
     if (
       await confirmAction(
         "Finish plus/minus?",
-        "Check the last score and lineup. This locks the stints for the report. Box score and shot chart finish separately.",
+        "Confirm the box recorder has sent every play. Check the last score and lineup. This locks the stints for the report. Box score and shot chart finish separately.",
         "Finish plus/minus",
       )
     )

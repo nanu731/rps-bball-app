@@ -615,3 +615,12 @@ test("opponent shooting preserves partial counts, explicit zero and version-boun
   assert.ok(operationConfirmed(op, [v], []));
   assert.equal(operationConfirmed(op, [{ ...v, opponent_box: null }], []), false);
 });
+
+test("connection failure during identity check does not revoke access or send the save", async () => {
+  const client = {
+    auth: { getUser: async () => ({ data: { user: null }, error: { name: "AuthRetryableFetchError", status: 0 } }) },
+    rpc: () => assert.fail("save dispatched before verification"),
+  };
+  const server = new CoreServer(client as unknown as CoreServer["client"]);
+  await assert.rejects(server.command("team", "web_save_game_stats", {}), { code: "network", uncertain: false });
+});

@@ -5,7 +5,7 @@ import { BOX_FIELDS, BOX_SHOTS, count, type Capture, type Player } from "./domai
 
 export type Participation = "played" | "dnp" | "unknown";
 export type GameFinishInput = {
-  players: Player[];
+  players: (Player & { available?: boolean })[];
   boxFinished: boolean;
   chartFinished: boolean;
   zeroBlankCounts?: boolean;
@@ -31,10 +31,7 @@ export function gameFinishInput(report: FinishedGame, roster: Player[] = [], dat
   // The zero-count policy starts with the December 8 Mendham scrimmage.
   return {
     players: rosterLabels(report.game_roster, roster),
-    participation: {
-      ...Object.fromEntries(report.game_roster.filter(p => !!report.box && p.available === false).map(p => [p.id.toLowerCase(), "dnp" as const])),
-      ...report.participation,
-    },
+    participation: report.participation,
     opponentBox: report.box?.opponent_box, zeroDecisions: report.zero_decisions,
     boxFinished: !!report.box, chartFinished: !!report.chart,
     zeroBlankCounts: report.status === "final" && !!report.box && !!report.chart && date >= "2026-12-08",
@@ -174,7 +171,7 @@ export function mergeGameFinish(input: GameFinishInput) {
     const played =
       seenPlayers.has(id) ||
       Object.values(raw ?? {}).some((value) => Number(value) > 0);
-    const status = played ? "played" : (reviews.get(id) ?? "unknown");
+    const status: Participation = played ? "played" : (reviews.get(id) ?? "unknown");
     const court =
       input.chartFinished && status === "played"
         ? (shots[id] ?? zeroShooting)
@@ -197,7 +194,7 @@ export function mergeGameFinish(input: GameFinishInput) {
       didNotPlay: status === "dnp",
       lines: status === "dnp" || !Object.keys(line).length ? [] : [line],
     };
-  });
+  }).filter(row => players.get(row.id)?.available !== false || row.participation === "played");
   const opponent =
     input.chartFinished || (input.boxFinished && input.opponentBox)
       ? mergeLine(

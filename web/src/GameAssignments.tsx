@@ -6,7 +6,7 @@ type Candidate = { id: string; label: string; box: boolean; chart: boolean };
 type Assignment = { user_id: string | null; label: string | null; revision: number; eligible: boolean };
 export type GameSeats = { box: Assignment; chart: Assignment; owner: boolean; candidates: Candidate[] };
 const seats = ["box", "chart"] as const;
-const labels = { box: "Box score stats", chart: "Shot chart" };
+const labels = { plus_minus: "Plus/minus", box: "Box score stats", chart: "Shot chart" };
 
 export function GameRecordingResume({ server, team, game, match, actor, onOpen }: {
   server: CoreServer; team: string; game: string; match: string; actor: string;
@@ -71,20 +71,20 @@ export function GameRecordingResume({ server, team, game, match, actor, onOpen }
   </div> : null;
 }
 
-function ManagerPicker({ seat, candidates, value, other, ownerId, change }: {
-  seat: Seat; candidates: Candidate[]; value: string; other: string; ownerId: string; change: (id: string) => void;
+function ManagerPicker({ seat, candidates, value, other, excluded = "", ownerId, change }: {
+  seat: Seat | "plus_minus"; excluded?: string; candidates: Candidate[]; value: string; other: string; ownerId: string; change: (id: string) => void;
 }) {
   return <label className="field">{labels[seat]} manager
     <select value={value} onChange={e => change(e.target.value)}>
       <option value="">Unassigned</option>
-      {candidates.filter(c => c[seat] && (c.id !== other || c.id === ownerId)).map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+      {candidates.filter(c => c[seat === "plus_minus" ? "box" : seat] && (c.id === ownerId || (c.id !== other && c.id !== excluded))).map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
     </select>
   </label>;
 }
 
-export function CreateGameAssignments({ server, team, ownerId, box, chart, onBox, onChart }: {
+export function CreateGameAssignments({ server, team, ownerId, box, chart, plus, onBox, onChart, onPlus }: {
   server: CoreServer; team: string; ownerId: string; box: string; chart: string;
-  onBox: (id: string) => void; onChart: (id: string) => void;
+  plus: string; onPlus: (id: string) => void; onBox: (id: string) => void; onChart: (id: string) => void;
 }) {
   const [choices, setChoices] = useState<Candidate[]>([]);
   const [error, setError] = useState("");
@@ -98,15 +98,16 @@ export function CreateGameAssignments({ server, team, ownerId, box, chart, onBox
     return () => { current = false; };
   }, [server, team, reload]);
   return <fieldset><legend>Recording assignments (optional)</legend>
-    <ManagerPicker seat="box" ownerId={ownerId} candidates={choices} value={box} other={chart} change={onBox} />
-    <ManagerPicker seat="chart" ownerId={ownerId} candidates={choices} value={chart} other={box} change={onChart} />
+    <ManagerPicker seat="box" ownerId={ownerId} candidates={choices} value={box} other={chart} excluded={plus} change={onBox} />
+    <ManagerPicker seat="chart" ownerId={ownerId} candidates={choices} value={chart} other={box} excluded={plus} change={onChart} />
+    <ManagerPicker seat="plus_minus" ownerId={ownerId} candidates={choices} value={plus} other={box} excluded={chart} change={onPlus} />
     {error && <p role="alert">{error} <button type="button" onClick={() => setReload(n => n + 1)}>Reload managers</button></p>}
   </fieldset>;
 }
 
-export function GameAssignments({ server, team, game, actor, onOpenBox, onOpenChart, onChange }: {
+export function GameAssignments({ boxReady, server, team, game, actor, onOpenBox, onOpenChart, onChange }: {
   server: CoreServer; team: string; game: string; actor: string;
-  onOpenBox: () => void; onOpenChart: () => void; onChange?: (state: GameSeats | null) => void;
+  boxReady: boolean; onOpenBox: () => void; onOpenChart: () => void; onChange?: (state: GameSeats | null) => void;
 }) {
   const [state, setState] = useState<GameSeats | null>(null);
   const [selection, setSelection] = useState({ box: "", chart: "" });
@@ -158,7 +159,7 @@ export function GameAssignments({ server, team, game, actor, onOpenBox, onOpenCh
         <legend>{labels[seat]}</legend>
         <p>{assignment.label ?? "Unassigned"}{assignment.user_id === actor ? " (you)" : ""}</p>
         {assignment.user_id === actor && assignment.eligible
-          ? <button type="button" onClick={seat === "box" ? onOpenBox : onOpenChart}>Open assigned {labels[seat].toLowerCase()}</button>
+          ? <button type="button" disabled={seat === "box" && !boxReady} onClick={seat === "box" ? onOpenBox : onOpenChart}>Open assigned {labels[seat].toLowerCase()}</button>
           : !assignment.user_id && assignment.eligible && (other !== actor || state.owner) &&
             <button type="button" aria-label={`Take this assignment: ${labels[seat]}`} onClick={() => void assign(seat, actor)}>Take this assignment</button>}
         {state.owner && <details><summary>Change {labels[seat].toLowerCase()} manager</summary>

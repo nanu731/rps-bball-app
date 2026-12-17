@@ -74,11 +74,12 @@ import {
 } from "./ui.tsx";
 import type { NavigationGuard } from "./ui.tsx";
 const CONFIG = "teamstats-web-public-config";
-type TeamWork = { kind: "box" | "chart" | "practice" | "review"; target: string; title: string; date: string;
+type TeamWork = { kind: "plus_minus" | "box" | "chart" | "practice" | "review"; target: string; title: string; date: string;
   reason: "assigned" | "clock" | "review" | "correction"; hoop: string | null; saved_at: string; session: string | null };
 const isAssignment = (work: TeamWork) => work.reason === "assigned";
 const workAction = (work: TeamWork) => work.reason === "review" ? "Review saved entries" :
   work.reason === "correction" ? "Review correction request"
+    : work.kind === "plus_minus" ? "Open assigned plus/minus"
     : work.kind === "box" ? "Open assigned box score stats"
     : work.hoop ? "Open assigned " + shootingHoopLabel(work.hoop).toLowerCase() : "Open assigned game chart";
 const kinds = Object.keys(KIND_LABEL) as Kind[];
@@ -1100,6 +1101,7 @@ function SharedTeam({
     [type, setType] = useState<GameType>("regularSeason"),
     [newID, setNewID] = useState(id),
     [boxUser, setBoxUser] = useState(""),
+    [plusUser, setPlusUser] = useState(""),
     [chartUser, setChartUser] = useState(""),
     [unavailable, setUnavailable] = useState<string[]>([]),
     [uncertain, setUncertain] = useState(false),
@@ -1111,7 +1113,7 @@ function SharedTeam({
     [work, setWork] = useState<TeamWork[] | null>(null),
     [workIssue, setWorkIssue] = useState(false),
     [workRefresh, refreshWork] = useState(0),
-    [gameShortcut, setGameShortcut] = useState<"box" | "entry" | "review" | null>(null),
+    [gameShortcut, setGameShortcut] = useState<"plus_minus" | "box" | "entry" | "review" | null>(null),
     [gameSearch, setGameSearch] = useState(""),
     [adminTarget, setAdminTarget] = useState(""),
     [adminCap, setAdminCap] = useState(""),
@@ -1202,7 +1204,7 @@ function SharedTeam({
       const selected = games.find((candidate) => candidate.id === item.target);
       if (!selected) throw Error("This game is no longer available.");
       setGame(selected);
-      setGameShortcut(item.kind === "review" || item.kind === "box" ? item.kind : null);
+      setGameShortcut(item.kind === "review" || item.kind === "box" || item.kind === "plus_minus" ? item.kind : null);
       setChartGame(item.kind === "chart" ? selected : null);
       setChartShortcut(item.kind === "chart" ? item.session ?? "" : "");
       setSection(item.kind === "chart" ? "Published results" : "Game stats");
@@ -1327,7 +1329,7 @@ function SharedTeam({
           setGame(saved);
           setCreatingGame(false);
           setBoxUser("");
-          setChartUser("");
+          setChartUser(""); setPlusUser("");
           setNewID(id());
           setUnavailable([]);
           setOpponent("");
@@ -1427,6 +1429,7 @@ function SharedTeam({
       if (!opponent.trim()) throw Error("Enter an opponent.");
       if (!playing.length) throw Error("Select the players available for this game.");
       const row = await server.command<Game>(team.id, "web_create_assigned_game", {
+        ...(plusUser ? { p_plus_user_id: plusUser } : {}),
         p_box_user_id: boxUser || null, p_chart_user_id: chartUser || null,
         p_player_ids: playing,
         p_game_id: newID,
@@ -1442,7 +1445,7 @@ function SharedTeam({
       setNewID(id());
       setUnavailable([]);
       setBoxUser("");
-      setChartUser("");
+      setChartUser(""); setPlusUser("");
       setOpponent("");
       await load();
     } catch (e) {
@@ -1756,11 +1759,11 @@ function SharedTeam({
             {date.toLocaleDateString("en-US", { month: "short" })}<b>{date.getDate()}</b>
           </time><div><strong>vs. {first.title}</strong><small>{date.toLocaleDateString("en-US", { weekday: "long" })}</small></div>
             <div className="actions">{items.map(item => {
-              const station = item.kind === "box" ? "box score" : "shot chart";
+              const station = item.kind === "plus_minus" ? "plus/minus" : item.kind === "box" ? "box score" : "shot chart";
               const label = `Resume ${station}`;
               return <button key={workKey(item)} onClick={() => void openWork(item)}
                 aria-label={section === "Published results" ? `${label} for ${first.title}, ${first.date}` : undefined}>
-                {section === "Published results" ? label : item.kind === "box" ? "Box score" : "Shot chart"}
+                {section === "Published results" ? label : item.kind === "plus_minus" ? "Plus/minus" : item.kind === "box" ? "Box score" : "Shot chart"}
               </button>;
             })}</div></li>;
         })}</ul>
@@ -2371,7 +2374,7 @@ function SharedTeam({
                       </label>)}
                     </> : <p>A coach or the team owner needs to add players to the roster first.</p>}
                   </fieldset>
-                  {access.is_owner && <details><summary>Assign managers (optional)</summary><CreateGameAssignments ownerId={actor} server={server} team={team.id} box={boxUser} chart={chartUser} onBox={setBoxUser} onChart={setChartUser}/></details>}
+                  {access.is_owner && <details><summary>Assign managers (optional)</summary><CreateGameAssignments ownerId={actor} server={server} team={team.id} box={boxUser} chart={chartUser} plus={plusUser} onPlus={setPlusUser} onBox={setBoxUser} onChart={setChartUser}/></details>}
                   {duplicateGame && <Notice>
                     {duplicateGame.opponent} is already on the schedule for {duplicateGame.date}.
                     <button type="button" disabled={busy || uncertain} onClick={() => {setCreatingGame(false); setGameShortcut(null); setGame(duplicateGame);}}>Open existing game</button>
@@ -2461,7 +2464,7 @@ function SharedGame({
 }: {
   server: CoreServer;
   game: Game;
-  initialShortcut: "box" | "entry" | "review" | null;
+  initialShortcut: "plus_minus" | "box" | "entry" | "review" | null;
   actor: string;
   access: Access;
   roster: Player[];
@@ -2670,6 +2673,10 @@ function SharedGame({
     onSuccess?: (value: T) => void,
   ) => {
     if (busyRef.current || uncertain) return;
+    if (name === "web_save_game_stats" && !navigator.onLine) {
+      setError("Offline. Keep this tab open. Reconnect and tap Save again.");
+      return;
+    }
     busyRef.current = true;
     setBusy(true);
     setError("");
@@ -2913,7 +2920,7 @@ function SharedGame({
     }
   };
   const openWorking = async (target: Kind = kind) => {
-    if (busyRef.current || uncertain || (target === "box_scores" && !boxAllowed)) return;
+    if (!loaded || busyRef.current || uncertain || (target === "box_scores" && !boxAllowed)) return;
     busyRef.current = true;
     setBusy(true);
     setError("");
@@ -3105,12 +3112,12 @@ function SharedGame({
         {!rostered && <button type="button" onClick={onOpenCharts}>Game shot recording</button>}
       </div>
       {rostered && <>
-        {access.can_propose_stats && <GameAssignments server={server} team={game.team_id} game={game.id} actor={actor}
+        {access.can_propose_stats && <GameAssignments boxReady={loaded && !busy} server={server} team={game.team_id} game={game.id} actor={actor}
           onOpenBox={async () => {
             if (editing && kind === "box_scores" && boxEpoch === seats?.box.revision) setView("Draft entry");
             else if (await navigationGuard.current()) void openWorking("box_scores");
           }} onOpenChart={onOpenCharts} onChange={setSeats}/>}
-        {access.can_propose_stats && seats && <PlusMinusStation key={game.id} server={server} team={game.team_id} game={game.id} match={game} seats={seats} players={players} actor={actor} onActive={setTracking}/>}
+        {access.can_propose_stats && seats && <PlusMinusStation initiallyOpen={initialShortcut === "plus_minus"} key={game.id} server={server} team={game.team_id} game={game.id} match={game} seats={seats} players={players} actor={actor} onActive={setTracking}/>}
         {feed.issue && <p role="alert">Live plus/minus score out of sync. Check the score with the other manager. <button onClick={feed.retry}>Retry score sync</button></p>}
         {access.can_propose_stats && <GameRosterAdd server={server} game={game} onChange={onRosterChange}/>}
         <GameEnd roster={roster} server={server} team={game.team_id} game={game} role={boxAllowed ? "box" : null} onStationFinished={setBoxFinished}
@@ -3142,6 +3149,7 @@ function SharedGame({
         label="Team game section"
       />
       {busy && !loaded && <PageSkeleton label="Loading team stats" />}
+      {!busy && !loaded && <button onClick={() => void load()}>Retry loading stats</button>}
       {(error || boxSaveConflict) && (
         <Notice error>
           {error || "The box score changed elsewhere. Load the saved stats before continuing."}

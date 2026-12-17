@@ -144,14 +144,16 @@ test("a finished game has the same shooting and appearances in the coach report 
     id:"g", opponent:"TEST ONLY opponent", date:"2037-01-01", game_roster:input.players,
     finish_report: {
       started:true, status:"final" as const,
-      game_roster: input.players.map(p => ({...p, available:p.id !== "c"})),
-      zero_decisions:{b:"played" as const}, participation:{a:"played" as const,b:"played" as const},
+      game_roster: [...input.players, {...input.players[0], id:"d", name:"d"}].map(p => ({...p, available:p.id !== "c"})),
+      zero_decisions:{b:"played" as const}, participation:{a:"played" as const,b:"played" as const,d:"dnp" as const},
       box:{...receipt,version_id:"v",records:input.boxRecords}, chart,
     },
   };
+  const report = mergeGameFinish(gameFinishInput(game.finish_report));
+  assert.deepEqual(report.rows.map(r => [r.id,r.didNotPlay]), [["a",false],["b",false],["d",true]]);
   const results = finishedStatResults({games:[game],versions:[],charts:[{...chart,game_id:game.id}]});
   const rows = publishedBoxRows(results, input.players).rows;
-  assert.deepEqual(rows.map(r => [r.id,r.gamesPlayed,r.didNotPlay]),[["a",1,false],["b",1,false],["c",0,true]]);
+  assert.deepEqual(rows.map(r => [r.id,r.gamesPlayed,r.didNotPlay]),[["a",1,false],["b",1,false],["d",0,true]]);
   assert.equal(rows[0].lines[0].threesMade,2);
   assert.equal(rows[0].lines[0].assists,2);
   assert.equal(rows[1].lines[0].assists,0);

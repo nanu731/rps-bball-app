@@ -76,6 +76,7 @@ begin
   state:=public.web_plus_minus(t,g);
   assert state->'plays'='[[0,0]]'::jsonb;
   assert state->'runs'=doc;
+  assert state->>'lateScore'='true';
   perform pg_temp.sign_in(1);
   g:=gen_random_uuid();
   perform public.web_create_assigned_game(t,g,current_date,'TEST ONLY correction','home','regularSeason',ids,manager,second_manager);
@@ -87,12 +88,12 @@ begin
   perform pg_temp.sign_in(6);
   perform public.web_plus_minus(t,g,'save',jsonb_build_object('revision',3,'runs',doc));
   perform pg_temp.sign_in(2);
-  perform public.web_plus_minus(t,g,'score','{"before":[3,0],"score":[5,0],"seat":1,"playId":"10000000-0000-4000-8000-000000000002"}');
+  perform public.web_plus_minus(t,g,'score','{"before":[3,0],"score":[5,0],"observed":4,"seat":1,"playId":"10000000-0000-4000-8000-000000000002"}');
   perform public.web_plus_minus(t,g,'score','{"before":[5,0],"score":[4,0],"seat":1,"playId":"10000000-0000-4000-8000-000000000001"}');
   perform pg_temp.sign_in(6);
   assert public.web_plus_minus(t,g)->'plays'='[[2,0],[2,0]]'::jsonb;
   perform pg_temp.sign_in(2);
-  perform public.web_plus_minus(t,g,'score','{"before":[4,0],"score":[4,3],"delayed":true,"seat":1,"playId":"10000000-0000-4000-8000-000000000003"}');
+  perform public.web_plus_minus(t,g,'score','{"before":[4,0],"score":[4,3],"observed":3,"seat":1,"playId":"10000000-0000-4000-8000-000000000003"}');
   perform pg_temp.sign_in(6);
   state:=public.web_plus_minus(t,g);
   assert state->'pending'='[2]'::jsonb;

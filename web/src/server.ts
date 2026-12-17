@@ -597,6 +597,8 @@ export class CoreServer {
   }
   async identity() {
     const { data, error } = await this.client.auth.getUser();
+    if (error && (error.name === "AuthRetryableFetchError" || error.status === 0))
+      throw new ServerError("network");
     if (error || !data.user || data.user.is_anonymous)
       throw new ServerError("401");
     return data.user;
