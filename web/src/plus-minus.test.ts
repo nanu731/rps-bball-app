@@ -96,3 +96,13 @@ test("All partial and complete five-for-five swaps across a 12-player roster", (
     }
   }
 });
+
+test("moving a late score, correcting and undoing it preserves one box total", () => {
+  const runs = [newStint(0, five), newStint(1, ["f", ...five.slice(1)])];
+  for (const late of [2,3,0]) {
+    const {tracked, lines, players} = breakdown([[2,0],[0,2],[late,0]],runs,{2:{run:0}});
+    assert.deepEqual(tracked,[2+late,2]);
+    assert.deepEqual(lines.map(l=>l.score),[[2+late,0],[0,2]]);
+    assert.deepEqual(new Map(players).get("f"),[0,2]);
+  }
+});

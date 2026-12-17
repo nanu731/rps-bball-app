@@ -158,3 +158,29 @@
   .pm .pm-starters [data-pm] { flex-direction: column; justify-content: center; min-height: 66px; }
 }
 .pm-starters [data-pm] span { min-height: 1.3em; }
+
+.pm-review {
+  margin-block: 10px;
+}
+.pm-review details {
+  max-height: 40vh;
+  overflow: auto;
+}
+.pm-review summary {
+  padding-block: 12px;
+  cursor: pointer;
+}
+.pm-review .pm-tools {
+  border-bottom: 1px solid var(--border);
+  padding-block: 6px;
+}
+.pm-review label, .pm-review small {
+  display: block;
+  margin-block: 4px;
+}
+.pm-review button, .pm-review select {
+  min-height: 44px;
+  margin: 4px;
+  max-width: 100%;
+  white-space: normal;
+}

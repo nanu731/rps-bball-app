@@ -481,7 +481,7 @@ function Report({
   roster: Player[];
   official?: Pair;
 }) {
-  const result = breakdown(data.plays, data.runs);
+  const result = breakdown(data.plays, data.runs, data.moves);
   return (
     <section className="pm pm-report" aria-label="Plus/minus report">
       <h3>Plus/minus</h3>
@@ -574,6 +574,7 @@ function Recorder({
   );
   const { runs, plays } = data;
   const delayed = data.pending[0];
+  const legacy = runs.some((r) => r.adjust.some(Boolean));
   const previous =
     runs
       .slice()
@@ -592,7 +593,7 @@ function Recorder({
     onPending(pending);
     return () => onPending(false);
   }, [pending, onPending]);
-  const result = breakdown(plays, runs),
+  const result = breakdown(plays, runs, data.moves),
     line = result.lines.at(-1);
   const next = changeFive(five, out, incoming);
   const current = live ? line?.score : null;
@@ -603,7 +604,9 @@ function Recorder({
   };
   async function commit(updated: Stint[], message: string, finish = false) {
     if (await save("save", { runs: updated, finish })) {
-      setUndo({ previous: runs, saved: JSON.stringify(updated) });
+      setUndo(
+        legacy ? null : { previous: runs, saved: JSON.stringify(updated) },
+      );
       clear();
       setStarters(null);
       setEditing(false);
@@ -761,44 +764,41 @@ function Recorder({
           </small>
         </div>
       </header>
-      {delayed !== undefined && (
-        <fieldset key={delayed}>
-          <legend>
-            Check delayed score · {scoreText(plays[delayed])} (Us – Opp)
-          </legend>
-          <label>
-            Which lineup was on court?
-            <select
-              value=""
-              onChange={(e) => {
-                const stint = Number(e.target.value);
-                void save("attribute", { stint }).then((ok) => {
-                  if (ok) {
-                    setUndo(null);
-                    clear();
-                    setEditing(false);
-                    setNote("Scoring lineup confirmed");
-                  }
-                });
-              }}
-            >
-              <option value="" disabled>
-                Choose a stint to confirm
-              </option>
-              {runs.map(
-                (run, i) =>
-                  run.at <= delayed && (
-                    <option key={i} value={i}>
-                      Stint {i + 1} · {listing(players, run.five)}
-                    </option>
-                  ),
-              )}
-            </select>
-          </label>
-          <small>
-            Check this play before finishing. {data.pending.length} pending.
-          </small>
-        </fieldset>
+      {runs.length > 0 && !editing && (
+        <ScorePanel
+          data={data}
+          players={players}
+          save={async (action, input) => {
+            const ok = await save(action, input);
+            if (ok) {
+              setUndo(null);
+              setNote("");
+            }
+            return ok;
+          }}
+        />
+      )}
+      {legacy && (
+        <p role="alert">
+          Earlier manual adjustments need review.{" "}
+          <button
+            onClick={async () => {
+              if (
+                await confirmAction(
+                  "Use box score points?",
+                  "Remove earlier manual point adjustments for this game. Keep your lineups and check the scoring record.",
+                  "Use box score",
+                )
+              )
+                await commit(
+                  runs.map((run) => ({ ...run, adjust: [0, 0] })),
+                  "Box score restored",
+                );
+            }}
+          >
+            Review manual points
+          </button>
+        </p>
       )}
       {runs.length > 0 && (
         <>
@@ -830,7 +830,13 @@ function Recorder({
               </button>
             )}
             <button
-              disabled={delayed !== undefined || editing || pending}
+              disabled={
+                legacy ||
+                data.flags.length > 0 ||
+                delayed !== undefined ||
+                editing ||
+                pending
+              }
               onClick={() => void finish()}
             >
               Finish
@@ -988,31 +994,26 @@ function Correct({
 }) {
   const [snapshot, setSnapshot] = useState(data);
   const [index, setIndex] = useState(0);
-  const lines = breakdown(snapshot.plays, snapshot.runs).lines;
+  const lines = breakdown(snapshot.plays, snapshot.runs, snapshot.moves).lines;
   const [chosen, setChosen] = useState(lines[0].five);
-  const [score, setScore] = useState(lines[0].score.map(String));
   const [at, setAt] = useState(lines[0].at);
   function pick(i: number, d = snapshot) {
-    const line = breakdown(d.plays, d.runs).lines[i];
+    const line = breakdown(d.plays, d.runs, d.moves).lines[i];
     setSnapshot(d);
     setIndex(i);
     setChosen(line.five);
-    setScore(line.score.map(String));
+
     setAt(line.at);
   }
   const run = snapshot.runs[index];
   const limit = snapshot.runs[index + 1]?.at ?? snapshot.plays.length;
   const split = at > run.at;
   const stale = data.revision !== snapshot.revision;
-  const computed = breakdown(snapshot.plays, [
-    newStint(at, null),
-    newStint(limit, null),
-  ]).lines[0].score;
   function apply() {
     const edited: Stint = {
       at,
       five: chosen,
-      adjust: [Number(score[0]) - computed[0], Number(score[1]) - computed[1]],
+      adjust: [0, 0],
     };
     const list = [...snapshot.runs];
     list.splice(index + (split ? 1 : 0), split ? 0 : 1, edited);
@@ -1020,7 +1021,7 @@ function Correct({
   }
   return (
     <fieldset>
-      <legend>Correct a lineup or its points</legend>
+      <legend>Correct a lineup</legend>
       <label>
         Stint
         <select value={index} onChange={(e) => pick(Number(e.target.value))}>
@@ -1039,15 +1040,6 @@ function Correct({
             onChange={(e) => {
               const start = Number(e.target.value);
               setAt(start);
-              setScore(
-                (start === run.at
-                  ? lines[index].score
-                  : breakdown(snapshot.plays, [
-                      newStint(start, null),
-                      newStint(limit, null),
-                    ]).lines[0].score
-                ).map(String),
-              );
             }}
           >
             <option value={run.at}>Start of stint</option>
@@ -1091,22 +1083,6 @@ function Correct({
           ))}
         </div>
       )}
-      <div className="pm-columns">
-        {["Our points", "Opponent points"].map((side, i) => (
-          <label key={i}>
-            {side} {split ? "after split" : "this stint"}
-            <input
-              type="number"
-              min="0"
-              max="9999"
-              value={score[i]}
-              onChange={(e) =>
-                setScore(score.map((s, j) => (i === j ? e.target.value : s)))
-              }
-            />
-          </label>
-        ))}
-      </div>
       {stale && (
         <p role="alert">
           Score or lineup changed.{" "}
@@ -1118,15 +1094,326 @@ function Correct({
         </p>
       )}
       <button
-        disabled={
-          stale ||
-          !!(chosen && chosen.length !== 5) ||
-          score.some((x) => !/^\d{1,4}$/.test(x))
-        }
+        disabled={stale || !!(chosen && chosen.length !== 5)}
         onClick={apply}
       >
         Save correction
       </button>
     </fieldset>
+  );
+}
+
+function ScorePanel({
+  data,
+  players,
+  save,
+}: Pick<RecorderProps, "data" | "players" | "save">) {
+  const { plays, runs, moves, flags, history, pending, revision } = data;
+  const [note, setNote] = useState("");
+  const [draft, setDraft] = useState<{
+    revision: number;
+    run: number;
+    play?: number;
+    flag?: string;
+    side: number;
+    pts: number;
+  } | null>(null);
+  const [review, setReview] = useState<string | null>(null);
+  const issue = flags.find((f) => f.id === review);
+  const latest = useRef(revision);
+  useEffect(() => {
+    latest.current = revision;
+  }, [revision]);
+  const { lines } = breakdown(plays, runs, moves);
+  const team = (side: number) => (side ? "Opponent" : "Us");
+  const people = (run: number) => listing(players, runs[run].five);
+  let total: Pair = [0, 0];
+  const rows = plays.map(([a, b], play) => {
+    const before = scoreText(total);
+    total = [total[0] + a, total[1] + b];
+    const run =
+      moves[play]?.run ??
+      runs.reduce((index, r, i) => (r.at <= play ? i : index), 0);
+    const name =
+      "Play " +
+      (play + 1) +
+      " · " +
+      ([a ? "Us " + signed(a) : "", b ? "Opponent " + signed(b) : ""]
+        .filter(Boolean)
+        .join(" · ") || "Undone") +
+      " · Stint " +
+      (run + 1);
+    return {
+      play,
+      run,
+      name,
+      context: before + " → " + scoreText(total),
+      matched: !!moves[play]?.flag,
+      active: !!(a || b),
+    };
+  });
+  const matches = issue
+    ? rows.filter(
+        (r) =>
+          !r.matched &&
+          plays[r.play][issue.side] === issue.pts &&
+          !plays[r.play][1 - issue.side],
+      )
+    : [];
+  const choose = (play: number, flag?: typeof issue) => {
+    setNote("");
+    setDraft({
+      revision,
+      play,
+      run: flag?.run ?? rows[play].run,
+      flag: flag?.id,
+      side: 0,
+      pts: 2,
+    });
+  };
+  async function commit(input: object, message: string) {
+    if (latest.current !== revision) {
+      setNote("Score or lineup changed. Check the play again.");
+      return;
+    }
+    if (await save("review", input)) {
+      setDraft(null);
+      setReview(null);
+      setNote(message);
+    }
+  }
+  const selected = draft?.play === undefined ? undefined : rows[draft.play];
+  function impact(from: number, to: number, play: number) {
+    if (from === to) return "Same stint · No change";
+    const line = (i: number, diff: number) =>
+      "Stint " +
+      (i + 1) +
+      " " +
+      signed(net(lines[i].score)) +
+      " → " +
+      signed(net(lines[i].score) + diff);
+    return line(from, -net(plays[play])) + " · " + line(to, net(plays[play]));
+  }
+  const unchanged = "Score stays " + scoreText(data.score) + ".";
+  return (
+    <section className="pm-review">
+      <div role="status">{note}</div>
+      {!draft && (
+        <>
+          <button
+            onClick={() => {
+              setNote("");
+              setDraft({ run: runs.length - 1, revision, side: 0, pts: 2 });
+            }}
+          >
+            Flag missing basket
+          </button>
+          {flags.map((f) => (
+            <div key={f.id} className="pm-tools">
+              <b>
+                Check {team(f.side)} +{f.pts} · Stint {f.run + 1}
+                <small>No extra points added. Keep tracking.</small>
+              </b>
+              <button onClick={() => setReview(f.id)}>Review flag</button>
+            </div>
+          ))}
+          {issue && (
+            <fieldset>
+              <legend>Check the scoring play</legend>
+              <p>
+                Flagged at {scoreText(issue.when)} · {team(issue.side)} +
+                {issue.pts} · Stint {issue.run + 1}
+              </p>
+              <small>{people(issue.run)}</small>
+              <p>
+                {matches.length
+                  ? "Confirm the exact play with the scorer."
+                  : "No matching play yet. Ask the box score manager to check."}
+              </p>
+              {matches.map((r) => (
+                <button key={r.play} onClick={() => choose(r.play, issue)}>
+                  {r.name}
+                  <small>
+                    {pending.includes(r.play) ? "Delayed entry · " : ""}
+                    {r.context}
+                  </small>
+                </button>
+              ))}
+              <button
+                onClick={async () => {
+                  if (
+                    await confirmAction(
+                      "Dismiss this flag?",
+                      "Use this only if no basket is missing. " + unchanged,
+                      "Dismiss flag",
+                    )
+                  )
+                    void commit(
+                      { op: "dismiss", flag: issue.id },
+                      "Flag dismissed",
+                    );
+                }}
+              >
+                Dismiss mistaken flag
+              </button>
+              <button onClick={() => setReview(null)}>Keep tracking</button>
+            </fieldset>
+          )}
+          {pending.map(
+            (i) =>
+              rows[i] && (
+                <div className="pm-tools" key={i}>
+                  <b>
+                    Delayed entry · {rows[i].name}
+                    <small>{rows[i].context}</small>
+                  </b>
+                  <button onClick={() => choose(i)}>Choose lineup</button>
+                </div>
+              ),
+          )}
+        </>
+      )}
+      {draft &&
+        (draft.revision !== revision ? (
+          <div role="alert">
+            Score or lineup changed. Check again.{" "}
+            <button onClick={() => setDraft(null)}>Review again</button>
+          </div>
+        ) : (
+          <fieldset>
+            <legend>{selected?.name ?? "Flag a missing basket"}</legend>
+            {selected ? (
+              <p>
+                {selected.context} · {unchanged}
+              </p>
+            ) : (
+              <>
+                <p>
+                  Check with the box score manager. Only their entry adds
+                  points.
+                </p>
+                <label>
+                  Team
+                  <select
+                    value={draft.side}
+                    onChange={(e) =>
+                      setDraft({ ...draft, side: Number(e.target.value) })
+                    }
+                  >
+                    <option value={0}>Us</option>
+                    <option value={1}>Opponent</option>
+                  </select>
+                </label>
+                <label>
+                  Points
+                  <select
+                    value={draft.pts}
+                    onChange={(e) =>
+                      setDraft({ ...draft, pts: Number(e.target.value) })
+                    }
+                  >
+                    {[2, 3, 1].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            <label>
+              Who was on court?
+              <select
+                value={draft.run}
+                onChange={(e) =>
+                  setDraft({ ...draft, run: Number(e.target.value) })
+                }
+              >
+                {runs.map((_, i) => (
+                  <option key={i} value={i}>
+                    Stint {i + 1}
+                    {i === runs.length - 1 ? " · Now" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <small>{people(draft.run)}</small>
+            {selected && (
+              <p aria-live="polite">
+                {impact(selected.run, draft.run, selected.play)}
+              </p>
+            )}
+            <button
+              onClick={() =>
+                selected
+                  ? void commit(
+                      {
+                        op: "move",
+                        play: selected.play,
+                        run: draft.run,
+                        flag: draft.flag,
+                      },
+                      "Lineup confirmed. Score unchanged.",
+                    )
+                  : void commit(
+                      {
+                        op: "flag",
+                        side: draft.side,
+                        pts: draft.pts,
+                        run: draft.run,
+                      },
+                      "Flag recorded. Keep making substitutions.",
+                    )
+              }
+            >
+              {selected ? "Confirm lineup" : "Flag for review"}
+            </button>
+            <button onClick={() => setDraft(null)}>Cancel</button>
+          </fieldset>
+        ))}
+      <details>
+        <summary>Scoring record · Box {scoreText(data.score)}</summary>
+        {rows.reverse().map((r) => (
+          <div key={r.play} className="pm-tools">
+            <span>
+              {r.name}
+              {r.matched ? " · Matched" : ""}
+              <small>{r.context}</small>
+            </span>
+            {r.matched ? (
+              <button
+                onClick={async () => {
+                  if (
+                    await confirmAction(
+                      "Reverse match?",
+                      r.name +
+                        ". Reopen the flag and restore the original stint. " +
+                        unchanged,
+                      "Reopen flag",
+                    )
+                  )
+                    void commit(
+                      { op: "reopen", play: r.play },
+                      "Match reopened. Verify the correct play.",
+                    );
+                }}
+              >
+                Reverse match
+              </button>
+            ) : (
+              r.active && (
+                <button onClick={() => choose(r.play)}>Move play</button>
+              )
+            )}
+          </div>
+        ))}
+        {history.length > 0 && (
+          <>
+            <h3>Review history</h3>
+            {history.map((h, i) => (
+              <p key={i}>{h}</p>
+            ))}
+          </>
+        )}
+      </details>
+    </section>
   );
 }

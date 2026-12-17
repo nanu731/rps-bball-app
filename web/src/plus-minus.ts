@@ -1,7 +1,17 @@
 import type { Manual, Player } from "./domain.ts";
 export type Pair = [number, number];
 export type Stint = { at: number; five: string[] | null; adjust: Pair };
+type ScoreFlag = {
+  id: string;
+  side: number;
+  pts: number;
+  run: number;
+  when: Pair;
+};
 export type Tracking = {
+  flags: ScoreFlag[];
+  moves: Record<string, { run: number; flag?: ScoreFlag }>;
+  history: string[];
   holder: string | null;
   label: string | null;
   eligible: boolean;
@@ -30,7 +40,11 @@ export function boxPoints(
     them = points([manual.opponentBox ?? {}]);
   return us == null || them == null ? null : [us, them];
 }
-export function breakdown(plays: Pair[], runs: Stint[]) {
+export function breakdown(
+  plays: Pair[],
+  runs: Stint[],
+  moves: Tracking["moves"] = {},
+) {
   const players = new Map<string, Pair>(),
     groups = new Map<
       string,
@@ -38,8 +52,17 @@ export function breakdown(plays: Pair[], runs: Stint[]) {
     >();
   const tracked: Pair = [0, 0],
     missing: Pair = [0, 0];
-  const lines = runs.map(({ at, five, adjust }, i) => {
-    const score = plays.slice(at, runs[i + 1]?.at).reduce(add, adjust);
+  // Each play has exactly one destination, even after a scoring correction.
+  const scores = runs.map((run) => run.adjust);
+  let stint = 0;
+  plays.forEach((play, index) => {
+    if (!runs.length || index < runs[0].at) return;
+    while (stint + 1 < runs.length && runs[stint + 1].at <= index) stint++;
+    const target = moves[index]?.run ?? stint;
+    scores[target] = add(scores[target], play);
+  });
+  const lines = runs.map(({ at, five }, i) => {
+    const score = scores[i];
     const bucket = five ? tracked : missing;
     bucket[0] += score[0];
     bucket[1] += score[1];
