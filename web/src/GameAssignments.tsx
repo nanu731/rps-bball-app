@@ -7,7 +7,10 @@ type Assignment = { user_id: string | null; label: string | null; revision: numb
 export type GameSeats = { box: Assignment; chart: Assignment; owner: boolean; candidates: Candidate[] };
 export function managerName(label: string | null, id: string | null, candidates: Candidate[]) {
   if (!id) return "Unassigned";
-  return [candidates.find(c => c.id === id)?.label, label].find(value => value && !/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(value)) || "Assigned manager";
+  const index = candidates.findIndex(c => c.id === id);
+  const name = [candidates[index]?.label, label].find(value =>
+    value && !/^(Manager · [0-9a-f]{8}$|[0-9a-f]{8}-[0-9a-f]{4}-)/i.test(value));
+  return name || (index >= 0 ? `Manager ${index + 1} (name unavailable)` : "Assigned manager");
 }
 const seats = ["box", "chart"] as const;
 const labels = { plus_minus: "Plus/minus", box: "Box score stats", chart: "Shot chart" };
