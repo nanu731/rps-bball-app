@@ -49,8 +49,27 @@ export function useLiveBox(
 ) {
   const [issue, setIssue] = useState(false);
   const observed = useRef(0);
+  const sample = useRef<{ serverMs: number; received: number } | null>(null);
+  function observeReply(reply: { revision: number; serverMs?: number }) {
+    observed.current = Math.max(observed.current, reply.revision);
+    if (reply.serverMs && Number.isSafeInteger(reply.serverMs))
+      sample.current = {
+        serverMs: reply.serverMs,
+        received: performance.now(),
+      };
+  }
+  // Server sampled before response. Counting only time since receipt
+  // deliberately underestimates tap time. Never use a device wall clock.
+  function earliestTap() {
+    const anchor = sample.current;
+    if (!anchor || !navigator.onLine || document.hidden) return undefined;
+    const elapsed = performance.now() - anchor.received;
+    if (elapsed < 0 || elapsed > 3000) return undefined;
+    return anchor.serverMs + Math.floor(elapsed);
+  }
   type Update = {
     batch?: string;
+    earliestMs?: number;
     observed?: number;
     before: Pair;
     score: Pair;
@@ -70,6 +89,7 @@ export function useLiveBox(
     sending.current = false;
     setIssue(false);
     observed.current = 0;
+    sample.current = null;
     if (seat === null) return;
     const current = generation.current;
     let checking = false;
@@ -77,9 +97,8 @@ export function useLiveBox(
       if (checking || sending.current) return;
       checking = true;
       try {
-        const { revision } = await rpc(scope, "revision");
-        if (current === generation.current)
-          observed.current = Math.max(observed.current, revision);
+        const reply = await rpc(scope, "revision");
+        if (current === generation.current) observeReply(reply);
       } catch {
         // A stale observation safely routes uncertain baskets to review.
       }
@@ -134,17 +153,16 @@ export function useLiveBox(
         }
         for (const play of updates) play.batch = batch;
         persist();
-        const { revision } = await scope.server.command<{ revision: number }>(
-          scope.team,
-          "web_score_batch",
-          {
-            p_game_id: scope.game,
-            p_batch: batch,
-            p_updates: updates,
-          },
-        );
+        const reply = await scope.server.command<{
+          revision: number;
+          serverMs?: number;
+        }>(scope.team, "web_score_batch", {
+          p_game_id: scope.game,
+          p_batch: batch,
+          p_updates: updates,
+        });
         if (current !== generation.current) return;
-        observed.current = Math.max(observed.current, revision);
+        observeReply(reply);
         pending.current.splice(0, updates.length);
         persist();
       }
@@ -184,6 +202,7 @@ export function useLiveBox(
         return;
       pending.current.push({
         observed: observed.current,
+        earliestMs: earliestTap(),
         seat,
         before,
         score,

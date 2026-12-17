@@ -102,7 +102,13 @@ begin
   perform pg_temp.sign_in(6);
   perform public.web_plus_minus(t,g,'save',jsonb_build_object('revision',3,'runs',doc));
   perform pg_temp.sign_in(2);
-  perform public.web_plus_minus(t,g,'score','{"before":[3,0],"score":[5,0],"observed":4,"seat":1,"playId":"10000000-0000-4000-8000-000000000002"}');
+  assert public.web_plus_minus(t,g,'revision') ? 'serverMs';
+  -- Keep the database clock fixed inside this DO statement.
+  execute 'reset role';
+  update team_private.plus_minus set lineup_changed_at=statement_timestamp()-interval '1 second' where game_id=g;
+  execute 'set local role authenticated';
+  perform public.web_plus_minus(t,g,'score','{"before":[3,0],"score":[5,0],"observed":3,"seat":1,"playId":"10000000-0000-4000-8000-000000000002"}'::jsonb
+    ||jsonb_build_object('earliestMs',floor(extract(epoch from statement_timestamp())*1000)-500));
   perform public.web_plus_minus(t,g,'score','{"before":[5,0],"score":[4,0],"seat":1,"playId":"10000000-0000-4000-8000-000000000001"}');
   perform pg_temp.sign_in(6);
   assert public.web_plus_minus(t,g)->'plays'='[[2,0],[2,0]]'::jsonb;
