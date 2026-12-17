@@ -78,3 +78,21 @@ test("Undo removes a boundary without discarding later points; corrections stay 
     ],
   );
 });
+
+test("All partial and complete five-for-five swaps across a 12-player roster", () => {
+  const bench = ["f", "g", "h", "i", "j", "k", "l"];
+  const subset = (pool: string[], mask: number) =>
+    pool.filter((_, i) => mask & (1 << i));
+  for (let mask = 0; mask < 4096; mask++) {
+    const out = subset(five, mask);
+    const incoming = subset(bench, mask >> 5);
+    const next = changeFive(five, out, incoming);
+    if (!out.length || out.length !== incoming.length) {
+      assert.equal(next, null);
+    } else {
+      assert.deepEqual(new Set(next), new Set([
+        ...five.filter(id => !out.includes(id)), ...incoming
+      ]));
+    }
+  }
+});

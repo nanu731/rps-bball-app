@@ -370,8 +370,14 @@ export function PlusMinusStation(props: Props) {
                       open &&
                       pending &&
                       !(await confirmAction(
-                        "Leave with a pending substitution?",
-                        "Leaving discards your picks. The current five will keep tracking.",
+                        data.runs.at(-1)?.five
+                          ? "Leave with a pending substitution?"
+                          : "Discard lineup picks?",
+                        data.runs.at(-1)?.five
+                          ? "Leaving discards your picks. The current five will keep tracking."
+                          : data.runs.length
+                            ? "Your changes will be lost. Tracking stays paused."
+                            : "Your starting five has not been saved.",
                         "Discard picks and leave",
                       ))
                     )
@@ -568,12 +574,6 @@ function Recorder({
   );
   const { runs, plays } = data;
   const delayed = data.pending[0];
-  const pending = !!(out.length || incoming.length);
-  const missing = out.length - incoming.length;
-  useEffect(() => {
-    onPending(pending);
-    return () => onPending(false);
-  }, [pending, onPending]);
   const previous =
     runs
       .slice()
@@ -581,6 +581,17 @@ function Recorder({
       .find((run) => run.five)?.five ?? [];
   const five = runs.at(-1)?.five ?? starters ?? previous,
     live = !!runs.at(-1)?.five;
+  const lineupChanged =
+    !live &&
+    starters !== null &&
+    (five.length !== previous.length ||
+      five.some((id) => !previous.includes(id)));
+  const pending = lineupChanged || !!(out.length || incoming.length);
+  const missing = out.length - incoming.length;
+  useEffect(() => {
+    onPending(pending);
+    return () => onPending(false);
+  }, [pending, onPending]);
   const result = breakdown(plays, runs),
     line = result.lines.at(-1);
   const next = changeFive(five, out, incoming);
@@ -795,10 +806,7 @@ function Recorder({
             <b>
               Stint {runs.length} · {live ? "Now" : "Untracked"}
             </b>
-            <button
-              disabled={!!(out.length || incoming.length)}
-              onClick={() => setEditing(!editing)}
-            >
+            <button disabled={pending} onClick={() => setEditing(!editing)}>
               {editing ? "Close review" : "Review & correct"}
             </button>
             {live && (
@@ -822,11 +830,7 @@ function Recorder({
               </button>
             )}
             <button
-              disabled={
-                delayed !== undefined ||
-                editing ||
-                !!(out.length || incoming.length)
-              }
+              disabled={delayed !== undefined || editing || pending}
               onClick={() => void finish()}
             >
               Finish
@@ -836,9 +840,11 @@ function Recorder({
             <span>
               {busy
                 ? "Saving…"
-                : pending
-                  ? "Pending substitution · Current five still tracking"
-                  : "Saved to team"}{" "}
+                : lineupChanged
+                  ? "Unsaved lineup · Resume to start tracking"
+                  : pending
+                    ? "Pending substitution · Current five still tracking"
+                    : "Saved to team"}{" "}
               · Box {scoreText(data.score)} · Player +/− for game
             </span>
             <button
@@ -846,7 +852,7 @@ function Recorder({
                 !undo?.previous.length ||
                 undo.saved !== JSON.stringify(runs) ||
                 editing ||
-                !!(out.length || incoming.length)
+                pending
               }
               onClick={() => {
                 if (undo)
@@ -931,10 +937,14 @@ function Recorder({
             <button
               onClick={() => {
                 clear();
-                setStarters([]);
+                setStarters(runs.length ? null : []);
               }}
             >
-              {live ? "Clear picks" : "Clear five"}
+              {live
+                ? "Clear picks"
+                : runs.length
+                  ? "Restore previous five"
+                  : "Clear five"}
             </button>
             {live ? (
               <button
