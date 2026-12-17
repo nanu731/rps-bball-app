@@ -50,6 +50,7 @@ export function useLiveBox(
   const [issue, setIssue] = useState(false);
   const observed = useRef(0);
   type Update = {
+    batch?: string;
     observed?: number;
     before: Pair;
     score: Pair;
@@ -71,7 +72,10 @@ export function useLiveBox(
     observed.current = 0;
     if (seat === null) return;
     const current = generation.current;
+    let checking = false;
     async function observe() {
+      if (checking || sending.current) return;
+      checking = true;
       try {
         const { revision } = await rpc(scope, "revision");
         if (current === generation.current)
@@ -79,11 +83,12 @@ export function useLiveBox(
       } catch {
         // A stale observation safely routes uncertain baskets to review.
       }
+      checking = false;
     }
     void observe();
     const timer = setInterval(() => {
       if (!document.hidden) void observe();
-    }, 3000);
+    }, 750);
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) ?? "[]");
       if (
@@ -119,9 +124,28 @@ export function useLiveBox(
     sending.current = true;
     try {
       while (pending.current.length && scope.server.epoch === epoch) {
-        await rpc(scope, "score", pending.current[0]);
+        // Freeze membership before dispatch so retry cannot absorb later taps.
+        const first = pending.current[0];
+        const batch = first.batch ?? crypto.randomUUID();
+        const updates = [];
+        for (const play of pending.current) {
+          if (updates.length === 32 || play.batch !== first.batch) break;
+          updates.push(play);
+        }
+        for (const play of updates) play.batch = batch;
+        persist();
+        const { revision } = await scope.server.command<{ revision: number }>(
+          scope.team,
+          "web_score_batch",
+          {
+            p_game_id: scope.game,
+            p_batch: batch,
+            p_updates: updates,
+          },
+        );
         if (current !== generation.current) return;
-        pending.current.shift();
+        observed.current = Math.max(observed.current, revision);
+        pending.current.splice(0, updates.length);
         persist();
       }
       setIssue(pending.current.length > 0);
@@ -137,10 +161,14 @@ export function useLiveBox(
   return {
     issue,
     retry: () => {
-      pending.current = pending.current.map((item) => ({
-        ...item,
-        delayed: true,
-      }));
+      pending.current = pending.current.map((item) =>
+        item.batch
+          ? item
+          : {
+              ...item,
+              delayed: true,
+            },
+      );
       paused.current = false;
       void pump();
     },

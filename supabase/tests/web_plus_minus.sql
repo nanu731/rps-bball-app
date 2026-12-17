@@ -79,6 +79,20 @@ begin
   assert state->>'lateScore'='true';
   perform pg_temp.sign_in(1);
   g:=gen_random_uuid();
+  perform public.web_create_assigned_game(t,g,current_date,'TEST ONLY batch','home','regularSeason',ids,manager,second_manager);
+  perform pg_temp.sign_in(2);
+  item:='{"before":[0,0],"score":[2,0],"seat":1}';
+  declare b uuid:=gen_random_uuid(); payload jsonb:=jsonb_build_array(item,'{"seat":1,"before":[2,0],"score":[0,0]}'::jsonb,item);
+  begin
+    perform public.web_score_batch(t,g,b,payload);
+    perform public.web_score_batch(t,g,b,payload);
+    begin
+      perform public.web_score_batch(t,g,b,jsonb_build_array(item));
+      raise exception 'Accepted changed replay';
+    exception when sqlstate 'PT409' then null; end;
+  end;
+  perform pg_temp.sign_in(1);
+  g:=gen_random_uuid();
   perform public.web_create_assigned_game(t,g,current_date,'TEST ONLY correction','home','regularSeason',ids,manager,second_manager);
   perform pg_temp.sign_in(6);
   perform public.web_plus_minus(t,g,'assign','{"revision":0,"user":"ae000000-0000-4000-8000-000000000006"}');
