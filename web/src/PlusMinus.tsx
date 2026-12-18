@@ -8,6 +8,7 @@ import { mergeGameFinish, type GameFinishInput } from "./game-finish.ts";
 import { boxFigures } from "./box-score.ts";
 import { teamScore } from "./BoxEntry.tsx";
 import {
+  add,
   breakdown,
   boxPoints,
   changeFive,
@@ -273,6 +274,26 @@ function useTracking(scope: Scope, live: boolean, report = false) {
       setData(result);
       return true;
     } catch {
+      // A lost response can still mean the server accepted the exact lineup change.
+      if (
+        action === "save" &&
+        "runs" in input &&
+        "finish" in input &&
+        n === request.current
+      ) {
+        const confirmed = await rpc(scope).catch(() => null);
+        if (
+          n === request.current &&
+          confirmed &&
+          confirmed.holder === data.holder &&
+          confirmed.revision === data.revision + 1 &&
+          confirmed.finished === input.finish &&
+          JSON.stringify(confirmed.runs) === JSON.stringify(input.runs)
+        ) {
+          setData(confirmed);
+          return true;
+        }
+      }
       if (n === request.current)
         setError(
           "Change unconfirmed. Refresh and check the lineup and score before trying again.",
@@ -558,7 +579,9 @@ function OpeningReview({
   opening,
   players,
   apply,
+  disabled,
 }: {
+  disabled: boolean;
   opening: NonNullable<ReturnType<typeof openingStretch>>;
   players: Player[];
   apply: (assigned: boolean) => void;
@@ -567,7 +590,15 @@ function OpeningReview({
   const [kept, setKept] = useState("");
   const key = JSON.stringify(opening);
   const { assigned, score } = opening;
-  const label = assigned ? "Undo assignment" : "Review first five";
+  // Identical stints can also come from a manual split. Only offer Undo for a known assignment.
+  const [assignedHere, setAssignedHere] = useState("");
+  const identity = JSON.stringify([opening.end, opening.five]);
+  const label = assigned
+    ? assignedHere === identity
+      ? "Undo assignment"
+      : "Mark opening untracked"
+    : "Review first five";
+  if (disabled) return null;
   const stale = review && JSON.stringify(review) !== key;
   const keep = () => {
     setKept(key);
@@ -618,7 +649,7 @@ function OpeningReview({
               <>
                 <p>
                   {assigned
-                    ? "The opening stretch will return to untracked."
+                    ? "The opening stretch will be excluded from plus/minus."
                     : "Only assign if these five played from tipoff until tracking began. If anyone subbed before tracking began or you’re unsure, keep it untracked. Later subs don’t affect this choice."}
                 </p>
                 <b>{listing(players, opening.five)}</b>
@@ -641,6 +672,7 @@ function OpeningReview({
                 onClick={() => {
                   setReview(null);
                   setKept("");
+                  setAssignedHere(assigned ? "" : identity);
                   apply(!assigned);
                 }}
               >
@@ -699,7 +731,13 @@ function Recorder({
     line = result.lines.at(-1);
   const opening = openingStretch(result.lines);
   const next = changeFive(five, out, incoming);
-  const current = live ? line?.score : null;
+  const combined = opening?.assigned && runs.length === 2;
+  const current =
+    combined && line
+      ? add(opening.score, line.score)
+      : live
+        ? line?.score
+        : null;
   const clear = () => {
     setOut([]);
     setIn([]);
@@ -863,36 +901,41 @@ function Recorder({
         <div>
           <strong>{current ? signed(net(current)) : "—"}</strong>
           <small>
-            {current ? "This stint · " + scoreText(current) : "Choose five"}
+            {current
+              ? (combined ? "Current five · " : "This stint · ") +
+                scoreText(current)
+              : "Choose five"}
           </small>
         </div>
       </header>
-      {opening &&
-        !editing &&
-        !legacy &&
-        !pending &&
-        !data.flags.length &&
-        delayed === undefined && (
-          <OpeningReview
-            opening={opening}
-            players={players}
-            apply={async (assigned) => {
-              if (
-                await save("save", {
-                  runs: setOpeningFive(runs, assigned),
-                  finish: false,
-                })
-              ) {
-                setUndo(null);
-                setNote(
-                  assigned
-                    ? "Opening stretch assigned. Score unchanged."
-                    : "Opening stretch untracked.",
-                );
-              }
-            }}
-          />
-        )}
+      {opening && (
+        <OpeningReview
+          disabled={
+            editing ||
+            legacy ||
+            pending ||
+            !!data.flags.length ||
+            delayed !== undefined
+          }
+          opening={opening}
+          players={players}
+          apply={async (assigned) => {
+            if (
+              await save("save", {
+                runs: setOpeningFive(runs, assigned),
+                finish: false,
+              })
+            ) {
+              setUndo(null);
+              setNote(
+                assigned
+                  ? "Opening stretch assigned. Score unchanged."
+                  : "Opening stretch untracked.",
+              );
+            }
+          }}
+        />
+      )}
       {runs.length > 0 && !editing && (
         <ScorePanel
           data={data}
