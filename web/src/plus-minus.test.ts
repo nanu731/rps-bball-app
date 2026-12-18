@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   newStint,
+  openingStretch,
+  setOpeningFive,
   breakdown,
   changeFive,
   pairSwap,
@@ -105,4 +107,98 @@ test("moving a late score, correcting and undoing it preserves one box total", (
     assert.deepEqual(lines.map(l=>l.score),[[2+late,0],[0,2]]);
     assert.deepEqual(new Map(players).get("f"),[0,2]);
   }
+});
+
+test("Late start assigns once after a sub and Undo only restores the opening gap", () => {
+  const sub = ["b", "c", "d", "e", "f"];
+  const runs = [
+    newStint(0, null),
+    newStint(1, five),
+    newStint(2, sub),
+    newStint(3, null),
+  ];
+  const plays: [number, number][] = [
+    [0, 2],
+    [3, 0],
+    [2, 0],
+    [0, 1],
+  ];
+  const saved = setOpeningFive(runs, true);
+  assert.deepEqual(setOpeningFive(saved, true), saved);
+  assert.deepEqual(setOpeningFive(saved, false), runs);
+  const result = breakdown(plays, saved);
+  assert.deepEqual(result.adjusted, [5, 3]);
+  assert.deepEqual(result.missing, [0, 1]);
+  assert.deepEqual(
+    result.groups.map((g) => g.score),
+    [
+      [2, 0],
+      [3, 2],
+    ],
+  );
+  assert.deepEqual(Object.fromEntries(result.players), {
+    a: [3, 2],
+    b: [5, 2],
+    c: [5, 2],
+    d: [5, 2],
+    e: [5, 2],
+    f: [2, 0],
+  });
+  assert.equal(openingStretch(result.lines)?.assigned, true);
+  assert.deepEqual(
+    breakdown([[0, 3], ...plays.slice(1)], saved).adjusted,
+    [5, 4],
+  );
+});
+
+test("Only offer actual opening points, including ties, respecting attribution and later pauses", () => {
+  const gap = [newStint(0, null), newStint(2, five)];
+  const opening = breakdown(
+    [
+      [2, 0],
+      [0, 2],
+    ],
+    gap,
+  );
+  assert.deepEqual(openingStretch(opening.lines)?.score, [2, 2]);
+  assert.equal(
+    openingStretch(
+      breakdown(
+        [
+          [0, 0],
+          [0, 0],
+        ],
+        gap,
+      ).lines,
+    ),
+    null,
+  );
+  assert.equal(
+    openingStretch(
+      breakdown(
+        [
+          [2, 0],
+          [0, 2],
+        ],
+        gap,
+        { 0: { run: 1 }, 1: { run: 1 } },
+      ).lines,
+    ),
+    null,
+  );
+  assert.equal(
+    openingStretch(
+      breakdown([[2, 0]], [newStint(0, five), newStint(1, null)]).lines,
+    ),
+    null,
+  );
+  assert.equal(
+    openingStretch(
+      breakdown(
+        [[2, 0]],
+        [newStint(0, five), newStint(1, ["a", "b", "c", "d", "f"])],
+      ).lines,
+    ),
+    null,
+  );
 });

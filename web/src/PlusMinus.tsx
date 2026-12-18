@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { confirmAction } from "./Dialog.tsx";
+import { ActionDialog, DialogBack, confirmAction } from "./Dialog.tsx";
 import type { Game, CoreServer } from "./server.ts";
 import type { Manual, Player } from "./domain.ts";
 import type { GameSeats } from "./GameAssignments.tsx";
@@ -12,6 +12,8 @@ import {
   boxPoints,
   changeFive,
   newStint,
+  openingStretch,
+  setOpeningFive,
   net,
   pairSwap,
   scoreText,
@@ -552,6 +554,106 @@ type RecorderProps = {
 };
 const toggle = (ids: string[], id: string) =>
   ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+function OpeningReview({
+  opening,
+  players,
+  apply,
+}: {
+  opening: NonNullable<ReturnType<typeof openingStretch>>;
+  players: Player[];
+  apply: (assigned: boolean) => void;
+}) {
+  const [review, setReview] = useState<typeof opening | null>(null);
+  const [kept, setKept] = useState("");
+  const key = JSON.stringify(opening);
+  const { assigned, score } = opening;
+  const label = assigned ? "Undo assignment" : "Review first five";
+  const stale = review && JSON.stringify(review) !== key;
+  const keep = () => {
+    setKept(key);
+    setReview(null);
+  };
+  return (
+    <aside className="pm-opening pm-tools" aria-label="Opening score">
+      <div>
+        <b>
+          Opening {scoreText(score)} ·{" "}
+          {assigned
+            ? "Assigned to first five"
+            : kept === key
+              ? "Kept untracked"
+              : "Untracked"}
+        </b>
+        <small>
+          {assigned
+            ? signed(net(score)) + " each · Score unchanged"
+            : kept === key
+              ? "Excluded from plus/minus"
+              : "Were the same five on court from tipoff until tracking began?"}
+        </small>
+      </div>
+      <button
+        className={assigned || kept === key ? "" : "primary"}
+        onClick={() => setReview(opening)}
+      >
+        {label}
+      </button>
+      {!assigned && kept !== key && (
+        <button onClick={keep}>Keep untracked</button>
+      )}
+      {review && (
+        <ActionDialog
+          title={
+            assigned
+              ? "Unassign " + scoreText(score) + "?"
+              : "Assign " + scoreText(score) + " to the first five?"
+          }
+          onClose={() => setReview(null)}
+          body={
+            stale ? (
+              <p role="alert">
+                The opening changed. Cancel and review it again.
+              </p>
+            ) : (
+              <>
+                <p>
+                  {assigned
+                    ? "The opening stretch will return to untracked."
+                    : "Only assign if these five played from tipoff until tracking began. If anyone subbed before tracking began or you’re unsure, keep it untracked. Later subs don’t affect this choice."}
+                </p>
+                <b>{listing(players, opening.five)}</b>
+                <p>
+                  {signed(net(score) * (assigned ? -1 : 1))} to each player and
+                  the lineup. The game score stays the same.
+                </p>
+              </>
+            )
+          }
+        >
+          <div className="actions">
+            <DialogBack>Cancel</DialogBack>
+            {!stale && !assigned && (
+              <button onClick={keep}>Keep untracked</button>
+            )}
+            {!stale && (
+              <button
+                className="primary"
+                onClick={() => {
+                  setReview(null);
+                  setKept("");
+                  apply(!assigned);
+                }}
+              >
+                {assigned ? label : "Assign opening score"}
+              </button>
+            )}
+          </div>
+        </ActionDialog>
+      )}
+    </aside>
+  );
+}
+
 function Recorder({
   onPending,
   players,
@@ -595,6 +697,7 @@ function Recorder({
   }, [pending, onPending]);
   const result = breakdown(plays, runs, data.moves),
     line = result.lines.at(-1);
+  const opening = openingStretch(result.lines);
   const next = changeFive(five, out, incoming);
   const current = live ? line?.score : null;
   const clear = () => {
@@ -764,6 +867,32 @@ function Recorder({
           </small>
         </div>
       </header>
+      {opening &&
+        !editing &&
+        !legacy &&
+        !pending &&
+        !data.flags.length &&
+        delayed === undefined && (
+          <OpeningReview
+            opening={opening}
+            players={players}
+            apply={async (assigned) => {
+              if (
+                await save("save", {
+                  runs: setOpeningFive(runs, assigned),
+                  finish: false,
+                })
+              ) {
+                setUndo(null);
+                setNote(
+                  assigned
+                    ? "Opening stretch assigned. Score unchanged."
+                    : "Opening stretch untracked.",
+                );
+              }
+            }}
+          />
+        )}
       {runs.length > 0 && !editing && (
         <ScorePanel
           data={data}
@@ -886,8 +1015,10 @@ function Recorder({
                 · {five.length}/5.{" "}
                 {runs.length
                   ? "New points are untracked until you resume."
-                  : plays.length
-                    ? "Earlier points stay untracked until corrected."
+                  : data.score.some(Boolean)
+                    ? "Start now. Review the opening " +
+                      scoreText(data.score) +
+                      " next."
                     : ""}
               </p>
               <div className="pm-starters">

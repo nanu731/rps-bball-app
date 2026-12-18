@@ -121,3 +121,22 @@ export function pairSwap(
   }
   return { out: a, incoming: b };
 }
+
+// Retain both boundaries: scoring corrections and delayed plays refer to stint indexes.
+export function openingStretch(lines: ReturnType<typeof breakdown>["lines"]) {
+  const [first, second] = lines;
+  if (
+    !second?.five ||
+    first.at !== 0 ||
+    second.at === 0 ||
+    !first.score.some(Boolean)
+  )
+    return null;
+  const five = second.five;
+  if (first.five && !first.five.every((id) => five.includes(id))) return null;
+  return { five, score: first.score, assigned: !!first.five, end: second.at };
+}
+
+export function setOpeningFive(runs: Stint[], assign: boolean): Stint[] {
+  return [{ ...runs[0], five: assign ? runs[1].five : null }, ...runs.slice(1)];
+}

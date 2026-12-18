@@ -184,3 +184,14 @@
   max-width: 100%;
   white-space: normal;
 }
+
+.pm-opening {
+  margin-top: 10px;
+  border-left: 4px solid var(--accent);
+  padding: 10px 12px;
+  background: var(--soft);
+}
+.pm-opening button {
+  min-height: 44px;
+  white-space: normal;
+}
