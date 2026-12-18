@@ -215,5 +215,47 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
       await scope.selectOption("all");
       resultRequests.length = 0;
     }
+
+    // Finish the same schedule with a signed-off five. The two Harbor games
+    // share an opponent, so game history must use the date and game ID.
+    const lineupRoster = [...roster, ...[1, 2, 3, 4, 5].map(i =>
+      ({ id: "test-" + i, number: String(i), name: "Test " + i, version: 1 }))];
+    for (const game of games) Object.assign(game, {
+      finish_report: { started: true, status: "final", game_roster: lineupRoster, participation: {},
+        box: { version_id: game.id + "-box", records: resultsFor(game.id).versions[0].records } },
+    });
+    await page.route("**/web_plus_minus", async route => {
+      const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+      if (route.request().method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
+      const { p_action, p_game_id } = route.request().postDataJSON();
+      expect(p_action).toBe("read");
+      const plays = p_game_id === "test-league" ? [[15, 5], [7, 17]]
+        : p_game_id === "test-playoff" ? [[7, 10], [5, 0]] : [[30, 20], [10, 12]];
+      return route.fulfill({ headers, json: { finished: true, moves: {}, plays,
+        runs: [0, 1].map(at => ({ at, five: lineupRoster.slice(at, at + 5).map(p => p.id), adjust: [0, 0] })) } });
+    });
+    await scope.selectOption("all+scrimmages");
+    await stats.getByRole("button", { name: "Plus/minus" }).click();
+    const history = stats.getByRole("group", { name: "Game history" });
+    const board = stats.getByRole("region", { name: "Lineup rankings" });
+    const lineup = board.getByRole("button", { name: /#12 TEST/ });
+    await expect(lineup).toContainText("+17");
+    // The aggregate leader ranks second in the playoff game.
+    if (width < 900) await lineup.click();
+    await stats.locator("button.ps-line").filter({ hasText: "Jan 2" }).click();
+    await expect(stats.getByText("7 scored · 10 allowed · 1 stint")).toBeVisible();
+    await expect(lineup).toContainText("-3");
+    await history.getByRole("button", { name: /2037-01-01/ }).click();
+    await expect(lineup).toContainText("+10");
+    await stats.getByRole("button", { name: /Back to all games/i }).click();
+    await expect(scope).toHaveValue("all+scrimmages");
+    await expect(lineup).toContainText("+17");
+    await scope.selectOption("all");
+    await expect(lineup).toContainText("+7");
+    await expect(history.getByText(/TEST ONLY scrimmage/)).toHaveCount(0);
+    await expect(stats.getByText("22 scored · 15 allowed · 2 stints")).toBeVisible();
+    await stats.getByRole("button", { name: "Players", exact: true }).click();
+    await expect(stats.getByRole("region", { name: "Player rankings" }).getByRole("button")
+      .filter({ hasText: "TEST ONLY stats player" })).toContainText("+7");
   });
 }

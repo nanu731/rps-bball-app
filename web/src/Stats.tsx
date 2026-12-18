@@ -144,7 +144,9 @@ export function Stats({
   const [averageView, setAverageView] = usePageValue("stats-columns", "Player stats");
   const columns = averageView === "Shooting" ? shootingColumns : [...averageMetrics, ...shootingSummary];
   const [highlighted, setHighlighted] = usePageValue("stats-highlighted-row", "");
-  const plusNavigation = useRef({ row: "", moved: false });
+  // Keep the highlighted row while the game request replaces the board with its loading state.
+  const [plusRows, setPlusRows] = usePageValue("stats-plus-selection", { Lineups: "", Players: "" });
+  const plusNavigation = useRef({ moved: false });
   const [plusOpen, setPlusOpen] = usePageValue("stats-plus", false);
   const [aggregate, setAggregate] = usePageValue("stats-plus-return", "all");
   const [chartOpen, setChartOpen] = usePageValue("stats-chart-open", false);
@@ -511,9 +513,11 @@ export function Stats({
               {!plus && modeControl}
             </div>}
             {plus ? ledger?.source === data ? (
-              <PlusStats navigation={plusNavigation} games={ledger.rows} roster={[...ledger.rows.flatMap(g => g.finish_report?.game_roster ?? []), ...roster]} single={singleGame}
+              <PlusStats navigation={plusNavigation} chosen={plusRows} setChosen={setPlusRows}
+                schedule={games} scope={selection} aggregate={singleGame ? aggregate : selection}
+                games={ledger.rows} roster={[...ledger.rows.flatMap(g => g.finish_report?.game_roster ?? []), ...roster]} single={singleGame}
                 onBack={() => setScope(aggregate)}
-                onGame={id => { setAggregate(selection); setScope("game:" + id); }} />
+                onGame={id => { if (!singleGame) setAggregate(selection); setScope("game:" + id); }} />
             ) : <PageSkeleton label="Loading plus/minus" /> : <>
             <div className={"stats-ledger" + (personal ? " is-personal" : "")}>
             <div className="stats-book" hidden={!personal && chartOpen}>
