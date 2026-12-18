@@ -1,3 +1,5 @@
+import { PlusStats } from "./PlusStats.tsx";
+import type { Tracking } from "./plus-minus.ts";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { boxFigures } from "./box-score.ts";
@@ -142,6 +144,9 @@ export function Stats({
   const [averageView, setAverageView] = usePageValue("stats-columns", "Player stats");
   const columns = averageView === "Shooting" ? shootingColumns : [...averageMetrics, ...shootingSummary];
   const [highlighted, setHighlighted] = usePageValue("stats-highlighted-row", "");
+  const plusNavigation = useRef({ row: "", moved: false });
+  const [plusOpen, setPlusOpen] = usePageValue("stats-plus", false);
+  const [aggregate, setAggregate] = usePageValue("stats-plus-return", "all");
   const [chartOpen, setChartOpen] = usePageValue("stats-chart-open", false);
   const [chartShooter, setChartShooter] = usePageValue("stats-court-shooter", "ours", "team");
   const chartHeading = useRef<HTMLHeadingElement>(null);
@@ -272,6 +277,34 @@ export function Stats({
       current = false;
     };
   }, [server, team, setup, personal, practice, ownPlayer, games, selection, includedGameIds]);
+  const plus = plusOpen && !personal && !practice;
+  const [ledger, setLedger] = useState<{ source: Results; rows: (Results["games"][number] & {tracking: Tracking | null})[] }>();
+  useEffect(() => {
+    if (!plus || !data || !setup) return;
+    let current = true;
+    const source = data;
+    async function loadTracking() {
+      setLedger(undefined);
+      const rows = [];
+      for (let i = 0; current && i < source.games.length; i += 4) {
+        rows.push(...await Promise.all(source.games.slice(i, i + 4).map(async game => {
+          const tracking = game.finish_report?.started
+            ? await server.command<Tracking>(team, "web_plus_minus", {
+                p_game_id: game.id, p_action: "read", p_input: {},
+              })
+            : null;
+          return { ...game, tracking };
+        })));
+      }
+      if (current) setLedger({ source, rows });
+    }
+    loadTracking().catch(e => {
+      if (!current) return;
+      if (accessDenied(e)) onDenied();
+      else setError(entryError(e));
+    });
+    return () => { current = false; };
+  }, [plus, data, setup, server, team, reload]);
   const box =
     data && setup && (!personal || ownPlayer)
       ? publishedBoxRows(
@@ -429,6 +462,7 @@ export function Stats({
             <select aria-label="Games included"
               value={selection}
               onChange={(e) => {
+                if (!singleGame) setAggregate(selection);
                 setScope(e.target.value);
               }}
             >
@@ -469,12 +503,18 @@ export function Stats({
           <>
             {!personal && <div className="stats-book-tabs">
               <div role="group" aria-label="Stats display">
-                <button type="button" ref={boxTab} aria-pressed={!chartOpen && averageView !== "Shooting"} onClick={() => { setChartOpen(false); setAverageView("Player stats"); }}>Box score</button>
-                <button type="button" ref={shootingTab} aria-pressed={!chartOpen && averageView === "Shooting"} onClick={() => { setChartOpen(false); setAverageView("Shooting"); }}>Shooting</button>
-                <button type="button" aria-pressed={chartOpen} onClick={event => openChart(event.currentTarget)}>Shot chart</button>
+                <button type="button" ref={boxTab} aria-pressed={!plus && !chartOpen && averageView !== "Shooting"} onClick={() => { setPlusOpen(false); setChartOpen(false); setAverageView("Player stats"); }}>Box score</button>
+                <button type="button" ref={shootingTab} aria-pressed={!plus && !chartOpen && averageView === "Shooting"} onClick={() => { setPlusOpen(false); setChartOpen(false); setAverageView("Shooting"); }}>Shooting</button>
+                <button type="button" aria-pressed={chartOpen} onClick={event => { setPlusOpen(false); openChart(event.currentTarget); }}>Shot chart</button>
+                <button type="button" aria-pressed={plus} onClick={() => { setChartOpen(false); setPlusOpen(true); }}>Plus/minus</button>
               </div>
-              {modeControl}
+              {!plus && modeControl}
             </div>}
+            {plus ? ledger?.source === data ? (
+              <PlusStats navigation={plusNavigation} games={ledger.rows} roster={[...ledger.rows.flatMap(g => g.finish_report?.game_roster ?? []), ...roster]} single={singleGame}
+                onBack={() => setScope(aggregate)}
+                onGame={id => { setAggregate(selection); setScope("game:" + id); }} />
+            ) : <PageSkeleton label="Loading plus/minus" /> : <>
             <div className={"stats-ledger" + (personal ? " is-personal" : "")}>
             <div className="stats-book" hidden={!personal && chartOpen}>
             {personal ? <>
@@ -582,7 +622,7 @@ export function Stats({
             {!playerView && <StatsCsvExport server={server} team={team} scope={selection}
               includedGameIds={includedGameIds} roster={roster} onDenied={onDenied} />}
             <StatTrends key={"trends:" + selection + ":" + view} data={data} roster={roster} player={personal ? ownPlayer : undefined} />
-
+            </>}
           </>
         )}
       </div>

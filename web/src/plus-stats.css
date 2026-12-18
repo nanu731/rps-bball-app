@@ -1,0 +1,261 @@
+.plus-stats {
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+  line-height: 1.4;
+}
+.ps-head,
+.ps-coverage,
+.ps-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ps-item,
+.ps-coverage,
+.ps-note {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.ps-note,
+.ps-coverage,
+.ps-number,
+.ps-head span,
+.ps-five small {
+  color: var(--muted);
+}
+.ps-coverage b {
+  color: var(--text);
+}
+button.ps-link {
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ps-switch {
+  display: none;
+}
+.ps-boards {
+  display: grid;
+  grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
+  gap: 32px;
+}
+.ps-empty,
+.ps-head {
+  border-top: 3px solid var(--text);
+  padding: 13px 0;
+}
+.ps-head h2 {
+  line-height: 1.2;
+  margin: 0;
+  letter-spacing: -0.7px;
+  font-family: inherit;
+  font-size: 1.5rem;
+}
+.ps-head span {
+  font-size: 0.8125rem;
+}
+.ps-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(68px, max-content) minmax(
+      70px,
+      max-content
+    ) 20px;
+  align-items: center;
+  gap: 8px;
+  text-align: right;
+  padding: 0 12px;
+}
+.ps-row > :first-child {
+  text-align: left;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ps-labels {
+  background: var(--soft);
+  font-size: 0.75rem;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+  min-height: 38px;
+  font-weight: 650;
+}
+.ps-boards details {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.ps-boards summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 56px;
+}
+.ps-boards summary::-webkit-details-marker {
+  display: none;
+}
+.ps-boards summary:after {
+  content: "⌄";
+  color: var(--muted);
+  font-size: 18px;
+  text-align: center;
+}
+.ps-boards details[open] > summary:after {
+  transform: rotate(180deg);
+}
+.ps-boards details[open] > summary,
+.ps-lead summary,
+.ps-boards summary:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.ps-lead summary {
+  box-shadow: inset 4px 0 var(--accent);
+}
+.ps-five {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 13px 0;
+  gap: 3px;
+}
+.ps-five span {
+  display: grid;
+  align-content: start;
+  text-align: center;
+  gap: 3px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.ps-five b {
+  font-size: 1.125rem;
+  letter-spacing: -0.4px;
+}
+.ps-five small {
+  font: inherit;
+}
+.ps-number {
+  display: inline-block;
+  min-width: 36px;
+}
+.ps-net {
+  font-size: 1.3125rem;
+  font-weight: 750;
+}
+.ps-net[data-positive="true"] {
+  color: var(--accent);
+}
+.ps-drill {
+  padding: 10px 16px;
+  background: var(--bg);
+  font-size: 0.875rem;
+}
+.ps-item {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ps-item:last-child {
+  border: 0;
+}
+.ps-item span {
+  margin-left: auto;
+}
+.ps-item b {
+  min-width: 35px;
+  text-align: right;
+}
+.ps-note {
+  margin: 12px 0 28px;
+}
+@container (max-width:1000px) {
+  .ps-boards {
+    gap: 16px;
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  }
+  .ps-row {
+    grid-template-columns: 1fr minmax(40px, max-content) minmax(
+        50px,
+        max-content
+      ) 16px;
+    padding: 0 7px;
+    gap: 5px;
+  }
+  .ps-five span {
+    font-size: 0.8125rem;
+  }
+  .ps-five b {
+    font-size: 1rem;
+  }
+}
+@container (max-width:710px) {
+  .ps-boards {
+    display: block;
+  }
+  .ps-boards > section:not(.ps-current) {
+    display: none;
+  }
+  .ps-switch {
+    display: flex;
+    gap: 3px;
+    margin-bottom: 12px;
+  }
+  .ps-switch button {
+    flex: 1;
+  }
+  .ps-switch [aria-pressed="true"] {
+    background: var(--fill);
+    color: white;
+  }
+  .ps-five span,
+  .ps-head span {
+    font-size: 0.75rem;
+  }
+  .ps-five b {
+    font-size: 0.9375rem;
+  }
+  .ps-row {
+    grid-template-columns: 1fr minmax(36px, max-content) minmax(
+        42px,
+        max-content
+      ) 14px;
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .ps-net {
+    font-size: 1.0625rem;
+  }
+  .ps-head {
+    padding: 10px 0;
+  }
+  .ps-coverage,
+  .ps-note {
+    font-size: 0.8125rem;
+    gap: 4px;
+  }
+  .ps-drill {
+    padding: 6px 9px;
+  }
+  .ps-labels {
+    font-size: 0.6875rem;
+  }
+  .ps-head h2 {
+    font-size: 1.3125rem;
+  }
+}
+@container (max-width:340px) {
+  .ps-five span {
+    font-size: 0.6875rem;
+  }
+  .ps-five b {
+    font-size: 0.8125rem;
+  }
+  .ps-row {
+    gap: 2px;
+    grid-template-columns: 1fr minmax(26px, max-content) minmax(
+        38px,
+        max-content
+      ) 12px;
+  }
+}
