@@ -1,7 +1,7 @@
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #251f22;
-  background: #f7f5f0;
+  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -59,6 +59,8 @@
 }
 body {
   margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
 }
@@ -3111,3 +3113,21 @@ body:has(.stats-team-menu[open]) { overflow: hidden; }
   .courtside-chart:not(.is-player) .courtside-chart-coverage { order: 2; }
   .courtside-chart-sidebar .courtside-player-chart-log { order: 3; }
 }
+
+.stats-back-game { margin-top: .75rem; }
+.stats-game-score {
+  display: flex;
+  align-items: baseline;
+  gap: .55rem;
+  font: 780 clamp(1.85rem, 3vw, 2.45rem)/1.2 system-ui;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.045em;
+  color: var(--accent);
+}
+.stats-game-score b { font-size: 1.05rem; }
+.stats-game-score small { font-size: .8rem; letter-spacing: normal; }
+.courtside-hub .stats-single .stats-heading:has(.stats-game-score) {
+  justify-content: start;
+  flex-wrap: wrap;
+}
+.stats-game-score + .stats-heading-actions { margin-left: auto; }

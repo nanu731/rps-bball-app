@@ -9,7 +9,15 @@
 }
 .with-matchup .quick-shooters { border-block-end: 0; padding-block-end: 0; }
 .with-matchup .quick-pad > .quick-shots { margin-block: 0; }
-.with-matchup .quick-pad .quick-shot-totals { display: none; }
+.shot-rate {
+  display: block;
+  color: var(--accent);
+  font-size: 1.125rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.quick-shot-totals, .opponent-shot-row strong { min-width: 0; overflow-wrap: anywhere; }
 
 .quick-matchup {
   grid-area: compare;

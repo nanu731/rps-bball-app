@@ -1,4 +1,4 @@
-import { OpponentShootingEntry, opponentShot } from "./OpponentShootingEntry.tsx";
+import { OpponentShootingEntry, opponentShot, ShotRate } from "./OpponentShootingEntry.tsx";
 import { recorderName } from "./player-label.ts";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { BoxShot, Manual, Player, Values } from "./domain.ts";
@@ -542,6 +542,7 @@ function QuickShootingPad({
             <span className="visually-hidden">{shot.label}: {quickShotTotals(values, shot)}</span>
             <b aria-hidden="true">{shot.short}</b>{" "}
             <small aria-hidden="true">{made || attempted ? `${made || "—"}/${attempted || "—"}` : "—"}</small>
+            <ShotRate made={made} attempts={attempted} />
           </div>;
         })}
         {[true, false].flatMap((made) =>

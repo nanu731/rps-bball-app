@@ -232,6 +232,8 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
       const plays = p_game_id === "test-league" ? [[15, 5], [7, 17]]
         : p_game_id === "test-playoff" ? [[7, 10], [5, 0]] : [[30, 20], [10, 12]];
       return route.fulfill({ headers, json: { finished: true, moves: {}, plays,
+        score: plays.reduce(([a, b], [ours, theirs]) => [a + ours, b + theirs], [0, 0]),
+        pending: [], flags: [], history: [], revision: 1,
         runs: [0, 1].map(at => ({ at, five: lineupRoster.slice(at, at + 5).map(p => p.id), adjust: [0, 0] })) } });
     });
     await scope.selectOption("all+scrimmages");
@@ -257,5 +259,14 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
     await stats.getByRole("button", { name: "Players", exact: true }).click();
     await expect(stats.getByRole("region", { name: "Player rankings" }).getByRole("button")
       .filter({ hasText: "TEST ONLY stats player" })).toContainText("+7");
+
+    await goToTeamPage(page, "Games");
+    const game = page.getByRole("combobox", { name: "Game", exact: true });
+    await game.selectOption("test-playoff");
+    await page.getByRole("button", { name: "View game stats" }).click();
+    await expect(scope).toHaveValue("game:test-playoff");
+    await expect(stats.locator(".stats-game-score")).toContainText("12");
+    await page.getByRole("button", { name: /Back to Games/ }).click();
+    await expect(game).toHaveValue("test-playoff");
   });
 }

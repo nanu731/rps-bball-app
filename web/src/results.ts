@@ -1,7 +1,7 @@
 import { BOX_FIELDS, BOX_SHOTS, POS_FIELDS, count } from "./domain.ts";
 import type { Player, Capture } from "./domain.ts";
 import { safeValue } from "./server.ts";
-import type { StatLine } from "./box-score.ts";
+import { boxFigures, type StatLine } from "./box-score.ts";
 import { chartShooting } from "./chart-box.ts";
 import { gameFinishInput, mergeGameFinish, type FinishedGame } from "./game-finish.ts";
 export type Results = {
@@ -36,6 +36,17 @@ export function selectResultGames(results: Results, gameIds: ReadonlySet<string>
   };
 }
 // Use the finished sources for every team-facing read, retaining the independent originals inside the report.
+// Use the signed report when present. Older games can have only a published box and chart.
+export function gamePoints(game: Results["games"][number], teamPoints: number | null, charts: Results["charts"]) {
+  if (game.finish_report?.started) {
+    const report = mergeGameFinish(gameFinishInput(game.finish_report, [], game.date));
+    return { ours: report.totals.PTS, theirs: report.opponent ? boxFigures([report.opponent]).PTS : null };
+  }
+  const shots = charts.find(c => c.game_id === game.id)?.events
+    .filter(event => event.team === "opponent" && event.kind !== "event" && event.made != null);
+  return { ours: teamPoints, theirs: shots?.length ? shots.reduce((sum, shot) => sum + (shot.made ? shot.value : 0), 0) : null };
+}
+
 export function finishedStatResults(raw: Results): Results {
   if (!raw.games.some(g => g.finish_report?.started)) return raw;
   let versions = [...raw.versions], charts = [...raw.charts];

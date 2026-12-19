@@ -1682,7 +1682,7 @@ function SharedTeam({
       target?.focus({preventScroll:true});
     }
   }, [section]);
-  const navigate = async (next: string) => {
+  const navigate = async (next: string, beforeOpen?: () => void) => {
     teamMenu.current?.close();
     if (section !== next || (next === "Published results" && chartGame)) {
       if (!(await navigationGuard.current())) return false;
@@ -1693,6 +1693,7 @@ function SharedTeam({
       focusSection.current = section !== next;
       scrollPositions.current.set(section, window.scrollY);
       if (next === "Game stats") { setGame(null); setGameShortcut(null); }
+      beforeOpen?.();
       setSection(next);
       if (readTeamLink(location.hash) || location.hash === "#access-requests") {
         const url = new URL(location.href);
@@ -1708,6 +1709,13 @@ function SharedTeam({
   };
   homeFromHistory.current = () => navigate("Announcements");
   const pageMemory = useMemo(() => new Map(), [server, team.id, actor, access?.access_revision]);
+  const openGameStats = (id: string) => navigate("Stats", () => {
+    scrollPositions.current.delete("Stats");
+    for (const key of ["stats-category", "stats-chart-open", "stats-plus", "stats-columns", "stats-highlighted-row"])
+      pageMemory.delete(key);
+    pageMemory.set("stats-view", { key: "", value: "Team stats" });
+    pageMemory.set("stats-scope", { key: "", value: "game:" + id });
+  });
   const currentPage = section === "Game stats" ? "Published results" : section;
   const openPersonalStats = () => {
     for (const key of ["stats-view", "stats-scope", "stats-category"]) pageMemory.delete(key);
@@ -2202,6 +2210,11 @@ function SharedTeam({
       ) : section === "Stats" && access ? (
         <Stats key={access.access_revision} server={server} team={team.id} actor={actor}
           navigation={teamNavigation}
+          onBackToGame={selected => navigate("Published results", () => {
+            setGame(selected);
+            pageMemory.set("results-game", { key: selected.id, value: selected.id });
+            scrollPositions.current.delete("Published results");
+          })}
           isOwner={access.is_owner} games={games} activeRoster={roster}
           roster={Array.from(new Map([...revisions, ...roster].map(p => [p.id, p])).values())} onDenied={conceal} />
       ) : section === "Roster" && access ? (
@@ -2226,6 +2239,7 @@ function SharedTeam({
           )}
           games={games}
           initialGame={game?.id}
+          onGameStats={openGameStats}
           workPanel={workPanel}
           recordingActions={gameTools && !retained ? gameID => {
             const selected = games.find(g => g.id === gameID);

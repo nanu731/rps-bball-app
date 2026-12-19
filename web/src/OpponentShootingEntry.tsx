@@ -1,6 +1,12 @@
 import { BOX_SHOTS, count, validCount, type BoxShot, type Values } from "./domain.ts";
 import { Count } from "./ui.tsx";
 
+export function ShotRate({ made, attempts }: { made?: string; attempts?: string }) {
+  const m = Number(made), a = Number(attempts);
+  const known = made && attempts && validCount(made) && validCount(attempts) && a > 0 && m <= a;
+  return <span className="shot-rate">{known ? Number((100 * m / a).toFixed(1)) + "%" : "—"}</span>;
+}
+
 export function opponentShot(values: Values, shot: BoxShot, make: boolean): Values | null {
   const made = values[shot.made] ?? "";
   const attempted = values[shot.attempted] ?? "";
@@ -25,7 +31,7 @@ export function OpponentShootingEntry({ values, onChange, onRecord, onUndo, late
         const made = values[shot.made];
         const attempted = values[shot.attempted];
         return <div className="opponent-shot-row" key={shot.made}>
-          <strong>{shot.short} <small>{made || attempted ? `${made || "—"}/${attempted || "—"}` : "—"}</small></strong>
+          <strong>{shot.short} <small>{made || attempted ? `${made || "—"}/${attempted || "—"}` : "—"}</small><ShotRate made={made} attempts={attempted} /></strong>
           <div className="actions">
             {[true, false].map(make => {
               const next = opponentShot(values, shot, make);

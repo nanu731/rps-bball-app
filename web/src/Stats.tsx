@@ -11,7 +11,7 @@ import { ReportCourt } from "./ReportCourt.tsx";
 import { entryError, GAME_TYPES, type Player } from "./domain.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import {
-  finishedStatResults, publishedBoxRows,
+  finishedStatResults, publishedBoxRows, gamePoints,
   selectedCharts, selectResultGames,
   summarizeResults,
   type Results,
@@ -129,6 +129,7 @@ export function Stats({
   actor,
   isOwner,
   navigation,
+  onBackToGame,
   onDenied,
 }: {
   server: CoreServer;
@@ -139,6 +140,7 @@ export function Stats({
   actor: string;
   isOwner: boolean;
   navigation: ReactNode;
+  onBackToGame: (game: Game) => void;
   onDenied: () => void;
 }) {
   const [averageView, setAverageView] = usePageValue("stats-columns", "Player stats");
@@ -320,8 +322,13 @@ export function Stats({
   const scopedGame = singleGame ? games.find(game => game.id === selection.slice(5)) : undefined;
   const gameTitle = data?.games.find(game => game.id === scopedGame?.id)?.opponent ?? scopedGame?.opponent;
   const gameDate = data?.games.find(game => game.id === scopedGame?.id)?.date ?? scopedGame?.date;
+  const selectedResult = data?.games.find(g => g.id === scopedGame?.id);
+  const status = selectedResult?.finish_report?.status;
+  const score = !practice && !error && selectedResult && data
+    ? gamePoints(selectedResult, boxFigures(publishedBoxRows(data, roster).rows.flatMap(row => row.lines)).PTS, selectedCharts(data, {}).charts)
+    : null;
   const gameMetadata = scopedGame && gameDate ? [
-    data?.games.find(game => game.id === scopedGame.id)?.finish_report?.status === "final" ? "Final" : "",
+    status === "final" ? "Final" : status === "partial" ? "Partial" : "",
     new Date(gameDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }),
     GAME_TYPES[scopedGame.game_type],
   ].filter(Boolean).join(" · ") : "";
@@ -448,6 +455,7 @@ export function Stats({
           }} />}
       </header>
       <div hidden={showingGame}>
+        {scopedGame && !practice && <button className="stats-back-game" onClick={() => onBackToGame(scopedGame)}>‹ Back to Games</button>}
         <div className="stats-heading">
           <div>
             {!practice && (gameMetadata || gameCount != null) && <p className="stats-game-meta">
@@ -456,6 +464,12 @@ export function Stats({
             <h1>{!setup ? "Stats" : personal && profile ? <><span className="visually-hidden">My stats · </span>{profile.number && "#" + profile.number + " "}{profile.name}</>
               : personal ? "My stats" : gameTitle && !practice ? "vs. " + gameTitle : "Team stats"}</h1>
           </div>
+          {score && (score.ours !== null || score.theirs !== null) &&
+            <div className="stats-game-score" role="group" aria-label={status === "final" ? "Final score" : "Recorded score"}>
+              {score.ours ?? "—"}{score.theirs === null ? <small>Opponent score pending</small> : <>–{score.theirs}</>}
+              {status === "final" && score.ours !== null && score.theirs !== null &&
+                <b>{score.ours === score.theirs ? "T" : score.ours > score.theirs ? "W" : "L"}</b>}
+            </div>}
         <div className="stats-heading-actions">
         {categoryControl}
         {setup && !practice && games.length > 0 && (!personal || !!ownPlayer) && (

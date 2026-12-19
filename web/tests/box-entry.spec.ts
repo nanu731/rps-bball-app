@@ -627,6 +627,12 @@ test.describe("Matchup touch entry", () => {
     await expect(tally.locator("tbody tr").nth(0).getByRole("cell").nth(4)).toHaveText("—");
     await button(page, "Record 2P make").tap();
     await expect(teamFG).toHaveText("—3/–");
+    const twoRate = page.locator(".quick-shot-totals .shot-rate").first();
+    await expect(twoRate).toHaveText("100%");
+    await button(page, "Record 2P miss").tap();
+    await expect(twoRate).toHaveText("50%");
+    await button(page, "Undo 2P miss for TEST ONLY Player A").tap();
+    await expect(twoRate).toHaveText("100%");
     await expect(playerFG).toHaveText("100%1/1");
     await button(page, "Undo 2P make for TEST ONLY Player A").tap();
     const quick = page.getByRole("region", { name: "Quick box-score entry" });
