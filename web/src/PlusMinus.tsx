@@ -849,7 +849,7 @@ function Recorder({
     const pair = pairSwap(out, incoming, from, to);
     if (!pair) {
       setNote(
-        "These players already have different swaps. Clear to start again.",
+        "That swap conflicts with the pending five. Clear to start again.",
       );
       return;
     }

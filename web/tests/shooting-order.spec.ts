@@ -266,3 +266,31 @@ test("Undo preserves a manual spot when correcting a miss", async ({ page, baseU
   await page.reload();
   await expect(page.getByText("Last: Avery · Make · Right short corner")).toBeVisible();
 });
+
+for (const minutes of [12, 25]) {
+  test(minutes + " minute drill keeps the current shooter after a teammate rejoins", async ({ page, baseURL }) => {
+    await openFixture(page, baseURL, minutes, 3);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const player = (name: string) => page.getByRole("checkbox", { name: new RegExp(name) });
+    for (const name of ["Avery", "Jordan", "Bryce"]) await player(name).check();
+    await button("Set shooting order").click();
+    await button("Avery").click();
+    await button("Jordan").click();
+    await page.getByRole("radio", { name: "Start from left side" }).check();
+    await page.getByRole("button", { name: /^Start rotation 1/ }).click();
+    await button("Make for Avery").click();
+    await button("Next shooter").click();
+    for (const selected of [false, true]) {
+      await button("Edit group").click();
+      await player("Jordan").setChecked(selected);
+      await button("Resume rotation").click();
+      await expect(button("Make for Bryce")).toBeVisible();
+      const correction = page.locator(".spot-correction");
+      await correction.locator("summary").click();
+      await expect(correction.getByRole("combobox", { name: "Player", exact: true })).toHaveValue("2");
+      await correction.locator("summary").click();
+    }
+    await page.reload();
+    await expect(button("Make for Bryce")).toBeVisible();
+  });
+}

@@ -272,10 +272,7 @@ export function SpotShooting({
         )
         .map(withdraw);
       rows.push(...added.map((id) => observed(member, id, hoop, {})));
-      if (nextIndex !== index)
-        rows.push(
-          turnAt(nextIndex, order),
-        );
+      if (rows.length || nextIndex !== index) rows.push(turnAt(nextIndex, order));
       if (append(rows)) return;
       focusNewTurn.current = true;
       reset();
@@ -679,7 +676,7 @@ export function SpotShooting({
       )}
       {onChange && !hoopConfirmed && !!round && !chartPlayer && (
         <Corrections
-          key={hoop + ":" + round + ":" + index}
+          key={JSON.stringify([hoop, round, index, group.map(p => p.id)])}
           currentPlayer={shooter?.id ?? previousShooter?.id}
           players={group}
           records={records}

@@ -119,7 +119,7 @@ export function pairSwap(
     a.splice(k, 0, x);
     b.splice(k, 0, y);
   }
-  return { out: a, incoming: b };
+  return b.length > 5 ? null : { out: a, incoming: b };
 }
 
 // Retain both boundaries: scoring corrections and delayed plays refer to stint indexes.

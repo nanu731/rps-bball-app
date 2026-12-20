@@ -42,6 +42,7 @@ test("Repeated lineups aggregate regardless of ordering, partial points stay out
   assert.equal(game.players.find(([k]) => k === "e")?.[1][0], 5);
 });
 test("Overlapping pairs do not silently change other substitutions", () => {
+  assert.equal(pairSwap([], ["f", "g", "h", "i", "j"], "a", "k"), null);
   assert.equal(pairSwap(["a", "b"], ["f", "g"], "a", "g"), null);
   assert.deepEqual(pairSwap(["a"], ["f"], "a", "g"), {
     out: ["a"],
