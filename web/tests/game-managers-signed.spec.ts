@@ -464,7 +464,7 @@ test("game results resume only the current signed recorder’s station", async (
     r.request().postDataJSON()?.p_session_id === chartID);
   await button(chart,"Resume shot chart").click();
   expect((await chartReopened).ok()).toBe(true);
-  await expect(chart.getByText(/1 entries · 1 recorded points/)).toBeVisible();
+  await expect(chart.getByText(/1 entry · 1 recorded point/)).toBeVisible();
   expect(chartWrites).toBe(1);
   await expect(chart.getByRole("status").filter({hasText:receipt})).toBeVisible();
   await jersey(first).tap();

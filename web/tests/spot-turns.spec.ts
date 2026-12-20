@@ -38,32 +38,32 @@ test("shooters alternate spots, wait together and keep corrected run results", a
   await b("Make for " + other).click();
   await expect(drill.getByText("Next shot: Right short corner")).toBeVisible();
   await b("Miss for " + other).click();
-  await b(`Undo ${other}’s miss`).click();
+  await expect(b("Undo #1’s miss")).toHaveAccessibleDescription(other);
+  await b("Undo #1’s miss").click();
   await expect(drill.getByText("Next shot: Right short corner")).toBeVisible();
   await b("Next shooter").click();
   await expect(drill.getByText("Next shot: Right elbow")).toBeVisible();
   const correction = drill.locator("summary").filter({ hasText: "Correct attempts or totals" });
   await correction.press("Enter");
   const selectedPlayer = drill.getByRole("combobox", { name: "Player", exact: true });
-  await expect(selectedPlayer.locator("option:checked")).toHaveText(a);
-  await selectedPlayer.selectOption({ label: other });
+  await expect(selectedPlayer.locator("option:checked")).toHaveText("#0 " + a);
+  await selectedPlayer.selectOption({ label: "#1 " + other });
   await drill
     .getByRole("combobox", { name: "Move to", exact: true })
-    .selectOption({ label: a });
+    .selectOption({ label: "#0 " + a });
   await b("Move shot").click();
   await drill
     .getByRole("combobox", { name: "Player", exact: true })
-    .selectOption({ label: a });
+    .selectOption({ label: "#0 " + a });
   await drill.getByLabel("Misses", { exact: true }).fill("2");
   await b("Apply totals").click();
-  await expect(
-    drill
-      .getByRole("combobox", { name: "Attempt", exact: true })
-      .locator("option:checked"),
-  ).toHaveText(/Right elbow · Miss · estimated/);
+  const attempts = drill.getByRole("combobox", { name: "Attempt", exact: true });
+  await expect(attempts.locator("option").first()).toHaveText("1. Right elbow · Make");
+  await expect(attempts.locator("option:checked")).toHaveText("3. Estimated · Miss · Right elbow");
   await correction.press("Enter");
   await expect(drill.getByText("Next shot: Right short corner")).toBeVisible();
-  await b(`Undo ${a}’s miss`).click();
+  await expect(b("Undo #0’s miss")).toHaveAccessibleDescription(a);
+  await b("Undo #0’s miss").click();
   await expect(drill.getByText("Next shot: Right short corner")).toBeVisible();
   await b("Finish rotation 1").click();
   await expect(

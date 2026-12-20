@@ -4,7 +4,8 @@ import { defaultRanking, rankedRows, withPra, shootingColumns, shotCounts, nextR
 import { StatHeader } from "./StatHeader.tsx";
 import { Scroller } from "./ui.tsx";
 
-export function BoxScoreHeading({ points, matchup, player, opponentPoints = null, final = false }: {
+export function BoxScoreHeading({ points, matchup, player, opponentPoints = null, final = false, pending }: {
+  pending?: string;
   points: ReturnType<typeof boxFigures>["PTS"];
   matchup?: { opponent: string; date: string };
   player: boolean;
@@ -18,13 +19,15 @@ export function BoxScoreHeading({ points, matchup, player, opponentPoints = null
   return (
     <header className="box-mast">
       <div>
-        {matchup && <p className="box-label">Box score</p>}
+        {matchup && <p className="box-label">{final ? "Final" : pending ? "Partial" : "Box score"}</p>}
         <h3>{matchup ? `vs. ${matchup.opponent}` : "Box score"}</h3>
         {matchup && <time dateTime={matchup.date}>{matchup.date}</time>}
+        {pending && <p className="game-pending">{pending}</p>}
       </div>
       {showScore ? (
         <div className="box-points box-match-score" role="group" aria-label={final ? "Final score" : "Recorded score"}>
-          <strong>{points ?? "—"}–{opponentPoints ?? "—"}</strong>
+          {opponentPoints === null ? <><strong>{points ?? "—"}</strong><span>Opponent score pending</span></>
+            : <strong>{points ?? "—"}–{opponentPoints}</strong>}
           {outcome && <abbr title={{ W: "Win", L: "Loss", T: "Tie" }[outcome]}>{outcome}</abbr>}
         </div>
       ) : (

@@ -188,7 +188,7 @@ test("the printed scorebook contains only the selected published game or season"
   const headline = stats.getByRole("region", { name: "My published per-game averages" });
   const headlinePoints = headline.locator("dd").first();
   await expect(headlinePoints).toHaveText("4.0");
-  await expect(headline.getByText("AST", { exact: true }).locator("..")).toContainText("2.0 (1g)");
+  await expect(headline.getByText("AST", { exact: true }).locator("..")).toContainText("2.0 1 game");
   await expect(stats.getByRole("region", { name: "Personal game log" }).getByRole("row")).toHaveCount(3);
   // Hold both the return visit and the focus refresh until their previous rows are inspected.
   for (const action of ["return", "focus"]) {

@@ -188,6 +188,14 @@ test("game managers review zero-stat players, see the partial receipt and reconc
   await page.goto("/");
   await goToTeamPage(page, "Games");
   await page.getByRole("button", { name: "Record stats", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Search games by date or opponent" });
+  await search.fill("unmatched");
+  await expect(page.getByText("No games match this search.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /TEST ONLY opponent/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(page.getByRole("status").filter({ hasText: "1 game shown" })).toBeAttached();
   await page.getByRole("button", { name: /TEST ONLY opponent/ }).click();
   const take = page.getByRole("button", { name: "Take this assignment: Box score stats", exact: true });
   await expect(take).toHaveText("Take this assignment");

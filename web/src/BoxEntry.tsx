@@ -843,7 +843,7 @@ function BoxEntryEditor({
     const saveDock = document.querySelector(".save-dock");
     const bottom = saveDock?.getBoundingClientRect().top ?? window.innerHeight;
     if (receipt && receipt.getBoundingClientRect().bottom > bottom)
-      (book.previousElementSibling ?? book).scrollIntoView({ block: "start", behavior: "instant" });
+      (book.classList.contains("with-matchup") ? book : book.previousElementSibling ?? book).scrollIntoView({ block: "start", behavior: "instant" });
   }, [mode, quickGame.key, quickGame.visible]);
 
   const selectionKey = "teamstats-quick-shooter:" + quickGame.key;

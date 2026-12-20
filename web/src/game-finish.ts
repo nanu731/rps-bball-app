@@ -27,6 +27,13 @@ export type FinishedGame = {
   chart: (Receipt & { id: string; title: string; snapshot_id: string; players: Player[]; events: Capture[] }) | null;
 };
 
+export function pendingStation(report?: FinishedGame | null) {
+  if (report?.status !== "partial") return;
+  if (report.box && !report.chart) return "Waiting for the shot chart";
+  if (report.chart && !report.box) return "Waiting for the box score";
+  return "Report incomplete";
+}
+
 export function gameFinishInput(report: FinishedGame, roster: Player[] = [], date = ""): GameFinishInput {
   // The zero-count policy starts with the December 8 Mendham scrimmage.
   return {

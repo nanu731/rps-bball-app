@@ -359,6 +359,7 @@ export function publishedBoxRows(
     string,
     { id: string; name: string; number?: string; lines: StatLine[]; gamesPlayed: number; didNotPlay: boolean }
   >();
+  const officialGames: string[] = [];
   const chartGames: string[] = [];
   const target = playerID?.toLowerCase();
   function add(game: string, id: string, line: StatLine, labels: Player[]) {
@@ -391,7 +392,10 @@ export function publishedBoxRows(
         ([id, line]) => [id.toLowerCase(), line],
       ),
     );
-    if (shooting.size) chartGames.push(game.id);
+    // A chart-only finish creates box-shaped rows without a confirmed box station.
+    const report = game.finish_report?.started ? game.finish_report : null;
+    if (report ? report.box : box) officialGames.push(game.id);
+    if (report ? report.chart : shooting.size) chartGames.push(game.id);
     for (const record of box?.records ?? []) {
       if (!record.playerID) continue;
       const id = record.playerID.toLowerCase();
@@ -402,7 +406,7 @@ export function publishedBoxRows(
   }
   return {
     rows: [...rows.values()],
-    officialGames: [...official.keys()],
+    officialGames,
     chartGames,
   };
 }

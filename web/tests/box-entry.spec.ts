@@ -619,6 +619,8 @@ test.describe("Matchup touch entry", () => {
     await page.goto("/quick-rail-fixture?partial");
     await button(page, "Quick entry").tap();
     const totals = page.getByRole("region", { name: "Player and team comparison" });
+    const lastEntry = page.getByRole("complementary", { name: "Last entry" });
+    expect((await lastEntry.boundingBox())!.y).toBeGreaterThan((await totals.boundingBox())!.y);
     const shooting = totals.getByRole("table", { name: "Entered shooting totals" });
     const teamFG = shooting.locator("tbody tr").nth(1).getByRole("cell").first();
     const playerFG = shooting.locator("tbody tr").nth(0).getByRole("cell").first();

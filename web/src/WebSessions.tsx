@@ -8,7 +8,7 @@ import { GameBoxScore } from "./GameBoxScore.tsx";
 import { chartShooting } from "./chart-box.ts";
 import { PracticeEnd } from "./PracticeEnd.tsx";
 import { SharedSpotRecorder, type PracticeFinishStatus } from "./SharedSpotRecorder.tsx";
-import { parseShootingHoop, shootingOccurrence, type ShootingOccurrence } from "./practice-shooting.ts";
+import { parseShootingHoop, shootingHoopLabel, shootingOccurrence, type ShootingOccurrence } from "./practice-shooting.ts";
 import { PracticePlans } from "./PracticePlans.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { Player, Session, Ledger } from "./domain.ts";
@@ -749,9 +749,9 @@ export function WebSessions({
     } catch { /* A live edit can still be downloaded when browser storage fails. */ }
   }
   const showRecovery = mayRecover && (dirty || pending?.session === selected || savedDraft !== null);
-  const entriesLabel = reply?.document_scope === "accepted" ||
-    (current?.accepted_snapshot_id && current.current_snapshot_id === current.accepted_snapshot_id)
-    ? "Shared with team" : "Staff draft";
+  const sharedEntries = reply?.document_scope === "accepted" ||
+    (!!current?.accepted_snapshot_id && current.current_snapshot_id === current.accepted_snapshot_id);
+  const entriesLabel = sharedEntries ? "Shared with team" : "Staff draft";
   const templates =
     draft?.plan.flatMap((p) => (p.template ? [p.template] : [])) ?? [];
   const heldDocument = canRecord && pending?.held && pending.session === current?.id &&
@@ -852,45 +852,45 @@ export function WebSessions({
     gate.current = true;
     setBusy(true);
     const key = scope + ":activity";
+    type ActivityCommand = { name: string; operation: string; shareOnSave?: boolean };
+    const recorded = (session: Pick<Session, "id" | "observations"> | undefined, cmd: ActivityCommand) =>
+      session?.id === selected && currentObservations(session.observations).some(row =>
+        row.id === cmd.operation && row.template.id === completedActivity.id && row.note === cmd.name);
     try {
       const stored = sessionStorage.getItem(key);
-      const cmd = stored
-        ? (JSON.parse(stored) as { name: string; operation: string; shareOnSave?: boolean })
-        : { name, operation: planItemID ?? id(), shareOnSave };
-      if (cmd.name !== name || (planItemID && cmd.operation !== planItemID))
-        throw Error("Retry the previous activity first: " + cmd.name);
+      const previous: ActivityCommand | null = stored ? JSON.parse(stored) : null;
+      const saved = reply?.document?.session;
+      const retry = previous && previous.name === name && (planItemID
+        ? previous.operation === planItemID
+        : !saved?.plan.some(row => row.id === previous.operation));
+      if (previous && !retry && !recorded(saved, previous))
+        throw Error("Retry the previous activity first: " + previous.name);
+      const cmd = previous && retry ? previous : { name, operation: planItemID ?? id(), shareOnSave };
       sessionStorage.setItem(key, JSON.stringify(cmd));
-      const receipt = await server.command<{
-        session_id: string;
-        operation_id: string;
-      }>(team, cmd.shareOnSave === true ? "web_append_shared_practice_activity" : "web_append_practice_activity", {
-        p_session_id: selected,
-        p_command_id: cmd.operation,
-        p_name: name,
-      });
-      if (
-        receipt?.session_id !== selected ||
-        receipt.operation_id !== cmd.operation
-      )
-        throw Error("The activity could not be confirmed. Try again.");
-      await state(selected, false, true);
+      let failure: ServerError | undefined;
+      try {
+        const receipt = await server.command<{ session_id: string; operation_id: string }>(
+          team, cmd.shareOnSave === true ? "web_append_shared_practice_activity" : "web_append_practice_activity",
+          { p_session_id: selected, p_command_id: cmd.operation, p_name: name },
+        );
+        if (receipt?.session_id !== selected || receipt.operation_id !== cmd.operation)
+          throw new ServerError("response", true);
+      } catch (e) {
+        if (!(e instanceof ServerError) || e.code === "account_changed") throw e;
+        if (!e.uncertain) {
+          sessionStorage.removeItem(key);
+          if (!planItemID || !["PT409", "409"].includes(e.code)) throw e;
+        }
+        failure = e;
+      }
+      // A failed read after a successful write must retain the same retry ID.
+      const latest = await state(selected, false, true);
+      if (failure && !recorded(latest?.document?.session, cmd)) throw failure;
       sessionStorage.removeItem(key);
-      setReceipt("Activity added to practice.");
+      setReceipt(failure ? "Activity was already logged." : "Activity added to practice.");
       setError("");
       return true;
     } catch (e) {
-      if (e instanceof ServerError && !e.uncertain) {
-        sessionStorage.removeItem(key);
-        if (["PT409", "409"].includes(e.code) && planItemID) {
-          const latest = await state(selected, false, true).catch(() => undefined);
-          if (latest?.document && currentObservations(latest.document.session.observations).some(row =>
-            row.id === planItemID && row.template.id === completedActivity.id && row.note === name)) {
-            setReceipt("Activity was already logged.");
-            setError("");
-            return true;
-          }
-        }
-      }
       fail(e);
       return false;
     } finally {
@@ -905,7 +905,7 @@ export function WebSessions({
     openedHoop.current = selected;
     if (initialHoop.recover || reply.spot_hoops[initialHoop.name] === true)
       setStation({ practice: selected, assignedHoop: initialHoop.name });
-    else setError("This hoop is no longer assigned to you. Confirm your assignment before recording.");
+    else setError(shootingHoopLabel(initialHoop.name) + " is no longer assigned to you. Confirm your assignment before recording.");
   }, [initialHoop, selected, canUseHoop, reply, busy, pending, dirty]);
 
   async function loadAssignmentStaff() {
@@ -977,7 +977,10 @@ export function WebSessions({
   const finishStatus = reply?.practice_finish;
   const canManagePractice = editableSession && can("sessions.manage");
   const unsharedPractice = current?.kind === "practice" && shareOnSave && current.current_snapshot_id !== current.accepted_snapshot_id;
-  const hasLegacyHoop = Object.keys(reply?.spot_hoops ?? {}).some(key => !parseShootingHoop(key)?.drill);
+  const earlierRuns = Object.entries(reply?.spot_hoops ?? {}).filter(([key]) => {
+    const parsed = parseShootingHoop(key);
+    return parsed && !parsed.drill;
+  });
   const resumeStation = (key: string) => {
     if (selected) setStation({ practice: selected, assignedHoop: key, occurrence: parseShootingHoop(key)?.drill });
   };
@@ -993,6 +996,7 @@ export function WebSessions({
         tallies={reply?.tallies}
         canManage={can("sessions.manage")}
         shareOnSave={shareOnSave}
+        sharedEntries={sharedEntries}
         revision={current!.revision}
         server={server}
         team={team}
@@ -1029,7 +1033,6 @@ export function WebSessions({
       ? "Saving…"
       : shareOnSave ? "Save to team" : "Save staff draft"}
   </button>;
-  const finishAtCourt = courtStatus && (withClock?.quarter === "Quarter 4" || withClock?.quarter === "Overtime");
   const endPractice = current && withClock?.kind === "practice" && (
     <PracticeEnd key={scope} server={server} team={team} practice={current.id} date={practiceDate(current.session_date)} status={finishStatus}
                         plan={withClock.plan} canEnd={canManagePractice && shareOnSave} disabled={busy || dirty || unsharedPractice || !!pending}
@@ -1170,6 +1173,10 @@ export function WebSessions({
             <section
               aria-label={chartGame ? "Game shot charts" : "Team practices"}
             >
+              {!chartGame && listedRows.some(row => row.practice_ended_at) && listedRows.some(row => !row.practice_ended_at) &&
+                <button type="button" className="reports-jump" onClick={() => document.getElementById("practice-reports")?.focus()}>
+                  Practice reports <span aria-hidden="true">↓</span>
+                </button>}
               {!listedRows.length && <>
                 <p>{chartGame ? "No shot charts for this game yet." : "No practices yet."}</p>
                 {!chartGame && !canCreate && <p>Shared plans and practice reports will appear here.</p>}
@@ -1178,7 +1185,9 @@ export function WebSessions({
                 {heading:"Open practices", list:listedRows.filter(row => !row.practice_ended_at)},
                 {heading:"Practice reports", list:listedRows.filter(row => row.practice_ended_at).reverse()},
               ]).filter(group => group.list.length).map(group => <div key={group.heading}>
-                {group.heading && <h3>{group.heading}</h3>}
+                {group.heading && (group.heading === "Practice reports"
+                  ? <h3 id="practice-reports" tabIndex={-1}>{group.heading}</h3>
+                  : <h3>{group.heading}</h3>)}
                 {group.list.map(row => <button key={row.id} type="button" className={chartGame ? "session-row" : "session-row practice-date-row"} onClick={() => openPractice(row)}>
                   {chartGame ? <span className="session-title"><strong>{row.title}</strong><small>{row.session_date} · Game</small></span> :
                     <span className="practice-date-name"><time dateTime={row.session_date}>{practiceDate(row.session_date,{month:"short"})}<b>{Number(row.session_date.slice(-2))}</b></time>
@@ -1363,7 +1372,17 @@ export function WebSessions({
                             </details>}
 
                       </fieldset>
-                      {canUseHoop && !ended && hasLegacyHoop && <button disabled={busy || !!pending} onClick={() => openHoop()}>Resume earlier hoop run</button>}
+                      {canUseHoop && !ended && earlierRuns.length > 0 && (
+                        <div className="actions">
+                          {earlierRuns.map(([key, assigned]) => {
+                            const finished = finishStatus?.confirmed_hoops.includes(key);
+                            return <button key={key} type="button" disabled={busy || !!pending} onClick={() => resumeStation(key)}>
+                              {assigned && !finished ? "Resume" : "View"} {key}
+                              {finished ? " · Finished" : !assigned ? " · Assigned to another recorder" : ""}
+                            </button>;
+                          })}
+                        </div>
+                      )}
                       {!ended && canManagePractice && (dirty || unsharedPractice) && <>
                         {unsharedPractice && <p>Save this practice to the team before ending it.</p>}
                         <button onClick={() => void save(withClock)} disabled={busy || !!pending}>Save to team</button>
@@ -1382,7 +1401,7 @@ export function WebSessions({
                             <CaptureEntry
                               key={scope}
                               shared
-                              quarterEnd={finishAtCourt && endGame}
+                              quarterEnd={courtStatus && endGame}
                               scratchKey={scope + ":scratch"}
                               saveAttention={courtStatus && !!pending}
                               saveControl={courtStatus && chartSaveButton}
@@ -1442,7 +1461,7 @@ export function WebSessions({
               {current!.kind === "practice" && <PracticePlans key={current!.id} archiveOnly showCurrentBuilder={!withClock}
                 server={server} team={team} actor={actor} practice={current!.id} revision={current!.revision}
                 editable={can("plans.manage")} staffDraftPlan={false} sessionBlocked={busy || !!pending || dirty} onDenied={onDenied} />}
-              {!finishAtCourt && endGame}
+              {!courtStatus && endGame}
               {current!.kind === "game" && isWorking && can("sessions.manage") && !chartGame?.game_roster && current!.status === "draft" && (
                 <details onToggle={(event) => { if (event.currentTarget.open) {
                   setRecorder(current!.recorder_user_id);

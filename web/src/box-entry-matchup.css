@@ -93,3 +93,6 @@
     text-align: center;
   }
 }
+
+/* Keep the correction row in reach when opening the original matchup layout. */
+.team-hub .box-rail.with-matchup { scroll-margin-top: 2.25rem; }

@@ -36,10 +36,12 @@ const rpc = (
     p_action: action,
     p_input: input,
   });
-const label = (p: Player) => "#" + p.number + " " + p.name.split(" ")[0];
 const title = (roster: Player[], id: string) => {
   const p = roster.find((x) => x.id === id);
-  return p ? label(p) : "Unavailable player";
+  if (!p) return "Unavailable player";
+  const first = p.name.split(" ")[0];
+  const duplicate = roster.some((other) => other.id !== id && other.name.split(" ")[0] === first);
+  return "#" + p.number + " " + (duplicate ? p.name : first);
 };
 const listing = (roster: Player[], ids: string[] | null) =>
   ids?.map((id) => title(roster, id)).join(" · ") ?? "Untracked";
@@ -225,19 +227,19 @@ function useTracking(scope: Scope, live: boolean, report = false) {
   const request = useRef(0),
     saving = useRef(false),
     reading = useRef(false);
-  async function read() {
-    if (saving.current || reading.current) return;
+  async function read(manual = false) {
+    if (saving.current || (reading.current && !manual)) return;
     reading.current = true;
     const n = ++request.current;
     try {
       const result = await rpc(scope);
       if (request.current === n) {
         setData(result);
-        setError((old) => (old.startsWith("Could not check") ? "" : old));
+        setError((old) => (manual || old.startsWith("Could not check") ? "" : old));
       }
     } catch {
       if (n === request.current)
-        setError("Could not check the live score. Refresh before continuing.");
+        setError(old => old || "Could not check the live score. Refresh before continuing.");
     } finally {
       reading.current = false;
     }
@@ -260,7 +262,7 @@ function useTracking(scope: Scope, live: boolean, report = false) {
     };
   }, [scope.game, scope.team, scope.server, live, report]);
   async function save(action: string, input: object) {
-    if (!data || saving.current) return false;
+    if (!data || saving.current || error) return false;
     const n = ++request.current;
     saving.current = true;
     setBusy(true);
@@ -309,10 +311,7 @@ function useTracking(scope: Scope, live: boolean, report = false) {
     busy,
     error,
     save,
-    refresh: () => {
-      setError("");
-      void read();
-    },
+    refresh: () => void read(true),
   };
 }
 
@@ -363,7 +362,7 @@ export function PlusMinusStation(props: Props) {
   return (
     <fieldset className="pm" disabled={busy}>
       <legend>Plus/minus · Optional</legend>
-      {error && (
+      {error && !(open && mine && !data?.finished) && (
         <p role="alert">
           {error} <button onClick={refresh}>Refresh lineup</button>
         </p>
@@ -466,6 +465,8 @@ export function PlusMinusStation(props: Props) {
                 data={data}
                 match={match.opponent}
                 busy={busy}
+                error={error}
+                refresh={refresh}
                 save={save}
               />
             )}
@@ -571,6 +572,8 @@ type RecorderProps = {
   data: Tracking;
   match: string;
   busy: boolean;
+  error: string;
+  refresh: () => void;
   save: (action: string, input: object) => Promise<boolean>;
 };
 const toggle = (ids: string[], id: string) =>
@@ -692,12 +695,15 @@ function Recorder({
   data,
   match,
   busy,
+  error,
+  refresh,
   save,
 }: RecorderProps) {
   const root = useRef<HTMLElement>(null);
+  const recovery = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    root.current?.scrollIntoView({ block: "start" });
-  }, []);
+    if (error) recovery.current?.focus();
+  }, [error]);
   const [starters, setStarters] = useState<string[] | null>(null);
   const [out, setOut] = useState<string[]>([]),
     [incoming, setIn] = useState<string[]>([]);
@@ -716,12 +722,25 @@ function Recorder({
       .find((run) => run.five)?.five ?? [];
   const five = runs.at(-1)?.five ?? starters ?? previous,
     live = !!runs.at(-1)?.five;
+  useEffect(() => {
+    // Tapping Confirm near the bottom can scroll the top lineup row under the masthead.
+    // Re-anchor on a new stint, never on a score update or a pending pick.
+    root.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [runs.length]);
   const lineupChanged =
     !live &&
     starters !== null &&
     (five.length !== previous.length ||
       five.some((id) => !previous.includes(id)));
   const pending = lineupChanged || !!(out.length || incoming.length);
+  // A new confirmed lineup invalidates picks made against the previous five.
+  // A basket alone must leave pending picks intact.
+  const lineupKey = JSON.stringify(runs.at(-1)?.five ?? null);
+  useEffect(() => {
+    setOut([]);
+    setIn([]);
+    setStarters(null);
+  }, [lineupKey]);
   const missing = out.length - incoming.length;
   useEffect(() => {
     onPending(pending);
@@ -744,6 +763,7 @@ function Recorder({
     setNote("");
   };
   async function commit(updated: Stint[], message: string, finish = false) {
+    setNote("");
     if (await save("save", { runs: updated, finish })) {
       setUndo(
         legacy ? null : { previous: runs, saved: JSON.stringify(updated) },
@@ -752,7 +772,9 @@ function Recorder({
       setStarters(null);
       setEditing(false);
       setNote(message);
+      return true;
     }
+    return false;
   }
   const begin = () =>
     commit(
@@ -908,6 +930,11 @@ function Recorder({
           </small>
         </div>
       </header>
+      {error && <div className="pm-recovery" role="alert">
+        <span>{error}</span>
+        <button ref={recovery} type="button" onClick={refresh}>Refresh lineup</button>
+      </div>}
+      <fieldset className="pm-controls" disabled={!!error}>
       {opening && (
         <OpeningReview
           disabled={
@@ -1016,7 +1043,9 @@ function Recorder({
           </div>
           <div className="pm-tools">
             <span>
-              {busy
+              {error
+                ? "Check lineup before continuing"
+                : busy
                 ? "Saving…"
                 : lineupChanged
                   ? "Unsaved lineup · Resume to start tracking"
@@ -1034,9 +1063,9 @@ function Recorder({
               }
               onClick={() => {
                 if (undo)
-                  void commit(undo.previous, "Change undone").then(() =>
-                    setUndo(null),
-                  );
+                  void commit(undo.previous, "Change undone").then(saved => {
+                    if (saved) setUndo(null);
+                  });
               }}
             >
               Undo
@@ -1044,7 +1073,7 @@ function Recorder({
           </div>
         </>
       )}
-      <div role="status">{note}</div>
+      <div role="status">{error ? "" : note}</div>
       {editing ? (
         <Correct data={data} players={players} commit={commit} />
       ) : (
@@ -1072,7 +1101,7 @@ function Recorder({
             </>
           ) : (
             <>
-              <div className="pm-columns">
+              <div className="pm-columns pm-roster">
                 <div>
                   <h3>On court</h3>
                   {five.map(card)}
@@ -1108,10 +1137,14 @@ function Recorder({
                   </span>
                 </b>
               ) : null}
-              <small>
-                {live
-                  ? "Tap or drag to swap. Points stay with the current five until confirmed."
-                  : "Tap a player again to remove them."}
+              <small role="status" aria-atomic="true">
+                {!live
+                  ? "Tap a player again to remove them."
+                  : !next
+                    ? "Tap or drag to swap. Points stay with the current five until confirmed."
+                    : error
+                      ? "Refresh lineup to verify the current five and score."
+                      : `If confirmed now: ${plays.length ? "after play " + plays.length : "before play 1"} · ${scoreText(data.score)}. Earlier switch? Review & correct after saving.`}
               </small>
             </div>
             <button
@@ -1152,6 +1185,7 @@ function Recorder({
           </div>
         </>
       )}
+      </fieldset>
     </section>
   );
 }
@@ -1164,7 +1198,7 @@ function Correct({
 }: {
   data: Tracking;
   players: Player[];
-  commit: (runs: Stint[], note: string) => Promise<void>;
+  commit: (runs: Stint[], note: string) => Promise<boolean>;
 }) {
   const [snapshot, setSnapshot] = useState(data);
   const [index, setIndex] = useState(0);
@@ -1252,7 +1286,7 @@ function Correct({
               aria-pressed={chosen.includes(p.id)}
               onClick={() => setChosen(toggle(chosen, p.id))}
             >
-              {label(p)}
+              {title(players, p.id)}
             </button>
           ))}
         </div>

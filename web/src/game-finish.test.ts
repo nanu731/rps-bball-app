@@ -2,7 +2,7 @@ import { boxFigures } from "./box-score.ts";
 import { withPra } from "./stat-ranking.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gameFinishInput, mergeGameFinish, type FinishedGame, type GameFinishInput } from "./game-finish.ts";
+import { gameFinishInput, mergeGameFinish, pendingStation, type FinishedGame, type GameFinishInput } from "./game-finish.ts";
 import type { Capture } from "./domain.ts";
 
 const attempt = (id: string, value: 1 | 2 | 3, made: boolean): Capture => ({
@@ -134,6 +134,44 @@ test("unknown counts remain unavailable and every finished-chart shot is counted
   assert.throws(() => mergeGameFinish(input), /twice/);
 });
 
+
+test("only partial reports flag a missing station", () => {
+  const { players, events, boxRecords } = fixture();
+  const receipt = { actor_id: "staff", actor_name: "Staff", confirmed_at: "2037-01-01" };
+  const report: FinishedGame = {
+    started: true, status: "final", game_roster: players, participation: {},
+    box: { ...receipt, version_id: "v", records: boxRecords },
+    chart: { ...receipt, id: "chart", title: "Game chart", snapshot_id: "snap", players, events },
+  };
+  assert.equal(pendingStation(null), undefined);
+  assert.equal(pendingStation(report), undefined);
+  assert.equal(pendingStation({ ...report, started: false, status: "open", chart: null, box: null }), undefined);
+  assert.equal(pendingStation({ ...report, status: "partial", chart: null }), "Waiting for the shot chart");
+  assert.equal(pendingStation({ ...report, status: "partial", box: null }), "Waiting for the box score");
+});
+
+test("published coverage follows confirmed stations even when a chart creates box-score rows", async () => {
+  const { finishedStatResults, publishedBoxRows } = await import("./results.ts");
+  const { players, boxRecords, events } = fixture();
+  const receipt = { actor_id: "staff", actor_name: "Staff", confirmed_at: "2037-01-01" };
+  const box = { ...receipt, version_id: "v", records: boxRecords };
+  const chart = { ...receipt, id: "chart", title: "Game chart", snapshot_id: "snap", players, events };
+  for (const first of ["chart", "box", "both"]) {
+    const finish_report: FinishedGame = {
+      started: true, status: first === "both" ? "final" : "partial", game_roster: players, participation: {},
+      box: first === "chart" ? null : box, chart: first === "box" ? null : chart,
+    };
+    const results = finishedStatResults({
+      games: [{ id: "g", opponent: "Test", date: "2037-01-01", finish_report }],
+      versions: [], charts: [{ ...chart, game_id: "g" }],
+    });
+    const published = publishedBoxRows(results, players);
+    assert.deepEqual(published.officialGames, first === "chart" ? [] : ["g"]);
+    assert.deepEqual(published.chartGames, first === "box" ? [] : ["g"]);
+    assert.equal(boxFigures(published.rows[0].lines).FG, first === "box" ? "3/7" : "2/2");
+    assert.equal(boxFigures(published.rows[0].lines).AST, first === "chart" ? null : 2);
+  }
+});
 
 test("a finished game has the same shooting and appearances in the coach report and season read", async () => {
   const { finishedStatResults, publishedBoxRows, summarizeResults } = await import("./results.ts");

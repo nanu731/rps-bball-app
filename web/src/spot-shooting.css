@@ -12,7 +12,13 @@
 }
 .spot-setup {
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  padding-top: .85rem;
 }
+.spot-setup > div { min-width: 0; }
+.shooting-order { overflow-wrap: anywhere; }
+.shooting-order ol { margin: 0 0 .75rem; padding-inline-start: 1.5rem; }
+.order-choices { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .85rem; }
+.order-choices button { flex: 1 1 auto; max-width: 100%; min-height: 48px; padding-inline: .6rem; }
 .spot-setup fieldset {
   border: 0;
   padding: 0;
@@ -146,6 +152,10 @@
   padding-block: 0.5rem;
   border-block-start: 1px solid var(--border);
 }
+/* Leave scroll room below corrections so WebKit keeps the first tap anchored. */
+@media (max-width: 48rem) {
+  .drill-rail + .spot-correction { min-block-size: 9rem; }
+}
 .spot-correction summary {
   cursor: pointer;
   padding-block: 0.75rem;
@@ -220,43 +230,64 @@
 .rotation-progress { display: flex; gap: .2rem; margin-bottom: .5rem; }
 .rotation-progress span { flex: 1; height: .4rem; background: var(--border); }
 .rotation-progress .reached { background: var(--accent); }
-.drill-station.drill-rail { display: block; scroll-margin-top: 4rem; }
+.drill-meta strong { text-wrap: balance; }
+.drill-meta strong span { white-space: nowrap; }
+.drill-meta button { flex: none; }
+.drill-station.drill-rail { display: block; scroll-margin-top: 5rem; }
 .drill-rail .drill-shooters { padding: 0; border: 0; background: transparent; }
 .drill-rail .drill-shooter-heading {
   padding: .75rem; background: var(--masthead); color: white; gap: .5rem;
 }
 .drill-rail .drill-shooter-heading :is(small, .turn-count, h3) { color: inherit; }
-.drill-rail .drill-shooter-heading svg { flex: none; width: min(30%, 10rem); margin-left: auto; color: #fff5e9; }
-.drill-rail .shooter-number { border: 0; padding: 0; min-width: 0; background: transparent; color: white; }
+.drill-spot-cue { display: grid; gap: .2rem; flex: none; width: min(30%, 10rem); margin-left: auto; text-align: center; }
+.drill-spot-cue svg { width: 100%; color: #fff5e9; }
+.drill-rail .shooter-number { display: inline; border: 0; padding: 0; background: transparent; color: white; }
+.drill-rail .drill-shooter-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .drill-rail .turn-count { font-weight: 650; }
-.spot-choice { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.spot-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .spot-choice button { flex: none; padding-inline: .65rem; }
-.spot-choice .next-spot { margin: .7rem 0; color: var(--muted); }
-.spot-choice strong { display: block; font: bold 1.35rem var(--display); color: var(--text); }
-.drill-rail .spot-actions { margin: .25rem 0 1.2rem; gap: .75rem; }
+.spot-choice .next-spot { display: grid; flex: 1 1 8rem; min-width: 0; margin: .7rem 0; color: var(--muted); }
+/* Size the location row to the longer of the two labels so taps stay in place. */
+.spot-choice strong, .next-spot[data-alternate]::after {
+  grid-area: 2 / 1;
+  font: bold 1.35rem var(--display);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.next-spot[data-alternate]::after { content: attr(data-alternate); visibility: hidden; }
+.drill-rail .spot-actions { margin: .25rem 0 .6rem; gap: .75rem; }
 .drill-rail .spot-actions button { min-height: 76px; font-weight: 750; touch-action: manipulation; }
 .drill-rail .spot-actions button:last-child { background: var(--text); color: var(--bg); }
 .drill-rail .turn-controls { justify-content: end; }
 .drill-rail .turn-controls button { max-width: 100%; overflow-wrap: anywhere; }
-.drill-rail .turn-controls button:last-child { background: var(--soft); color: var(--accent); }
+.drill-rail :is(.next-shooter, .finish-rotation) { background: var(--soft); color: var(--accent); }
 .turn-receipt {
   display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: .5rem;
-  border-top: 2px solid var(--text); padding-top: .55rem; margin-top: .6rem; align-items: center;
+  border-bottom: 2px solid var(--text); padding-bottom: .55rem; margin-bottom: .6rem; align-items: center;
 }
 .turn-receipt .drill-last { border: none; padding: 0; color: var(--text); font-weight: 650; overflow-wrap: anywhere; }
 .turn-receipt > span { text-align: right; font-size: .85rem; color: var(--muted); }
-.turn-receipt > button { grid-column: 1; }
+.turn-receipt:not(:has(.hoop-save-action, .next-shooter)) > button,
+.turn-receipt .next-shooter + .hoop-save-action,
+.turn-receipt .hoop-save-action:has(p) { grid-column: 1 / -1; }
+.hoop-save-action { scroll-margin-block-start: 6rem; }
 .turn-receipt .hoop-save-action { margin: 0; }
 .turn-receipt button { width: 100%; min-height: 48px; padding: .4rem; overflow-wrap: anywhere; }
-.drill-up-next select { max-width: 100%; }
+@media (max-height: 44rem) {
+  .turn-receipt { row-gap: .3rem; }
+  .turn-receipt .hoop-save-action button { padding-block: .2rem; }
+}
+.drill-up-next { display: block; margin-block: .65rem 0; overflow-wrap: anywhere; }
+.drill-up-next select, .spot-correction select { max-width: 100%; min-width: 0; }
+.spot-correction .spot-filters .field { flex-basis: 14rem; }
 @media (max-width: 600px) {
   .shared-shooting:has(.drill-station) .station-heading { display: none; }
   .shared-shooting .drill-title h2 { font-size: 1.35rem; }
   .drill-rail .drill-shooter-heading h3 { font-size: 1.6rem; }
+  .drill-spot-cue { width: 24%; }
 }
 @container (max-width: 19rem) {
-  .spot-choice { flex-wrap: wrap; }
-  .drill-rail .drill-shooter-heading svg { width: 22%; }
+  .drill-spot-cue { width: 22%; }
 }
 
 .spot-setup .starting-side { margin: 1rem 0 .5rem; padding: 0; border: 0; }

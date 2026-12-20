@@ -340,8 +340,11 @@ export function Roster({
               <button type="submit" className="primary">
                 {busy === "Saving player…" ? busy : duplicate ? "Save player anyway" : "Save player"}
               </button>
-              <button type="button" onClick={() => {
-                if (changed) setDiscarding(true);
+              <button type="button" onClick={event => {
+                if (changed) {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setDiscarding(true);
+                }
                 else { setDraft(null); setError(""); }
               }}>Cancel</button>
               {discarding && changed && <ActionDialog icon="↶" title="Discard unsaved roster edits?" body={`Changes to ${[draft.first, draft.last].filter(Boolean).join(" ") || "this player"} will be lost.`} onClose={() => setDiscarding(false)}>

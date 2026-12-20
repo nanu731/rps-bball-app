@@ -46,6 +46,7 @@ export function SharedSpotRecorder({
   team,
   canManage,
   shareOnSave,
+  sharedEntries,
   finishStatus,
   tallies,
   claims,
@@ -63,6 +64,7 @@ export function SharedSpotRecorder({
   team: string;
   canManage: boolean;
   shareOnSave: boolean;
+  sharedEntries: boolean;
   tallies?: ShootingTally[];
   finishStatus?: PracticeFinishStatus | null;
   claims?: Record<string, boolean>;
@@ -189,8 +191,8 @@ export function SharedSpotRecorder({
       setBoundTo(binding);
     }).catch(error => {
       if (active) setDeviceError(error instanceof ServerError && ["PT409", "409"].includes(error.code)
-        ? "Another iPad is recording this hoop. Save and finish on that iPad first."
-        : "Couldn’t verify this iPad for recording. Reconnect and try again.");
+        ? "Another device is recording this hoop. Save and finish on that device first."
+        : "Couldn’t verify this device for recording. Reconnect and try again.");
     });
     return () => { active = false; };
   }, [needsDevice, needsAdoption, deviceID, server, team, session.id, key, epoch, binding, retryDevice]);
@@ -482,6 +484,11 @@ export function SharedSpotRecorder({
       gate.current = false;
     }
   }
+  const recoveryAction = useRef<HTMLDivElement>(null);
+  const unconfirmed = !!batch?.sent && !busy;
+  useEffect(() => {
+    if (unconfirmed) recoveryAction.current?.scrollIntoView({ block: "nearest" });
+  }, [unconfirmed]);
   if (batch && !batch.operation)
     return (
       <section>
@@ -543,14 +550,22 @@ export function SharedSpotRecorder({
     }
   }
   const showInlineSave = recording && !cannotEdit;
-  const saveControl = (!practiceEnded || batch) && (!signedOff || batch) && <div className="hoop-save-action capture-recovery">
-        {batch?.sent && !busy && <p role={failed ? "alert" : "status"}>
+  // Recovered batches keep their original destination, even if today's role can publish.
+  const destination = (batch ? batch.shareOnSave === true : shareOnSave) ? "practice" : "staff draft";
+  let phoneSaveStatus: string | undefined;
+  if (unconfirmed) phoneSaveStatus = "Save unconfirmed";
+  else if (failed && !busy) phoneSaveStatus = notice;
+  else if (batch && busy) phoneSaveStatus = `Saving to ${destination}…`;
+  else if (batch) phoneSaveStatus = navigator.onLine ? "In this tab · waiting to save" : "Offline · keep this tab open";
+  else if (confirmed.length) phoneSaveStatus = sharedEntries ? "Saved to team" : "Saved to staff draft";
+  const saveControl = (!practiceEnded || batch) && (!signedOff || batch) && <div className="hoop-save-action capture-recovery" ref={recoveryAction}>
+        {unconfirmed && <p role={failed ? "alert" : "status"}>
           {notice || "Confirm the last save before recording more shots."}
         </p>}
         <button type="button" className="primary"
           aria-disabled={!batch || busy || !deviceID || (needsDevice && !batch.sent)}
           onClick={() => { if (batch && !busy) void save(batch); }}>
-          {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to practice"}
+          {busy ? "Saving…" : batch?.sent ? "Check hoop save" : "Save hoop to " + destination}
         </button>
       </div>;
   return (
@@ -662,19 +677,17 @@ export function SharedSpotRecorder({
           tallies={tallies}
           onChange={record}
           saveControl={showInlineSave && saveControl}
-          phoneSaveStatus={failed && !busy ? notice : batch
-            ? busy ? "Saving to team…" : navigator.onLine ? "On this phone · waiting to save" : "Offline · keep this tab open"
-            : confirmed.length ? "Saved to team" : undefined}
+          phoneSaveStatus={phoneSaveStatus}
           hoopConfirmed={resultsOnly}
         />
       </fieldset>
       {shareOnSave && !finishStatus && <p role="status">Hoop status unavailable. <button type="button" disabled={busy} onClick={() => void refresh().catch(e => setNotice(entryError(e), true))}>Check hoop status</button></p>}
-      {!deviceID && <p role="alert">Turn on browser storage to record safely on this iPad.</p>}
+      {!deviceID && <p role="alert">Turn on browser storage to record safely on this device.</p>}
       {needsDevice && (!practiceEnded || batch) && <p role="status">{needsAdoption
-        ? <>This hoop started in an older version. Save shots on the original iPad before choosing this one. <button type="button" onClick={() => setAdopt(binding)}>Use this iPad</button></>
+        ? <>This hoop started in an older version. Save shots on the original device before choosing this one. <button type="button" onClick={() => setAdopt(binding)}>Use this device</button></>
         : deviceError
           ? <>{deviceError} <button type="button" onClick={() => setRetryDevice(n => n + 1)}>Check again</button></>
-          : "Checking this iPad’s hoop…"}
+          : "Checking this device’s hoop…"}
       </p>}
       {recovery && <button className="primary" type="button" disabled={busy} onClick={() => void useSavedShots()}>Use saved shots for report</button>}
       {accepted && <p role="status">The report includes this hoop’s saved shots. Any late shots will update it.</p>}
@@ -687,7 +700,7 @@ export function SharedSpotRecorder({
           confirmed.length ? `Last confirmed hoop activity ${new Date(confirmed.at(-1)!.at).toLocaleString()}.` : "")}
       </p>}
         {batch && <p>{shootingHoopLabel(batch.hoop)} · {batch.rows.length + (batch.following?.length ?? 0)} {batch.rows.length + (batch.following?.length ?? 0) === 1 ? "change" : "changes"} held on this tab.</p>}
-      {batch && shareOnSave && <p>The report includes these changes once this hoop saves.</p>}
+      {batch?.shareOnSave && <p>The report includes these changes once this hoop saves.</p>}
       {!recovery && !(accepted && needsDevice && !batch) && finishStatus && claims?.[key] && (!batch || batch.shareOnSave) && (!practiceEnded || !signedOff) && (
         <details key={signedOff ? "correct" : "finish"} open={(!!finishStatus.ended_at && !signedOff) || undefined}>
           <summary>{signedOff ? "Correct this hoop" : finishStatus.ended_at ? "Finish this hoop for the report" : "Finished before the last rotation?"}</summary>

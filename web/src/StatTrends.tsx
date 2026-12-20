@@ -21,7 +21,7 @@ export function StatTrends({ data, roster, player }: { data: Results; roster: Pl
   });
   const path = points.map((point, i) => point ? (points[i - 1] ? "L" : "M") + point.x + "," + point.y : "").join(" ");
   return <section aria-label="Game trends">
-    <h2>Game trends</h2>
+    <h2 id="game-trends" tabIndex={-1}>Game trends</h2>
     {!player && <label>Trends for<select value={selected} onChange={e => select(e.target.value)}>
       <option value="">Team</option>
       {roster.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}

@@ -1804,9 +1804,10 @@ test("signed manager keeps rejected corrections and restores a backed-up corrupt
   await expect(save).toHaveAttribute("aria-disabled", "true");
   await makes.fill("2");
   await apply.click();
-  await expect(page.getByText("Correction held on this tab.", { exact: false })).toBeVisible();
+  await expect(page.locator(".spot-correction").getByRole("status")).toHaveText("Totals updated. In this tab · waiting to save");
   await save.click();
   await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator(".spot-correction").getByRole("status")).toHaveText("Totals updated. Saved to team");
 
   const viewer = await browser.newPage();
   await signed(viewer, "viewer");
@@ -2071,7 +2072,7 @@ test("phone drill recovery preserves signed hoop shots and the previous shooter 
     await page.getByRole("button", { name: /^Start rotation 1/ }).tap();
     await button("Make for " + first.name).tap();
     await button("Next shooter").tap();
-    await expect(button(`Undo ${first.name}’s make`)).toBeVisible();
+    await expect(button(`Undo #${first.number}’s make`)).toHaveAccessibleDescription(first.name);
     await button("Back to " + first.name).tap();
     await expect(button("Make for " + first.name)).toBeFocused();
     await button("Next shooter").tap();
@@ -2101,7 +2102,8 @@ test("phone drill recovery preserves signed hoop shots and the previous shooter 
     await exit.getByRole("button",{name:"Leave recorder"}).tap();
     await open();
     await expect(button("Make for " + last.name)).toBeEnabled();
-    await button(`Undo ${last.name}’s miss`).tap();
+    await expect(button(`Undo #${last.number}’s miss`)).toHaveAccessibleDescription(last.name);
+    await button(`Undo #${last.number}’s miss`).tap();
     await button("Save hoop to practice").tap();
     await expect(button("Save hoop to practice")).toHaveAttribute("aria-disabled","true");
     expect(attempts((await state()).document.session.observations)).toEqual([[first.id,"1"]]);

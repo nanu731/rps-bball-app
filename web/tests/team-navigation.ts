@@ -18,6 +18,7 @@ export async function goToTeamPage(page: Page, name: TeamDestination) {
   const nav = await openTeamMenu(page);
   const scope = teamSections.some((section) => section === name) ? nav : page.locator(".shared-team");
   await scope.getByRole("button", { name, exact: true }).click();
+  await expect(nav).toBeHidden();
 }
 
 export async function chooseSignedTeam(page: Page, id: string) {

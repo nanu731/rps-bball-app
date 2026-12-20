@@ -553,11 +553,17 @@ export function OwnerApplications({
                   type="button"
                   className="primary"
                   disabled={!confirmed[row.id] || !row.current_verified_email}
-                  onClick={() => setDecision({ id: row.id, revision: row.revision, approve: true })}
+                  onClick={event => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setDecision({ id: row.id, revision: row.revision, approve: true });
+                  }}
                 >
                   Approve selected role
                 </button>
-                <button type="button" onClick={() => setDecision({ id: row.id, revision: row.revision, approve: false })}>
+                <button type="button" onClick={event => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setDecision({ id: row.id, revision: row.revision, approve: false });
+                }}>
                   Decline request
                 </button>
                 {decision?.id === row.id && decision.revision === row.revision && <ActionDialog

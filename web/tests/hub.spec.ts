@@ -67,6 +67,8 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
         pinned: false,
       },
     ];
+    let practiceAssigned = false;
+    let lookupFailed = false;
     await page.route(api + "/**", async (route) => {
       const request = route.request();
       const name = new URL(request.url()).pathname.split("/").at(-1)!;
@@ -167,7 +169,8 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
         web_season_games: [],
         team_player_accounts: hasRosterLink ? [{player_id:"sample-player"}] : [],
         web_sessions: [], web_practice_shooting_tallies: [],
-        web_team_work: [],
+        web_team_work: practiceAssigned ? [{ kind: "practice", target: "practice", title: "Test practice",
+          date: "2037-01-02", reason: "assigned", hoop: null, session: null }] : [],
       };
       if (name === "web_sessions" && new URL(request.url()).searchParams.get("kind") === "eq.practice" && role !== "reviewer") {
         replies.web_sessions = [{ id: "practice", team_id: team, kind: "practice", accepted_snapshot_id: "saved",
@@ -175,6 +178,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
             observations: [{ id: "shot", playerID: "sample-player", note: "Hoop 1 · 1 · Right elbow",
               values: { made: "1", attempts: "1" }, template: { id: "92b0e320-f0e6-44c9-bd56-f9b5e27daa03" } }] } }];
       }
+      if (name === "web_team_work" && lookupFailed) return route.fulfill({ headers, status: 500, json: { code: "test" } });
       expect(replies, name).toHaveProperty(name);
       return route.fulfill({ json: replies[name], headers });
     });
@@ -198,6 +202,21 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
     await expect(stats.getByLabel("Games included")).toHaveCount(0);
     const brand = page.getByRole("button", { name: "TeamStats home, Announcements" });
     if (role === "manager") {
+      await goToTeamPage(page, "Settings");
+      await page.getByLabel("Show my assignments shortcut on Announcements").check();
+      lookupFailed = true;
+      await goToTeamPage(page, "Announcements");
+      const work = page.getByRole("region", { name: "Team work" });
+      await expect(work.getByText(/Team work could not be checked/)).toBeVisible();
+      lookupFailed = false;
+      practiceAssigned = true;
+      await work.getByRole("button", { name: "Refresh" }).click();
+      const shortcut = page.getByRole("button", { name: /Open assigned practice/ });
+      await expect(shortcut).toBeVisible();
+      await expect(page.getByRole("button", { name: "View my assignments" })).toHaveCount(0);
+      practiceAssigned = false;
+      await shortcut.click();
+      await expect(page.getByText(/This assignment or review is no longer available/)).toBeVisible();
       await page.emulateMedia({ colorScheme: "dark" });
       for (const [preference, scheme] of [["Light", "light"], ["Dark", "dark"], ["Use device setting", "dark"]]) {
         await goToTeamPage(page, "Settings");
@@ -207,6 +226,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
         const drawer = await openTeamMenu(page);
         await expect(drawer).toHaveCSS("color-scheme", scheme);
         await page.keyboard.press("Escape");
+        await expect(drawer).toBeHidden();
       }
       await page.emulateMedia({ colorScheme: "light" });
       await expect(stats).toHaveCSS("color-scheme", "light");
@@ -383,6 +403,12 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await results.getByRole("button",{name:"Back to team results"}).click();
     } else {
       await expect(mine).toHaveCount(0);
+    }
+    if (staff || role === "reviewer") {
+      await page.getByRole("button", { name: "Record stats", exact: true }).click();
+      await expect(page.getByRole("searchbox")).toHaveCount(0);
+      await expect(page.getByText(staff ? /Choose Add game/ : /when team staff add them/)).toBeVisible();
+      await page.getByRole("button", { name: "View results", exact: true }).click();
     }
     if (staff) {
       await page.getByRole("button",{name:"Add game",exact:true}).click();

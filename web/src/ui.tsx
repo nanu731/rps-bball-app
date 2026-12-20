@@ -228,15 +228,48 @@ export function Scroller({
   useEffect(() => {
     const scroller = ref.current;
     if (!scroller) return;
-    const measure = () =>
-      setOverflow(scroller.scrollWidth > scroller.clientWidth);
+    const table = scroller.querySelector<HTMLTableElement>(":scope > table");
+    const row = table?.tHead?.querySelector<HTMLTableRowElement>("tr:last-child");
+    const first = row?.cells[0];
+    const measure = () => {
+      if (!table || !row || !first || first.tagName !== "TH") {
+        setOverflow(scroller.scrollWidth > scroller.clientWidth);
+        return;
+      }
+      const viewport = scroller.clientWidth;
+      const width = first.getBoundingClientRect().width;
+      // Let the label scroll too if it would cover most of the values.
+      const pinned = width <= viewport * 0.6;
+      scroller.classList.toggle("wide-identity", !pinned);
+      scroller.style.scrollPaddingInlineStart = pinned ? width + "px" : "0px";
+
+      // At the far end, leave just enough space to align a whole column.
+      const available = viewport - (pinned ? width : 0);
+      let remaining = available;
+      for (let i = row.cells.length - 1; i >= (pinned ? 1 : 0); i--) {
+        const column = row.cells[i].getBoundingClientRect().width;
+        if (column > remaining) break;
+        remaining -= column;
+      }
+      table.style.marginInlineEnd = table.offsetWidth > viewport && remaining < available
+        ? Math.floor(remaining) + "px" : "";
+      setOverflow(scroller.scrollWidth > viewport);
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(scroller);
+    if (first) observer.observe(first);
     if (scroller.firstElementChild)
       observer.observe(scroller.firstElementChild);
     measure();
     return () => observer.disconnect();
-  }, []);
+  }, [children]);
+  const move = (direction: number) => {
+    const scroller = ref.current;
+    if (!scroller) return;
+    const inset = parseFloat(scroller.style.scrollPaddingInlineStart) || 0;
+    const step = Math.min(300, scroller.clientWidth - inset);
+    scroller.scrollBy({ left: direction * step, behavior: "instant" });
+  };
   const controls = overflow && showControls && (
     <div className="scroll-guidance">
       <span>Swipe or use the arrows to see more stats.</span>
@@ -244,18 +277,14 @@ export function Scroller({
         <button
           type="button"
           aria-label={`Scroll ${label} left`}
-          onClick={() =>
-            ref.current?.scrollBy({ left: -300, behavior: "instant" })
-          }
+          onClick={() => move(-1)}
         >
           ← Previous
         </button>
         <button
           type="button"
           aria-label={`Scroll ${label} right`}
-          onClick={() =>
-            ref.current?.scrollBy({ left: 300, behavior: "instant" })
-          }
+          onClick={() => move(1)}
         >
           Next →
         </button>
@@ -268,6 +297,19 @@ export function Scroller({
       <div
         ref={ref}
         className="table-scroll"
+        onFocusCapture={({ currentTarget, target }) => {
+          const cell = target.closest("td, th");
+          if (!cell || !target.matches(":focus-visible")) return;
+          const inset = parseFloat(currentTarget.style.scrollPaddingInlineStart) || 0;
+          if (inset && cell.matches("th:first-child")) return;
+          const viewport = currentTarget.getBoundingClientRect();
+          const left = viewport.left + inset;
+          const control = target.getBoundingClientRect();
+          if (control.left >= left - 1 && control.right <= viewport.right + 1) return;
+          const bounds = cell.getBoundingClientRect();
+          const start = bounds.width <= viewport.right - left ? bounds.left : control.left;
+          currentTarget.scrollBy({ left: start - left, behavior: "instant" });
+        }}
         tabIndex={0}
         role="region"
         aria-label={label}

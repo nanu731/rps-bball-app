@@ -1,17 +1,22 @@
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { SpotShooting } from "../src/SpotShooting";
-import { type Session, demoLedger } from "../src/domain";
+import { type Session, demoLedger, longShootingDrill, spotShootingDrill } from "../src/domain";
+import { shootingOccurrence } from "../src/practice-shooting";
 
 function Fixture() {
   const params = new URLSearchParams(location.search);
   const [session, setSession] = useState<Session>(() => {
     const saved = sessionStorage.getItem("fixture");
     if (saved) return JSON.parse(saved);
+    const sample = demoLedger().sessions[0];
+    const template = params.get("minutes") === "25" ? longShootingDrill : spotShootingDrill;
+    const row = { ...sample.plan[0], template, name: template.name };
     return {
-      ...demoLedger().sessions[0],
+      ...sample,
+      plan: [row, { ...row, id: "00000000-0000-4000-8000-000000000001" }],
       observations: [],
-      players: ["Avery", "Jordan", "Bryce"]
+      players: ["Avery", "Jordan", "Bryce", "Alexandria Washington-Montgomery"]
         .slice(0, Number(params.get("size")))
         .map((name, i) => ({
           id: String(i),
@@ -24,11 +29,8 @@ function Fixture() {
   return (
     <SpotShooting
       session={session}
-      occurrence={{
-        id: "00000000-0000-4000-8000-000000000001",
-        format: params.get("minutes") === "25" ? 25 : 12,
-        ...(params.get("minutes") === "25" ? { version: 2 as const } : {}),
-      }}
+      occurrence={shootingOccurrence(session.plan[1])}
+      phoneSaveStatus="Held in this test tab"
       onChange={(next) => {
         sessionStorage.setItem("fixture", JSON.stringify(next));
         setSession(next);

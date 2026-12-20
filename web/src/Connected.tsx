@@ -81,7 +81,8 @@ const workAction = (work: TeamWork) => work.reason === "review" ? "Review saved 
   work.reason === "correction" ? "Review correction request"
     : work.kind === "plus_minus" ? "Open assigned plus/minus"
     : work.kind === "box" ? "Open assigned box score stats"
-    : work.hoop ? "Open assigned " + shootingHoopLabel(work.hoop).toLowerCase() : "Open assigned game chart";
+    : work.kind === "practice" ? work.hoop ? "Open assigned " + shootingHoopLabel(work.hoop).toLowerCase() : "Open assigned practice"
+    : "Open assigned game chart";
 const kinds = Object.keys(KIND_LABEL) as Kind[];
 const capabilityLabel = (cap: string) =>
   ({
@@ -1121,6 +1122,7 @@ function SharedTeam({
     [linkedPlayer, setLinkedPlayer] = useState(""),
     [adminLocked, setAdminLocked] = useState(!!adminAttempt),
     [adminReceipt, setAdminReceipt] = useState("");
+  const gameSearchInput = useRef<HTMLInputElement>(null);
   const playing = roster.map(player => player.id).filter(id => !unavailable.includes(id));
   const [menuOpen, setMenuOpen] = useState(false);
   const teamMenu = useRef<HTMLDialogElement>(null);
@@ -1162,17 +1164,18 @@ function SharedTeam({
       access?.capabilities.includes(item.kind === "review" ? "stats.publish" : "sessions.publish"))));
   }
   const accessRevision = access?.access_revision;
+  const workRequest = useRef(0);
   useEffect(() => {
     if (accessRevision === undefined) return;
-    let current = true;
+    const request = ++workRequest.current;
     setWorkIssue(false);
-    loadWork().then((result) => { if (current) setWork(result); }).catch((problem) => {
-      if (!current) return;
+    loadWork().then((result) => { if (request === workRequest.current) setWork(result); }).catch((problem) => {
+      if (request !== workRequest.current) return;
       setWork(null);
       if (problem instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(problem.code)) conceal();
       else if (!(problem instanceof ServerError && ["PGRST202", "42883"].includes(problem.code))) setWorkIssue(true);
     });
-    return () => { current = false; };
+    return () => { workRequest.current++; };
   }, [accessRevision, section, chartGame, game, workRefresh]);
 
   function workKey(item: TeamWork) {
@@ -1182,10 +1185,13 @@ function SharedTeam({
     return [item.kind, item.target, item.reason, item.hoop, chartSeat ? null : item.session].join(":");
   }
   async function openWork(selectedWork: TeamWork) {
-    if (!(await navigationGuard.current())) return;
+    if (retainedWrite() || !(await navigationGuard.current())) return;
+    // A slower assignment check must not reopen a station after the next selection or navigation.
+    const request = ++workRequest.current;
     setWorkIssue(false);
     try {
       const current = await loadWork();
+      if (request !== workRequest.current || retainedWrite()) return;
       setWork(current);
       const selectedKey = workKey(selectedWork);
       const item = current.find((entry) => workKey(entry) === selectedKey);
@@ -1193,22 +1199,28 @@ function SharedTeam({
         setError("This assignment or review is no longer available. Choose from the current team work.");
         return;
       }
+      const destination = item.kind === "practice" ? "Practices & shots" : item.kind === "chart" ? "Published results" : "Game stats";
       if (item.kind === "practice") {
         setGame(null);
         setChartGame(null);
         setPracticeLink(item.target);
         setHoopLink(item.hoop ? { practice: item.target, name: item.hoop } : undefined);
-        setSection("Practices & shots");
-        return;
+      } else {
+        const selected = games.find((candidate) => candidate.id === item.target);
+        if (!selected) throw Error("This game is no longer available.");
+        setGame(selected);
+        setGameShortcut(item.kind === "review" || item.kind === "box" || item.kind === "plus_minus" ? item.kind : null);
+        setChartGame(item.kind === "chart" ? selected : null);
+        setChartShortcut(item.kind === "chart" ? item.session ?? "" : "");
       }
-      const selected = games.find((candidate) => candidate.id === item.target);
-      if (!selected) throw Error("This game is no longer available.");
-      setGame(selected);
-      setGameShortcut(item.kind === "review" || item.kind === "box" || item.kind === "plus_minus" ? item.kind : null);
-      setChartGame(item.kind === "chart" ? selected : null);
-      setChartShortcut(item.kind === "chart" ? item.session ?? "" : "");
-      setSection(item.kind === "chart" ? "Published results" : "Game stats");
+      if (destination !== section) {
+        scrollPositions.current.set(section, window.scrollY);
+        scrollPositions.current.delete(destination);
+        focusSection.current = true;
+      }
+      setSection(destination);
     } catch (problem) {
+      if (request !== workRequest.current) return;
       if (problem instanceof ServerError && ["401", "403", "42501", "account_changed"].includes(problem.code)) conceal();
       else setError(entryError(problem));
     }
@@ -1682,8 +1694,25 @@ function SharedTeam({
       target?.focus({preventScroll:true});
     }
   }, [section]);
+  const closeTeamMenu = async () => {
+    const menu = teamMenu.current;
+    if (!menu?.open || menu.dataset.closing) return;
+    menu.dataset.closing = "true";
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      // Start at the current position even if the opening slide is still running.
+      const exit = menu.animate(
+        [{ transform: getComputedStyle(menu).transform }, { transform: "translateX(-100%)" }],
+        { duration: 160, easing: "ease-in", fill: "forwards" },
+      );
+      await exit.finished.catch(() => {});
+      exit.cancel();
+    }
+    menu.close();
+    delete menu.dataset.closing;
+  };
   const navigate = async (next: string, beforeOpen?: () => void) => {
-    teamMenu.current?.close();
+    if (teamMenu.current?.dataset.closing) return false;
+    if (teamMenu.current?.open) await closeTeamMenu();
     if (section !== next || (next === "Published results" && chartGame)) {
       if (!(await navigationGuard.current())) return false;
       setChartGame(null);
@@ -1709,11 +1738,13 @@ function SharedTeam({
   };
   homeFromHistory.current = () => navigate("Announcements");
   const pageMemory = useMemo(() => new Map(), [server, team.id, actor, access?.access_revision]);
-  const openGameStats = (id: string) => navigate("Stats", () => {
+  const openGameStats = (id: string, personal: boolean, player: string) => navigate("Stats", () => {
     scrollPositions.current.delete("Stats");
-    for (const key of ["stats-category", "stats-chart-open", "stats-plus", "stats-columns", "stats-highlighted-row"])
+    for (const key of ["stats-category", "stats-chart-open", "stats-plus", "stats-columns"])
       pageMemory.delete(key);
-    pageMemory.set("stats-view", { key: "", value: "Team stats" });
+    pageMemory.set("stats-highlighted-row", { key: "", value: player });
+    pageMemory.set("stats-court-shooter", { key: "team", value: player || "ours" });
+    pageMemory.set("stats-view", { key: "", value: personal ? "My stats" : "Team stats" });
     pageMemory.set("stats-scope", { key: "", value: "game:" + id });
   });
   const currentPage = section === "Game stats" ? "Published results" : section;
@@ -1725,10 +1756,13 @@ function SharedTeam({
     <button key={value} type="button" aria-current={currentPage === value ? "page" : undefined}
       onClick={() => navigate(value)}><Icon name={icon} /><span>{label}</span></button>
   );
-  const showWorkPanel = access && !manage && !creatingGame && !chartGame &&
-    (!game || (retained && section === "Published results")) &&
-    ((section === "Announcements" && retained) || section === "Published results" || section === "Game stats") &&
-    (retained || gameWork.size || otherWork.length || workIssue);
+  const homeWorkIssue = section === "Announcements" && assignmentNotices && workIssue;
+  const showWorkPanel = access && !manage && !creatingGame && !chartGame && (
+    (section === "Announcements" && (retained || homeWorkIssue)) ||
+    (section === "Published results" && retained) ||
+    (!game && (section === "Published results" || section === "Game stats") &&
+      (retained || gameWork.size || otherWork.length || workIssue))
+  );
   const workPanel = showWorkPanel ? (
     <section aria-label="Team work">
       {retained ? <>
@@ -1753,11 +1787,7 @@ function SharedTeam({
       </> : <>
         <div className="section-heading">
           <h2>Your assignments</h2>
-          <button type="button" onClick={() => void loadWork().then(setWork).then(() => setWorkIssue(false))
-            .catch((problem) => {
-              if (problem instanceof ServerError && ["401", "403", "42501"].includes(problem.code)) conceal();
-              else setWorkIssue(true);
-            })}>Refresh</button>
+          <button type="button" onClick={() => refreshWork(n => n + 1)}>Refresh</button>
         </div>
         {workIssue && <Notice error>Team work could not be checked. Tap Refresh to try again.</Notice>}
         <ul className="game-assignment-list">{Array.from(gameWork, ([id, items]) => {
@@ -1784,11 +1814,16 @@ function SharedTeam({
   const onStats = !!access && section === "Stats";
   const teamNavigation = <div className="stats-nav">
     <button ref={teamMenuButton} type="button" aria-haspopup="dialog" aria-controls="stats-team-menu"
-      aria-expanded={menuOpen} onClick={() => { teamMenu.current?.showModal(); setMenuOpen(true); }}>
+      aria-expanded={menuOpen} onClick={event => {
+        // Safari doesn't focus clicked buttons. Give the dialog a return target.
+        event.currentTarget.focus({ preventScroll: true });
+        teamMenu.current?.showModal();
+        setMenuOpen(true);
+      }}>
       <Icon name="menu" />Menu
     </button>
     <button type="button" className="stats-brand" aria-label="TeamStats home, Announcements"
-      onClick={() => void navigate("Announcements")}>TeamStats</button>
+      onClick={() => void navigate("Announcements")}><TeamLogo />TeamStats</button>
   </div>;
   const menuLinks = <>
     <nav aria-label="Team section">{destinations.map(([value, label, icon]) => navButton(value, label, icon))}</nav>
@@ -1798,11 +1833,12 @@ function SharedTeam({
   return (
     <PageMemory.Provider value={pageMemory}><section className={access ? "shared-team team-hub" + (onStats ? " courtside-hub" : "") : "shared-team"}>
       {access && <dialog onClose={() => setMenuOpen(false)} ref={teamMenu} id="stats-team-menu" className="stats-team-menu" aria-label="Team menu"
+        onCancel={event => { event.preventDefault(); void closeTeamMenu(); }}
         onClick={event => {
           const bounds = event.currentTarget.getBoundingClientRect();
-          if (event.target === event.currentTarget && event.clientX >= bounds.right) event.currentTarget.close();
+          if (event.target === event.currentTarget && event.clientX >= bounds.right) void closeTeamMenu();
         }}>
-        <div className="stats-menu-heading"><button type="button" autoFocus aria-label="Close menu" onClick={() => teamMenu.current?.close()}>×</button>
+        <div className="stats-menu-heading"><button type="button" autoFocus aria-label="Close menu" onClick={() => void closeTeamMenu()}>×</button>
           <a className="menu-home" href={location.pathname} aria-label="Rutgers Prep Basketball — Announcements"
             onClick={event => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -2183,8 +2219,26 @@ function SharedTeam({
         }} /> Show my assignments shortcut on Announcements</label>}
         {openDrafts && <button type="button" onClick={async () => { if (await navigationGuard.current()) openDrafts(); }}>Drafts on this device</button>}
       </section>}
-      {section === "Announcements" && !retained && assignmentNotices && work?.some(isAssignment) &&
-        <button onClick={() => navigate("Game stats")}>View my assignments</button>}
+      {section === "Announcements" && workPanel}
+      {section === "Announcements" && access && !retained && <>
+        <nav className="team-shortcuts" aria-label="Team shortcuts">
+          {destinations.slice(1).map(([value, label, icon]) => navButton(value, label, icon))}
+        </nav>
+        {assignmentNotices && !workIssue && work?.some(isAssignment) && (
+          <section className="assigned-work" aria-label="Your assignments">
+            <div className="section-heading">
+              <h2>Your assignments</h2>
+              {gameWork.size > 0 && <button onClick={() => navigate("Game stats")}>View my assignments</button>}
+            </div>
+            {work.filter(isAssignment).map(item => (
+              <button type="button" className="assignment-jump" key={workKey(item)} onClick={() => void openWork(item)}>
+                <span><time dateTime={item.date}>{item.date}</time>{item.title}</span>
+                <strong>{workAction(item)} <span aria-hidden="true">→</span></strong>
+              </button>
+            ))}
+          </section>
+        )}
+      </>}
       {gameTools && !creatingGame && !chartGame && !(game && section === "Game stats") && (section === "Published results" || section === "Game stats") && (
         <header className="games-page-heading"><h1>Games</h1><nav className="actions" aria-label="Game workspace">
           {access.can_propose_stats && <button type="button" className="primary" onClick={async () => {
@@ -2198,7 +2252,7 @@ function SharedTeam({
           }}>{section === "Game stats" ? "View results" : "Record stats"}</button>
         </nav></header>
       )}
-      {section !== "Published results" && workPanel}
+      {section !== "Announcements" && (section !== "Published results" || retained) && workPanel}
       {section === "Settings" || section === "My profile" ? null : section === "Announcements" && access ? (
         <Announcements
           actor={actor}
@@ -2210,8 +2264,10 @@ function SharedTeam({
       ) : section === "Stats" && access ? (
         <Stats key={access.access_revision} server={server} team={team.id} actor={actor}
           navigation={teamNavigation}
-          onBackToGame={selected => navigate("Published results", () => {
+          onBackToGame={(selected, personal, player) => navigate("Published results", () => {
             setGame(selected);
+            pageMemory.set("results-player", { key: "", value: player });
+            pageMemory.set("results-personal", { key: "", value: personal });
             pageMemory.set("results-game", { key: selected.id, value: selected.id });
             scrollPositions.current.delete("Published results");
           })}
@@ -2240,7 +2296,7 @@ function SharedTeam({
           games={games}
           initialGame={game?.id}
           onGameStats={openGameStats}
-          workPanel={workPanel}
+          workPanel={retained ? null : workPanel}
           recordingActions={gameTools && !retained ? gameID => {
             const selected = games.find(g => g.id === gameID);
             if (!selected) return null;
@@ -2421,9 +2477,22 @@ function SharedTeam({
               </section>
             )}
             {!creatingGame && <>
+            {games.length === 0 ? (
+              <p>{access.can_propose_stats ? "No games yet. Choose Add game to enter the first matchup." : "No games yet. Games will appear here when team staff add them."}</p>
+            ) : <>
             <label className="field">Search games by date or opponent
-              <input type="search" value={gameSearch} onChange={(e) => setGameSearch(e.target.value)} />
+              <input ref={gameSearchInput} type="search" value={gameSearch} onChange={(e) => setGameSearch(e.target.value)} />
             </label>
+            <div className="actions">
+              <span role="status">
+                {gameMatches.length === 0 ? "No games match this search." :
+                  `${gameMatches.length} ${gameMatches.length === 1 ? "game" : "games"} shown`}
+              </span>
+              {gameSearch && <button type="button" onClick={() => {
+                setGameSearch("");
+                gameSearchInput.current?.focus();
+              }}>Clear search</button>}
+            </div>
             <div className="ledger-rows">
               {gameMatches.map((g) => (
                 <button
@@ -2456,7 +2525,7 @@ function SharedTeam({
                 </button>
               ))}
             </div>
-            {gameMatches.length === 0 && <p>{games.length ? "No games match this search." : "No games yet."}</p>}
+            </>}
             </>}
           </>
         )

@@ -3,7 +3,7 @@ import { confirmAction } from "./Dialog.tsx";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
 import { StatsCsvExport } from "./StatsCsvExport.tsx";
 import { GameFinishReport } from "./GameFinishReport.tsx";
-import { gameFinishInput } from "./game-finish.ts";
+import { gameFinishInput, pendingStation } from "./game-finish.ts";
 import { readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { boxFigures } from "./box-score.ts";
 import { BoxScoreHeading, GameBoxScore } from "./GameBoxScore.tsx";
@@ -45,7 +45,7 @@ export function Results({
   games: Game[];
   initialGame?: string;
   initialPersonal?: boolean;
-  onGameStats: (id: string) => void;
+  onGameStats: (id: string, personal: boolean, player: string) => void;
   onOpenGameCharts?: (game: Game) => void;
   recordingActions?: (gameID: string) => ReactNode;
   workPanel?: ReactNode;
@@ -61,10 +61,7 @@ export function Results({
     [setupLoaded, setSetupLoaded] = usePageValue("results-setup", false),
     [seasonID, setSeasonID] = usePageValue("results-season", readPreference(prefs + ":season")),
     [gameID, setGameID] = usePageValue("results-game", games.find(game => game.id === (initialGame || readPreference(prefs + ":game")))?.id ?? "", initialGame),
-    [selectedPlayer, setPlayer] = useState(() => {
-      const saved = readPreference(prefs + ":player");
-      return roster.find(player => player.id === saved)?.id ?? "";
-    }),
+    [selectedPlayer, setPlayer] = usePageValue("results-player", readPreference(prefs + ":player")),
     [personal, setPersonal] = usePageValue("results-personal", !!initialPersonal),
     [side, setSide] = useState<"ours" | "opponent">("ours"),
     [choices, setChoices] = useState<Record<string, string>>({}),
@@ -72,7 +69,7 @@ export function Results({
     [busy, setBusy] = useState(false);
   useEffect(() => { if (initialGame) setScope("Game"); }, [initialGame]);
   const myStats = personal && !!ownPlayer;
-  const player = myStats ? ownPlayer : selectedPlayer;
+  const player = myStats ? ownPlayer : roster.find(p => p.id.toLowerCase() === selectedPlayer.toLowerCase())?.id ?? "";
   const scope = setupLoaded && !seasons.length ? "Game" :
     !games.length && seasons.length ? "Season" : preferredScope;
   const [data, setData] = usePageValue<ResultData | null>("game-results", null, scope + ":" + (scope === "Game" ? gameID : seasonID));
@@ -301,27 +298,6 @@ export function Results({
         </button>}
 
       </div>
-      {!myStats && scope === "Game" && selectedGame && recordingActions?.(selectedGame.id)}
-      {!error && (nowFigures || gameScore) && (
-        <BoxScoreHeading
-          points={gameScore ? gameScore.ours : nowFigures?.PTS ?? null}
-          player={!!player}
-          matchup={reportedGame}
-          opponentPoints={gameScore?.theirs}
-          final={reportedGame?.finish_report?.status === "final"}
-        />
-      )}
-      {setupLoaded && !error && !ownPlayer && !access.is_owner && !access.can_propose_stats && (
-        <details>
-          <summary>Looking for My stats?</summary>
-          <p>
-            Ask the team owner privately to link your account to your roster
-            entry. Share the email you use to sign in and your jersey number.
-            You can still choose your name under Player when results
-            are available.
-          </p>
-        </details>
-      )}
       {games.length > 0 && seasons.length > 0 && (
         <Tabs
           items={["Game", "Season"]}
@@ -380,6 +356,35 @@ export function Results({
             </>
           )}
       </div>
+      {!myStats && scope === "Game" && selectedGame && recordingActions?.(selectedGame.id)}
+      {!error && (nowFigures || gameScore) && (
+        <BoxScoreHeading
+          points={gameScore ? gameScore.ours : nowFigures?.PTS ?? null}
+          player={!!player}
+          matchup={reportedGame}
+          opponentPoints={gameScore?.theirs}
+          pending={pendingStation(reportedGame?.finish_report)}
+          final={reportedGame?.finish_report?.status === "final"}
+        />
+      )}
+      {setupLoaded && !error && !ownPlayer && !access.is_owner && !access.can_propose_stats && (
+        <details>
+          <summary>Looking for My stats?</summary>
+          <p>
+            Ask the team owner privately to link your account to your roster
+            entry. Share the email you use to sign in and your jersey number.
+            You can still choose your name under Player when results
+            are available.
+          </p>
+        </details>
+      )}
+      {!error && (reportedGame || !!box?.rows.length || !!data?.charts.length) && (
+        <div className="result-jumps">
+          {reportedGame && <button className="primary" onClick={() => onGameStats(reportedGame.id, myStats, myStats ? "" : player.toLowerCase())}>View game stats <span aria-hidden="true">→</span></button>}
+          {!!box?.rows.length && <a href="#published-box-score">View box score</a>}
+          {!!data?.charts.length && <a href="#published-shot-charts">View shot chart</a>}
+        </div>
+      )}
       {workPanel}
       {compareEarlier && (
         <section aria-label="Personal game comparison">
@@ -395,13 +400,6 @@ export function Results({
               <tbody>{(["PTS","REB","AST","FG","3PT","FT"] as const).map(k=><tr key={k}><th scope="row">{k}</th><td>{nowFigures?.[k]??"Not entered"}</td><td>{earlierFigures?.[k]??"Not entered"}</td></tr>)}</tbody>
             </table>)}
         </section>
-      )}
-      {!error && (reportedGame || !!box?.rows.length || !!data?.charts.length) && (
-        <div className="result-jumps">
-          {reportedGame && <button className="primary" onClick={() => onGameStats(reportedGame.id)}>View game stats <span aria-hidden="true">→</span></button>}
-          {!!box?.rows.length && <a href="#published-box-score">View box score</a>}
-          {!!data?.charts.length && <a href="#published-shot-charts">View shot chart</a>}
-        </div>
       )}
       {error && (
         <Notice error>
@@ -472,13 +470,15 @@ export function Results({
                   <button type="button" onClick={() => void printScorebook()}>Print scorebook</button>
                 </div>}
                 <p className="muted">
-                  {box.officialGames.length > 0 && (
+                  {box.officialGames.length > 0 && (data.games.length === 1 ?
+                    "Official box score available. " :
                     <>
                       Official box scores for {box.officialGames.length} of{" "}
                       {data.games.length} games.{" "}
                     </>
                   )}
-                  {box.chartGames.length > 0 && (
+                  {box.chartGames.length > 0 && (data.games.length === 1 ?
+                    "Recorded shooting from published shot charts. Chart coverage may be incomplete." :
                     <>
                       Recorded shooting from published shot charts for{" "}
                       {box.chartGames.length} of {data.games.length} games.
@@ -517,7 +517,7 @@ export function Results({
                     </table>
                   </Scroller>
                 ) : null}
-                <h3>Shooting from box scores</h3>
+                <h3>Shooting from published records</h3>
                 {hasBoxScores ? (
                   <>
                     <p>
