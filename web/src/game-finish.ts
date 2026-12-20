@@ -199,7 +199,7 @@ export function mergeGameFinish(input: GameFinishInput) {
       participation: status,
       gamesPlayed: Number(status === "played"),
       didNotPlay: status === "dnp",
-      lines: status === "dnp" || !Object.keys(line).length ? [] : [line],
+      lines: status === "dnp" || !Object.keys(line).length ? [] : [input.chartFinished ? line : enteredShooting(line)],
     };
   }).filter(row => players.get(row.id)?.available !== false || row.participation === "played");
   const opponent =
@@ -211,7 +211,7 @@ export function mergeGameFinish(input: GameFinishInput) {
           input.chartFinished ? (shots.opponent ?? zeroShooting) : undefined,
         )
       : null;
-  const totals = boxFigures(rows.flatMap((row) => input.chartFinished ? row.lines : row.lines.map(enteredShooting)), true);
+  const totals = boxFigures(rows.flatMap(row => row.lines), true);
   if (input.chartFinished) {
     const teamLines = Object.entries(shots)
       .filter(([id]) => id !== "opponent")

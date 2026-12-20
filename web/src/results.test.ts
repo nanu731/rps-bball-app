@@ -283,6 +283,8 @@ test("linked chart shooting survives nonshooting publication and an official zer
   assert.equal(renamed.name, "Current name");
   assert.equal(renamed.number, "24");
   assert.deepEqual(renamed.lines, publishedBoxRows(data, []).rows[0].lines);
+  data.charts[1].events.push({ ...shot, id: "second", playerID: "P1" });
+  assert.equal(publishedBoxRows(data, []).rows[0].lines[0].points, "6");
   delete data.charts[1].box_shooting;
   assert.deepEqual(publishedBoxRows(data, []).rows, []);
 });

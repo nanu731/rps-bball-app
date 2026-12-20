@@ -267,6 +267,7 @@ test("Quick Entry omits unused shot types without creating a false opponent scor
   ];
   const partial = mergeGameFinish(input);
   assert.equal(partial.totals.FG, "3/4");
+  assert.equal(boxFigures(partial.rows.flatMap(row => row.lines)).FG, partial.totals.FG);
   assert.equal(boxFigures([partial.opponent!]).PTS, 2);
   input.chartFinished = true;
   const opponent = () => mergeGameFinish(input).discrepancies.filter(d => d.id === "opponent");

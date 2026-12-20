@@ -388,9 +388,9 @@ export function publishedBoxRows(
       ? undefined
       : linkedBoxChart(results, game.id);
     const shooting = new Map(
-      Object.entries(chart ? chartShooting(chart.events) : {}).map(
-        ([id, line]) => [id.toLowerCase(), line],
-      ),
+      Object.entries(chart ? chartShooting(chart.events.map(event => ({
+        ...event, playerID: event.playerID?.toLowerCase() ?? null,
+      }))) : {}),
     );
     // A chart-only finish creates box-shaped rows without a confirmed box station.
     const report = game.finish_report?.started ? game.finish_report : null;
