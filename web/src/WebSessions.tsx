@@ -468,6 +468,9 @@ export function WebSessions({
   };
   const apply = async (r: Reply, action: string) => {
     validateReply(r);
+    // A poll started before this receipt can still contain the previous shot list.
+    generation.current++;
+    setError("");
     setReply(r);
     rowRef.current = r.session;
     if (!action.startsWith("clock_") && action !== "assign") setBase(r.session);
@@ -748,6 +751,8 @@ export function WebSessions({
       if (selected && saved?.actor === actor && saved?.team === team && saved.session?.id === selected) savedDraft = saved;
     } catch { /* A live edit can still be downloaded when browser storage fails. */ }
   }
+  const matchesCurrent = (saved?: WebRow) => !!saved && saved.id === current?.id &&
+    saved.revision === current.revision && saved.assignment_revision === current.assignment_revision;
   const showRecovery = mayRecover && (dirty || pending?.session === selected || savedDraft !== null);
   const sharedEntries = reply?.document_scope === "accepted" ||
     (!!current?.accepted_snapshot_id && current.current_snapshot_id === current.accepted_snapshot_id);
@@ -1266,8 +1271,9 @@ export function WebSessions({
               {showRecovery && <details className="recovery-controls">
                 <summary>Saved and unsaved entries</summary>
                 <p>
-                  Reload the last saved version, or restore your unsaved entries
-                  from this browser.
+                  {savedDraft && !matchesCurrent(savedDraft.base)
+                    ? "This backup does not match the current version or assignment. Download it to compare entries."
+                    : "Reload the last saved version, or restore your unsaved entries from this browser."}
                 </p>
                 <div className="actions">
                   <button
@@ -1306,7 +1312,7 @@ export function WebSessions({
                   </button>
                   <button
                     type="button"
-                    disabled={busy || !editableSession || (!canRecord && !can("sessions.manage"))}
+                    disabled={busy || !!pending || unprotectedDraft || !matchesCurrent(savedDraft?.base) || !editableSession || (!canRecord && !can("sessions.manage"))}
                     onClick={() => {
                       try {
                         const raw = sessionStorage.getItem(bufferKey);
@@ -1323,6 +1329,8 @@ export function WebSessions({
                           throw Error(
                             "These unsaved entries belong to a different practice, game or account. Nothing was restored.",
                           );
+                        if (!matchesCurrent(saved.base))
+                          throw Error("The saved entries or assignment changed. Nothing was restored.");
                         const candidate = {
                           ...emptyLedger(),
                           sessions: [saved.session],

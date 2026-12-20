@@ -164,6 +164,7 @@ async function openStation(page: Page, kind: "box" | "chart", compact = false) {
       return route.abort("failed");
     }
     if (name === "web_session_receipt") {
+      if (!chartReceipt) return route.fulfill({ headers, body: "null", contentType: "application/json" });
       expect(request.postDataJSON().p_operation_id).toBe(chartReceipt);
       data[name] = { ...reply, operation_id: chartReceipt };
     }
@@ -224,12 +225,17 @@ for (const [width, height] of [
     await expect(check).toBeVisible();
     await expect(box.locator(".quick-receipt-actions")).toContainText("Save unconfirmed");
     await capture(page, "box-recover");
-    await check.tap();
+    let reads = 0;
+    await page.route("**/stat_versions?*", async route => {
+      if (route.request().method() === "GET") reads++;
+      await route.fallback();
+    });
+    await check.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
     await expect(page.getByText(/The expected change was saved/)).toBeVisible();
     expect(writes).toHaveLength(1);
     await page.getByRole("navigation", { name: "Team game section" }).getByRole("button", { name: "Results", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Leave recorder", exact: true }).click();
-    await page.getByRole("button", { name: "Reload saved stats" }).tap();
+    expect(reads).toBe(1);
     await expect(page.getByText("1 saved sheet available to the team.")).toBeVisible();
   });
   test("Assigned shot chart at " + width, async ({ page }) => {
@@ -363,3 +369,60 @@ test("Shot correction stays reachable on a narrow screen at enlarged text", asyn
   await page.getByRole("button", { name: "Cancel correction" }).tap();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+test("A late court refresh and an older backup cannot replace a confirmed basket", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const { reply } = await openStation(page, "chart");
+  await expect(page.locator(".chart-rail")).toBeVisible();
+  const previous = structuredClone(reply);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const poll = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/web_session_state"));
+  let delayed = false;
+  await page.route("**/web_session_state", async route => {
+    if (route.request().method() !== "POST" || delayed) return route.fallback();
+    delayed = true;
+    await held;
+    await route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: previous });
+  });
+  await page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/web_session_state"));
+  const rail = page.locator(".chart-rail");
+  await rail.getByRole("button", { name: "Free throw made" }).tap();
+  await expect(rail.locator(".capture-feedback")).toContainText("Save confirmed");
+  release();
+  await (await poll).finished();
+  expect(delayed).toBe(true);
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page.locator(".observation")).toHaveCount(1);
+  await page.getByText("Saved and unsaved entries", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "Restore my unsaved entries" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Download unsaved entries" })).toBeEnabled();
+});
+
+for (const reassigned of [false, true]) {
+  test("Offline shots after reconnect " + (reassigned ? "stay held on reassignment" : "save once"), async ({ page }) => {
+    const { reply } = await openStation(page, "chart");
+    const rail = page.locator(".chart-rail");
+    const make = rail.getByRole("button", { name: "Free throw made" });
+    await expect(make).toBeEnabled();
+    await page.context().setOffline(true);
+    for (let i = 1; i <= 3; i++) {
+      await make.tap();
+      await expect(rail.locator(".capture-recovery")).toContainText(i + " changes");
+    }
+    expect(reply.session.revision).toBe(1);
+    if (reassigned) reply.session.assignment_revision++;
+    await page.context().setOffline(false);
+    await rail.getByRole("button", { name: "Check change status" }).tap();
+    await rail.getByRole("button", { name: "Send held entries" }).tap();
+    if (reassigned) {
+      await expect(rail.getByText(/chart or its assignment changed/)).toBeVisible();
+      expect(reply.session.revision).toBe(1);
+      await expect(rail.locator(".capture-recovery")).toContainText("3 changes");
+    } else {
+      await expect(rail.locator(".capture-recovery")).toHaveCount(0);
+      expect(reply.session.revision).toBe(2);
+      expect(currentEvents(reply.document.session.changes)).toHaveLength(3);
+    }
+  });
+}

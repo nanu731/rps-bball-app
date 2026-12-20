@@ -2726,6 +2726,7 @@ function SharedGame({
             "Newer entries were saved elsewhere. Compare them with your unsaved entries before continuing.",
           );
       }
+      return { versions: v, requests: r };
     } catch (e) {
       if (g !== generation.current) return;
       if (
@@ -2944,20 +2945,13 @@ function SharedGame({
       ? chartShooting(linkedChart.events)
       : undefined;
   const reconcile = async () => {
+    if (!uncertain || busyRef.current) return;
+    busyRef.current = true;
+    setReconciled(false);
     try {
-      await server.access(game.team_id);
-      const v = await server.rows<Version>("stat_versions", "*", {
-        team_id: game.team_id,
-        game_id: game.id,
-      });
-      const r = await server.rows<EditRequest>(
-        "stat_edit_requests",
-        "*,source:stat_versions!stat_edit_requests_source_version_id_fkey!inner(game_id)",
-        { team_id: game.team_id, "source.game_id": game.id },
-      );
-      v.forEach((x) => validateVersion(x, game.team_id, game.id));
-      setVersions(v);
-      setRequests(r);
+      const latest = await load(false);
+      if (!latest) return;
+      const { versions: v, requests: r } = latest;
       setReconciled(true);
       if (pendingOp.current && operationConfirmed(pendingOp.current, v, r)) {
         const args = pendingOp.current.args;
@@ -3002,6 +2996,8 @@ function SharedGame({
       if (e instanceof ServerError && ["401", "403", "42501"].includes(e.code))
         onDenied();
       setError(entryError(e));
+    } finally {
+      busyRef.current = false;
     }
   };
   const openWorking = async (target: Kind = kind) => {
@@ -3268,6 +3264,7 @@ function SharedGame({
           </button>
           {reconciled && (
             <button
+              disabled={busy}
               type="button"
               onClick={() => {
                 try {

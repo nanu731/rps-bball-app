@@ -570,13 +570,14 @@ test("dirty working buffer is never relabeled accepted when server visibility fa
   await sessionCommand("reviewer", "reopen", session);
   const recorder = await browser.newPage();
   await signed(recorder, "recorder");
-  // A previous version could leave an unsaved free-throw tally in this tab.
+  const reopened = await rpc("recorder", "web_session_state", {p_team_id: fixture.team, p_session_id: session});
+  // A prior visit could leave an unsaved free-throw tally for this revision in this tab.
   const backup = {...newSession("practice", title, original.session.session_date, original.document.session.players),
     ...original.document.session, ft: {[player]: {made: "9", attempts: "9"}}};
-  await recorder.evaluate(({url, team, actor, draft}) => {
+  await recorder.evaluate(({url, team, actor, draft, base}) => {
     sessionStorage.setItem(`teamstats-web-session-buffer:${encodeURIComponent(url)}:${team}:${actor}`,
-      JSON.stringify({team, actor, session: draft}));
-  }, {url: fixture.apiRoot, team: fixture.team, actor: fixture.actors.recorder.id, draft: backup});
+      JSON.stringify({team, actor, base, session: draft}));
+  }, {url: fixture.apiRoot, team: fixture.team, actor: fixture.actors.recorder.id, draft: backup, base: reopened.session});
   await openShared(recorder, title);
   await recovery(recorder);
   await recorder.getByRole("button", {name: "Restore my unsaved entries"}).click();
