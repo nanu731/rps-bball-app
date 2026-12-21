@@ -6,6 +6,7 @@ import { BOX_FIELDS, BOX_SHOTS, count, type Capture, type Player } from "./domai
 export type Participation = "played" | "dnp" | "unknown";
 export type GameFinishInput = {
   players: (Player & { available?: boolean })[];
+  preferBoxPoints?: boolean;
   boxFinished: boolean;
   chartFinished: boolean;
   zeroBlankCounts?: boolean;
@@ -18,6 +19,7 @@ export type GameFinishInput = {
 
 type Receipt = { actor_name: string | null; actor_id: string; confirmed_at: string };
 export type FinishedGame = {
+  points_priority?: "box" | "chart";
   started: boolean;
   status: "open" | "partial" | "final";
   game_roster: (Player & { available?: boolean })[];
@@ -40,6 +42,7 @@ export function gameFinishInput(report: FinishedGame, roster: Player[] = [], dat
     players: rosterLabels(report.game_roster, roster),
     participation: report.participation,
     opponentBox: report.box?.opponent_box, zeroDecisions: report.zero_decisions,
+    preferBoxPoints: report.points_priority ? report.points_priority === "box" : !date || date >= "2026-12-19",
     boxFinished: !!report.box, chartFinished: !!report.chart,
     zeroBlankCounts: report.status === "final" && !!report.box && !!report.chart && date >= "2026-12-08",
     boxRecords: report.box?.records ?? [], events: report.chart?.events ?? [],
@@ -127,6 +130,12 @@ export function mergeGameFinish(input: GameFinishInput) {
           : (e.playerID?.toLowerCase() ?? null),
     })),
   );
+  // Quick Entry omits zeroes. Once the box has scoring, never add chart-only
+  // baskets to its total, even if the two recorders chose different players.
+  const preferBox = input.boxFinished && input.preferBoxPoints !== false;
+  const boxPoints = (line: StatLine) => shootingCounts(enteredShooting(line)).points;
+  const hasBoxScore = preferBox && [...box.values()].some(line => boxPoints(line) !== null);
+  const teamChart = Object.keys(shots).some(id => id !== "opponent");
   const reviews = new Map(
     Object.entries(input.participation ?? {}).map(([id, value]) => [
       id.toLowerCase(),
@@ -148,10 +157,13 @@ export function mergeGameFinish(input: GameFinishInput) {
     recorded: StatLine | undefined,
     court: StatLine | undefined,
   ) {
-    if (!court) return { ...recorded };
+    const official = !preferBox ? null : id === "opponent"
+      ? boxPoints(recorded ?? {}) : hasBoxScore ? boxPoints(recorded ?? {}) ?? 0 : null;
+    const points: StatLine = official === null ? {} : { points: official, officialPoints: official };
+    if (!court) return { ...recorded, ...points };
     const chart = shootingCounts(court);
     if (recorded) {
-      const manual = shootingCounts(recorded);
+      const manual = shootingCounts(enteredShooting(recorded));
       for (const [field, label] of shootingFields) {
         if (manual[field] !== null) comparedFields++;
         if (manual[field] !== chart[field] && !(manual[field] === null && chart[field] === 0))
@@ -165,7 +177,9 @@ export function mergeGameFinish(input: GameFinishInput) {
           });
       }
     }
-    return { ...recorded, ...court, ...chart };
+    const emptyChart = id === "opponent" ? !shots.opponent : !teamChart;
+    const shooting = emptyChart && official !== null ? enteredShooting(recorded ?? {}) : { ...court, ...chart };
+    return { ...recorded, ...shooting, ...points };
   }
   const ids =
     input.boxFinished || input.chartFinished
@@ -186,7 +200,7 @@ export function mergeGameFinish(input: GameFinishInput) {
     const confirmedZero = input.boxFinished && input.zeroDecisions?.[id] === "played" &&
       !Object.values(raw ?? {}).some(value => Number(value) > 0);
     const evidence = confirmedZero ? Object.fromEntries(BOX_FIELDS.map(([field]) => [field, 0])) : raw ?? (input.boxFinished && court ? {} : undefined);
-    const line = mergeLine(id, name, evidence, court);
+    const line = status === "played" ? mergeLine(id, name, evidence, court) : { ...evidence };
     if (input.chartFinished && !court)
       for (const key of Object.keys(zeroShooting)) delete line[key];
     if (input.zeroBlankCounts && status === "played")
@@ -212,13 +226,13 @@ export function mergeGameFinish(input: GameFinishInput) {
         )
       : null;
   const totals = boxFigures(rows.flatMap(row => row.lines), true);
-  if (input.chartFinished) {
+  if (input.chartFinished && !(hasBoxScore && !teamChart)) {
     const teamLines = Object.entries(shots)
       .filter(([id]) => id !== "opponent")
       .map(([, value]) => value);
     const chart = boxFigures(teamLines.length ? teamLines : [zeroShooting]);
     for (const field of [
-      "PTS",
+      ...(hasBoxScore ? [] : ["PTS" as const]),
       "FG",
       "FG%",
       "2PT",
@@ -228,7 +242,7 @@ export function mergeGameFinish(input: GameFinishInput) {
       "FT",
       "FT%",
       "eFG%",
-      "TS%",
+      ...(hasBoxScore ? [] : ["TS%" as const]),
     ] as const)
       Object.assign(totals, { [field]: chart[field] });
   }

@@ -36,6 +36,8 @@ export function boxFigures(lines: StatLine[], recordedNonShootingTotals = false)
     fg = sum(two, three),
     fga = sum(twoA, threeA);
   const points = sum(...lines.map((line) => {
+    const official = value(line, "officialPoints");
+    if (official !== null) return official;
     const twos = value(line, "twosMade");
     const threes = value(line, "threesMade");
     const freeThrows = value(line, "freeThrowsMade");

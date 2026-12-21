@@ -32,7 +32,7 @@ export function statsCsv(payload: StatsExport, scope: string, includedGameIds?: 
     const versions = game.finish_report?.started ? game.finish_report.box?.version_id ?? ""
       : single.versions.filter(v => v.dataset_type === "box_scores").map(v => v.id).join(" | ");
     const snapshots = single.charts.map(c => c.snapshot_id).join(" | ");
-    const source = game.finish_report?.started ? game.finish_report.chart ? "Finished chart" : "Finished box score"
+    const source = game.finish_report?.started ? box.chartGames.length ? "Finished chart" : "Finished box score"
       : box.chartGames.length ? "Linked chart; coverage unverified" : "Published box score; coverage unverified";
     for (const player of box.rows) append([
       "game_player", scope, game.id, game.date, game.opponent, player.id, player.name, player.number,

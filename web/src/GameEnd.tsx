@@ -298,7 +298,7 @@ function GameEndPanel({
           <p>
             {report.status === "final"
               ? differences.length
-                ? "The report uses the shot chart for shooting and points."
+                ? input?.preferBoxPoints ? "Box score points take priority. Both records are preserved." : "The report uses the shot chart for shooting and points."
                 : "Both stations are finished."
               : "The partial report is available. The other station is still open."}
           </p>

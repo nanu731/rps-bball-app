@@ -278,3 +278,28 @@ test("Quick Entry omits unused shot types without creating a false opponent scor
   input.boxRecords[0].values = { points: 4, twosMade: 2 };
   assert.equal(mergeGameFinish(input).totals.FG, null);
 });
+
+test("box points win across report and Stats without moving chart shots or counting them twice", async () => {
+  const { gamePoints, finishedStatResults, publishedBoxRows } = await import("./results.ts");
+  const input = fixture();
+  const receipt = { actor_name: null, actor_id: "test", confirmed_at: "2027-01-01" };
+  const report: FinishedGame = {
+    started: true, status: "final", game_roster: input.players, participation: { b: "dnp" },
+    box: { ...receipt, version_id: "v", records: [
+      { playerID: "a", values: { points: 0, assists: 2 } },
+      { playerID: "c", values: { points: 4, twosMade: 2, twosAttempts: 3 } },
+    ], opponent_box: { threesMade: 1, threesAttempts: 2 } },
+    chart: { ...receipt, players: input.players, events: input.events, id: "c", snapshot_id: "s", title: "Test" },
+  };
+  const game = { id: "g", opponent: "Test", date: "2026-12-19", finish_report: report };
+  const original = JSON.stringify(report);
+  const results = finishedStatResults({ games: [game], versions: [], charts: [] });
+  const rows = publishedBoxRows(results, input.players).rows;
+  assert.deepEqual(gamePoints(game, null, []), { ours: 4, theirs: 3 });
+  assert.equal(boxFigures(rows.flatMap(r => r.lines)).PTS, 4);
+  assert.equal(withPra(boxFigures(rows.find(r => r.id === "a")!.lines)).PRA, 2);
+  assert.equal(JSON.stringify(report), original);
+  assert.equal(mergeGameFinish(gameFinishInput(report, [], "2026-12-18")).totals.PTS, 6);
+  report.chart!.events = [];
+  assert.deepEqual(gamePoints(game, null, []), { ours: 4, theirs: 3 });
+});

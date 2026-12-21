@@ -151,7 +151,7 @@ function RecordedBox({ session, reconciled }: { session: Session; reconciled: bo
       </summary>
       <p>
         {reconciled
-          ? "These are the shots recorded on this chart. After both stations are finished, the game report uses these shooting totals."
+          ? "These are the shots recorded on this chart. The final score may differ from this chart."
           : "These totals come from recorded shots. A saved box score takes priority in game results."}
       </p>
       {rows.length ? (

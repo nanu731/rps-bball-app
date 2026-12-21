@@ -35,7 +35,7 @@ export function GameFinishReport(input: GameFinishInput & { game?: Pick<Game, "d
       <h3>{both ? "Finished game report" : "Partial game report"}</h3>
       <p>
         {both
-          ? "The shot chart supplies shooting and points. Other stats come from the box score."
+          ? input.preferBoxPoints ? "Box score points take priority. Shot locations come from the chart." : "The shot chart supplies shooting and points. Other stats come from the box score."
           : input.boxFinished
             ? "Box score finished. Waiting for the shot chart."
             : "Shot chart finished. Waiting for the box score."}

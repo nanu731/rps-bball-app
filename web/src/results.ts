@@ -395,7 +395,9 @@ export function publishedBoxRows(
     // A chart-only finish creates box-shaped rows without a confirmed box station.
     const report = game.finish_report?.started ? game.finish_report : null;
     if (report ? report.box : box) officialGames.push(game.id);
-    if (report ? report.chart : shooting.size) chartGames.push(game.id);
+    const boxOnly = report?.box && box?.records.some(r => r.values?.officialPoints != null)
+      && !report.chart?.events.some(e => e.team === "ours" && e.kind !== "event" && e.made != null);
+    if (report ? report.chart && !boxOnly : shooting.size) chartGames.push(game.id);
     for (const record of box?.records ?? []) {
       if (!record.playerID) continue;
       const id = record.playerID.toLowerCase();
