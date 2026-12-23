@@ -26,6 +26,18 @@ begin
  p:=public.team_save_roster(t,'TEST CSV player','1',(public.team_access(t)->>'access_revision')::bigint);
  perform public.stats_create_game(t,g,'2037-01-01','TEST CSV opponent','home','regularSeason');
  perform public.stats_create_game(t,g2,'2037-01-02','TEST CSV second','home','regularSeason');
+ r:=public.web_results_batch(t,array[g2,g]);
+ if jsonb_array_length(r->'games')<>2 or r->'games'->0 is distinct from public.web_results(t,null,g)->'games'->0
+   or r->'games'->1 is distinct from public.web_results(t,null,g2)->'games'->0 then
+   raise exception 'Batched game results changed'; end if;
+ begin perform public.web_results_batch(t,array[g,g]); raise exception 'Duplicate accepted';
+ exception when insufficient_privilege then null; end;
+ begin perform public.web_results_batch(t,array[g,gen_random_uuid()]); raise exception 'Unknown game accepted';
+ exception when insufficient_privilege then null; end;
+ perform pg_temp.sign_in(5);
+ begin perform public.web_results_batch(t,array[g,g2]); raise exception 'Other team accepted';
+ exception when insufficient_privilege then null; end;
+ perform pg_temp.sign_in(1);
  perform public.team_save_season(t,s,'TEST CSV season',(public.team_access(t)->>'access_revision')::bigint);
  perform public.team_assign_season_game(t,s,g,null,(public.team_access(t)->>'access_revision')::bigint);
  v:=public.stats_open_draft(t,g,'box_scores');

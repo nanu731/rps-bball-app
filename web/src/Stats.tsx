@@ -257,36 +257,42 @@ export function Stats({
       try {
         const result: Results = { games: [], versions: [], charts: [] };
         const gameIds = new Set(games.map((g) => g.id));
-        async function read(gameId: string) {
-          const part = await server.command<Results>(team, "web_results", {
-            p_game_id: gameId,
-            p_season_id: null,
-          });
-          if (
-            !Array.isArray(part.games) ||
-            !Array.isArray(part.versions) ||
-            !Array.isArray(part.charts) ||
-            part.games.some(
-              (g) => !gameIds.has(g.id) || g.id !== gameId,
-            ) ||
-            part.charts.some((c) => !part.games.some((g) => g.id === c.game_id))
-          ) {
-            throw Error("These results could not be matched to this team.");
-          }
-          return finishedStatResults(part);
-        }
         const ids = selection.startsWith("game:")
           ? [selection.slice(5)]
           : [...(includedGameIds ?? gameIds)];
-        for (let i = 0; current && i < ids.length; i += 4) {
-          const batch = await Promise.all(
-            ids.slice(i, i + 4).map((id) => read(id)),
-          );
-          for (const part of batch) {
-            result.games.push(...part.games);
-            result.versions.push(...part.versions);
-            result.charts.push(...part.charts);
+        async function read(batch: string[]): Promise<void> {
+          if (!current) return;
+          let part: Results;
+          try {
+            part = batch.length === 1
+              ? await server.command<Results>(team, "web_results", {
+                  p_game_id: batch[0], p_season_id: null,
+                })
+              : await server.command<Results>(team, "web_results_batch", { p_game_ids: batch });
+          } catch (error) {
+            // Split only on the database display-size limit. Never retry access failures.
+            if (batch.length === 1 || !(error instanceof ServerError) || error.code !== "22023") throw error;
+            const mid = Math.floor(batch.length / 2);
+            await read(batch.slice(0, mid));
+            await read(batch.slice(mid));
+            return;
           }
+          const requested = new Set(batch);
+          if (
+            !Array.isArray(part.games) || !Array.isArray(part.versions) || !Array.isArray(part.charts) ||
+            part.games.length !== batch.length || new Set(part.games.map(g => g.id)).size !== batch.length ||
+            part.games.some(g => !gameIds.has(g.id) || !requested.has(g.id)) ||
+            part.versions.some(v => !requested.has(v.game_id)) ||
+            part.charts.some(c => !requested.has(c.game_id))
+          ) throw Error("These results could not be matched to this team.");
+          const finished = finishedStatResults(part);
+          const order = new Map(batch.map((id, index) => [id, index]));
+          result.games.push(...finished.games.sort((a,b) => order.get(a.id)! - order.get(b.id)!));
+          result.versions.push(...finished.versions);
+          result.charts.push(...finished.charts);
+        }
+        for (let i = 0; current && i < ids.length; i += 30) {
+          await read(ids.slice(i, i + 30));
         }
         if (!current) return;
         summarizeResults(result);
