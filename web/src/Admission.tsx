@@ -66,16 +66,16 @@ export function ApplicantFields({
 }
 const ownDetails = (user: User): ApplicantDraft => ({
   first_name:
-    typeof user.user_metadata.first_name === "string"
-      ? user.user_metadata.first_name
+    typeof user.user_metadata?.first_name === "string"
+      ? user.user_metadata?.first_name
       : "",
   last_name:
-    typeof user.user_metadata.last_name === "string"
-      ? user.user_metadata.last_name
+    typeof user.user_metadata?.last_name === "string"
+      ? user.user_metadata?.last_name
       : "",
   requested_role:
-    typeof user.user_metadata.requested_role === "string"
-      ? user.user_metadata.requested_role
+    typeof user.user_metadata?.requested_role === "string"
+      ? user.user_metadata?.requested_role
       : "",
 });
 export function PendingAccess({
@@ -92,12 +92,19 @@ export function PendingAccess({
   const preference = `teamstats-approval-notice:${server.namespace}:${user.id}`;
   const [status, setStatus] = useState(initial),
     [details, setDetails] = useState(() => ownDetails(user)),
+    [unconfirmed, setUnconfirmed] = useState(false),
     [checkReceipt, setCheckReceipt] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
     if (status.request?.status === "pending") rememberPreference(preference, "on");
   }, [preference, status.request?.status]);
+  useEffect(() => {
+    setStatus(initial);
+    setCheckReceipt("");
+    setUnconfirmed(false);
+    setError("");
+  }, [initial]);
   const active = useRef(true),
     gate = useRef(false);
   const check = async (action: "submit" | "manual" | "refresh") => {
@@ -106,38 +113,41 @@ export function PendingAccess({
     setBusy(true);
     setError("");
     setCheckReceipt("");
+    const read = () => server.admission(undefined, user.id);
+    let submitting = false;
     try {
-      let next = await server.admission();
+      let next = await read();
       if (action === "submit" && !next.has_access && !next.request && next.configured) {
-        next = await server.admission(
-          applicantDetails(
-            details.first_name,
-            details.last_name,
-            details.requested_role,
-          ),
-        );
-        if (active.current) setStatus(next);
-        if (next.request?.status === "pending") {
-          try {
-            await server.notifyAccess(next.request.id);
-          } catch {
-            if (active.current)
-              setError(
-                "Your access request is saved. Email notification could not be confirmed; the owner can still review it.",
-              );
-          }
-          next = await server.admission();
-        }
+        const applicant = applicantDetails(details.first_name, details.last_name, details.requested_role);
+        submitting = true;
+        // A lost response can still mean a committed write. Read before any retry.
+        await server.admission(applicant, user.id).catch(() => undefined);
+        next = await read();
       }
       if (!active.current) return;
       setStatus(next);
+      setUnconfirmed(false);
       if (next.has_access) onApproved();
-      else if (action === "manual" && next.request?.status === "pending")
+      else if (submitting && next.request?.status === "pending") {
+        try {
+          await server.notifyAccess(next.request.id, user.id);
+          const latest = await read();
+          if (!active.current) return;
+          setStatus(latest);
+          if (latest.has_access) onApproved();
+        } catch {
+          if (active.current) setError("The request was saved. Check approval status before retrying the owner notification.");
+        }
+      } else if (action === "manual" && next.request?.status === "pending")
         setCheckReceipt("Status checked. Your request is still awaiting owner approval.");
-    } catch (e) {
-      if (active.current) setError(action === "manual"
+      else if (!next.request && submitting)
+        setError("Your request wasn’t saved. Check your details and try again.");
+    } catch {
+      if (!active.current) return;
+      setUnconfirmed(true);
+      setError(action === "manual"
         ? "We couldn’t check your approval status. Try again. If this continues, contact the team owner."
-        : entryError(e));
+        : "Submission unconfirmed. Check approval status before retrying.");
     } finally {
       gate.current = false;
       if (active.current) setBusy(false);
@@ -149,14 +159,15 @@ export function PendingAccess({
     setBusy(true);
     setError("");
     try {
-      await server.notifyAccess(status.request.id);
-      const next = await server.admission();
+      await server.notifyAccess(status.request.id, user.id);
+      const next = await server.admission(undefined, user.id);
       if (active.current) setStatus(next);
     } catch {
-      if (active.current)
-        setError(
-          "Notification could not be confirmed. Your request remains saved. Check approval status before retrying; an uncertain email needs owner review.",
-        );
+      if (active.current) {
+        setUnconfirmed(true);
+        setCheckReceipt("");
+        setError("Notification could not be confirmed. Check approval status before retrying.");
+      }
     } finally {
       gate.current = false;
       if (active.current) setBusy(false);
@@ -191,7 +202,7 @@ export function PendingAccess({
       window.removeEventListener("focus", refresh);
     };
   }, [server, user.id, status.request?.status]);
-  const request = status.request;
+  const request = unconfirmed ? null : status.request;
   const receiptKey = preference + ":received:" + request?.id;
   const [dismissed, setDismissed] = useState("");
   const closeReceipt = () => { rememberPreference(receiptKey, "seen"); setDismissed(receiptKey); };
@@ -267,6 +278,8 @@ export function PendingAccess({
             void check("submit");
           }}
         >
+          {!busy && !unconfirmed && user.email_confirmed_at &&
+            <p>No request saved yet. Confirm your name and role below.</p>}
           <fieldset
             className="entry-fields"
             disabled={busy || !user.email_confirmed_at}

@@ -431,12 +431,13 @@ export class CoreServer {
     path: string,
     body: Record<string, unknown>,
     write: boolean,
+    expectedUser?: string,
   ) {
     const config = publicConfiguration(this.namespace, this.publicKey),
       epoch = this.epoch;
     const local = await this.client.auth.getSession(),
       session = local.data.session;
-    if (local.error || !session) throw new ServerError("401");
+    if (local.error || !session || (expectedUser && session.user.id !== expectedUser)) throw new ServerError("401");
     const verified = await this.client.auth.getUser(session.access_token);
     if (
       verified.error ||
@@ -482,7 +483,7 @@ export class CoreServer {
       );
     return result;
   }
-  async admission(details?: Applicant): Promise<SignupStatus> {
+  async admission(details?: Applicant, expectedUser?: string): Promise<SignupStatus> {
     const result = await this.accountRequest(
       "/rest/v1/rpc/" + (details ? "web_request_access" : "web_signup_status"),
       details
@@ -492,7 +493,7 @@ export class CoreServer {
             p_requested_role: details.requested_role,
           }
         : {},
-      !!details,
+      !!details, expectedUser,
     );
     if (
       typeof result?.has_access !== "boolean" ||
@@ -507,7 +508,7 @@ export class CoreServer {
       throw new ServerError("response", !!details);
     return result;
   }
-  async notifyAccess(requestID: string): Promise<string> {
+  async notifyAccess(requestID: string, expectedUser?: string): Promise<string> {
     if (
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         requestID,
@@ -517,7 +518,7 @@ export class CoreServer {
     const result = await this.accountRequest(
       "/functions/v1/teamstats-access-notice",
       { request_id: requestID },
-      true,
+      true, expectedUser,
     );
     if (
       ![

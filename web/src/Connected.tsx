@@ -328,7 +328,7 @@ export function Connected({
         return;
       }
       const u = await server.identity();
-      const status = await server.admission();
+      const status = await server.admission(undefined, u.id);
       if (g !== generation.current) return;
       setAdmission(status);
       if (!status.has_access) {
@@ -336,9 +336,7 @@ export function Connected({
         setUser(u);
         setTeams([]);
         setTeam("");
-        setMessage(
-          "Email verified. Team access requires the owner's approval.",
-        );
+        setMessage("");
         return;
       }
       const rows = await server.rows<Team>("teams", "id,name");
@@ -625,7 +623,7 @@ export function Connected({
       <section className="sign-in-page" aria-label="TeamStats account access">
         {emailPopup && ((authMode === "signup" && verificationSent) || authMode === "resetSent") && <ReceiptDialog icon="✉" title="Check your email" onClose={() => setEmailPopup(false)}>
           <p>{authMode === "signup" ? <>Verification link requested for <strong>{email.trim()}</strong>.</> : "If this address has an account, check your inbox or spam folder for the reset link."}</p>
-          {authMode === "signup" && <p>Open the link in your inbox or spam folder to send your team access request. Keep using this email address.</p>}
+          {authMode === "signup" && <p>Verify your email, then return to TeamStats. Look for “Team access request received”. Check your spam folder for the link.</p>}
           <div className="actions"><DialogBack className="primary">Got it</DialogBack></div>
         </ReceiptDialog>}
         <div className="sign-in-form">
@@ -644,7 +642,7 @@ export function Connected({
           </h1>
           {recovering && <p>Choose a new TeamStats password for <strong>{email}</strong>.</p>}
           {authMode === "signup" && !verificationSent && (
-            <p>After you tap Create account, check your inbox or spam folder for a verification link. Open it to send your team access request to the owner.</p>
+            <p>After you tap Create account, check your inbox or spam folder for a verification link. Verify your email, then return to TeamStats. Look for “Team access request received”.</p>
           )}
           {!client || (!emailEnabled && !googleEnabled && !recovering) ? (
             <Empty title="Team sign-in is not ready">

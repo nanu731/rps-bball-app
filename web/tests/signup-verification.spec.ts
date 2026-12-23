@@ -232,3 +232,63 @@ test("a throttled password reset gives a next step and survives refresh", async 
   await expect(page.getByRole("status")).toContainText("If this email has an account");
   expect(requests).toBe(2);
 });
+
+for (const mode of ["missing details", "lost response", "unconfirmed read", "account switch"]) {
+  test("verified signup checks the saved request before displaying approval · " + mode, async ({ page }) => {
+    const api = process.env.TEAMSTATS_SIGNUP_TEST_API || "http://127.0.0.1:59996";
+    const details = { first_name: "Test", last_name: "Only", requested_role: "coach" };
+    const user = { id: "synthetic-signup", email: "coach@example.invalid", aud: "authenticated",
+      role: "authenticated", email_confirmed_at: "2037-01-01", user_metadata: mode === "missing details" ? {} : details };
+    const pending = { ...details, id: "10000000-0000-4000-a000-000000000001", revision: 1, status: "pending", notification: "disabled" };
+    await page.addInitScript(({api, user}) => {
+      localStorage.setItem("teamstats-web-public-config", JSON.stringify({url: api, key: "sb_publishable_test_only_signup_fixture"}));
+      localStorage.setItem("teamstats-web-auth:" + api, JSON.stringify({access_token: "TEST_ONLY", refresh_token: "TEST_ONLY",
+        expires_at: Date.now()/1000 + 3600, user}));
+    }, {api,user});
+    let writes = 0, saved = false, checks = 0, failRead = mode === "unconfirmed read";
+    await page.route(api + "/**", async route => {
+      const headers = {"access-control-allow-origin":"*", "access-control-allow-headers":"*"};
+      if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});
+      const name = new URL(route.request().url()).pathname.split("/").pop();
+      const reply = (json: unknown) => route.fulfill({headers,json});
+      if (name === "user") return reply(mode === "account switch" && checks > 1 ? {...user,id:"different"} : user);
+      if (name === "web_signup_status") {
+        checks++;
+        if (failRead && writes) return route.abort();
+        return reply({has_access:false,configured:true,request:saved ? pending : null});
+      }
+      if (name === "web_request_access") {
+        writes++;
+        expect(route.request().postDataJSON()).toMatchObject({p_first_name:"Test",p_last_name:"Only",p_requested_role:"coach"});
+        saved = mode !== "missing details" || writes > 1;
+        if (mode === "lost response") return route.abort();
+        return reply({has_access:false,configured:true,request:pending});
+      }
+      if (name === "teamstats-access-notice") return reply({state:"disabled"});
+      return route.abort();
+    });
+    await page.goto("/");
+    const submit = page.getByRole("button",{name:"Send access request"});
+    const receipt = page.getByRole("dialog",{name:"Team access request received"});
+    if (mode === "missing details") {
+      await expect(page.getByText(/No request saved yet/)).toBeVisible();
+      expect(writes).toBe(0);
+      await page.getByLabel("First name").fill("Test");
+      await page.getByLabel("Last name").fill("Only");
+      await page.getByLabel("Requested role").selectOption("coach");
+      await submit.click();
+      await expect(page.getByText(/wasn’t saved/)).toBeVisible();
+      await expect(receipt).toHaveCount(0);
+      await submit.click();
+    }
+    if (failRead || mode === "account switch") {
+      await expect(page.getByText(/Submission unconfirmed/)).toBeVisible();
+      await expect(receipt).toHaveCount(0);
+      if (mode === "account switch") { expect(writes).toBe(0); return; }
+      failRead = false;
+      await page.getByRole("button",{name:"Check approval status"}).click();
+    }
+    await expect(receipt).toBeVisible();
+    expect(writes).toBe(mode === "missing details" ? 2 : 1);
+  });
+}
