@@ -144,7 +144,7 @@ test("uncertain owner email requires explicit recovery; authenticated review lin
   await row
     .getByRole("button", { name: "Allow notification retry", exact: true })
     .click();
-  await expect(section.getByRole("status")).toContainText("Notification accepted by the mail server");
+  await expect(section.getByRole("status")).toContainText("Email sent. Delivery hasn’t been confirmed.");
   expect(messages().length).toBe(2);
   expect((await status()).has_access).toBe(false);
   const evidence = process.env.TEAMSTATS_EVIDENCE;

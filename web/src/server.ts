@@ -127,7 +127,7 @@ export class ServerError extends Error {
         : code === "PT409" || code === "409"
           ? "This was changed elsewhere. Reload the saved version before continuing."
           : code === "PT503"
-            ? "Owner approval requests are not configured yet. Your verified account is retained; ask the owner to finish setup."
+            ? "Access requests are unavailable. Contact the team owner and check back later."
             : code === "22023"
               ? "These entries could not be accepted. Check the numbers and required confirmations."
               : code === "42883" || code === "PGRST202"

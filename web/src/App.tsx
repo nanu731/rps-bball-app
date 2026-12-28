@@ -440,7 +440,7 @@ export default function App() {
             <p className="demo-note muted">
               {tabletPreview
                 ? "Sample practice and game. Saved entries stay in this tab."
-                : "TEST ONLY sample data. Demo entries stay separate from your drafts and team."}
+                : "Demo entries stay separate from your drafts and team."}
             </p>
           )}
           {loadError && screen !== "Shared team" ? (
@@ -850,7 +850,7 @@ export default function App() {
           )}
         </main>
       </div>
-      <footer className="app-footer">{isProductionSite() ? "TeamStats" : "TeamStats · Test version"}</footer>
+      {!isProductionSite() && <footer className="app-footer">TeamStats · Test version</footer>}
     </div>
   );
 }

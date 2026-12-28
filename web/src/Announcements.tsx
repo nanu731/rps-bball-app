@@ -325,7 +325,6 @@ export function Announcements({
           {posts.length === 0 && !loading && (
             <div className="bulletin-empty">
               <h2>No team announcements yet.</h2>
-              <p>Updates from team staff will appear here.</p>
             </div>
           )}
           {unread.length > 0 && <p className="bulletin-unread" role="status">{unread.length} unread</p>}

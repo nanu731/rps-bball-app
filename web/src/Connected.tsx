@@ -91,7 +91,7 @@ const capabilityLabel = (cap: string) =>
     "stats.review": "Verify after-game stats",
     "stats.publish": "Publish own after-game stats",
     "datasets.reopen": "Allow stat corrections",
-    "roster.manage": "Legacy roster grant",
+    "roster.manage": "Previous roster permission",
     "members.manage": "Manage members",
     "sessions.manage": "Plan sessions and assign recorders",
     "sessions.record": "Record assigned sessions",
@@ -298,7 +298,7 @@ export function Connected({
     } catch {
       setCheckingSession(false);
       setError(
-        "The team connection could not be opened. Ask the team owner to check connection settings.",
+        "We couldn’t connect to your team. Try again later or contact the team owner.",
       );
     }
   }, []);
@@ -642,11 +642,11 @@ export function Connected({
           </h1>
           {recovering && <p>Choose a new TeamStats password for <strong>{email}</strong>.</p>}
           {authMode === "signup" && !verificationSent && (
-            <p>After you tap Create account, check your inbox or spam folder for a verification link. Verify your email, then return to TeamStats. Look for “Team access request received”.</p>
+            <p>Check your inbox or spam folder for a verification link after you create your account.</p>
           )}
           {!client || (!emailEnabled && !googleEnabled && !recovering) ? (
             <Empty title="Team sign-in is not ready">
-              Ask the team owner to finish setting up team sign-in.
+              Try again later or contact the team owner.
             </Empty>
           ) : (
             <>
@@ -946,7 +946,7 @@ export function Connected({
       </p>
     )}
     <div className="account-strip">
-      {!profile && <><strong>Account verified</strong><span>{user.email ?? "Verified account"}</span></>}
+      {!profile && user.email && <span>{user.email}</span>}
       {emailEnabled && <button type="button" disabled={pending} onClick={() => {
         setEmail(user.email ?? "");
         startReset();
@@ -1030,7 +1030,7 @@ export function Connected({
         />
       )}
       {user && team && server && admission?.has_access && approvalNotice === user.id && (
-        <Notice><p role="status">The team server confirmed your access request was approved.</p>
+        <Notice><p role="status">Your team access was approved.</p>
           <button type="button" onClick={() => setApprovalNotice("")}>Dismiss approval notice</button>
         </Notice>
       )}
@@ -1583,7 +1583,9 @@ function SharedTeam({
         const row = requests.find(
           (r) => r.id === adminAttempt.args.p_request_id,
         );
-        description = `Current notification state: ${row?.notification ?? "unavailable"}. Inspect the saved request before another retry.`;
+        description = row?.notification === "sent"
+          ? "Email sent. Delivery hasn’t been confirmed."
+          : "Email delivery is unconfirmed. Check the saved request before retrying.";
       } else if (adminAttempt.name === "team_apply_staff_preset") {
         const grants = await server.rows<{
           capability: string;
@@ -1593,12 +1595,12 @@ function SharedTeam({
           user_id: String(adminAttempt.args.p_user_id),
         });
         description =
-          "Recorded permission assignments: " +
+          "Saved permissions: " +
           (grants
             .filter((g) => !g.revoked_at)
             .map((g) => capabilityLabel(g.capability))
             .join(", ") || "none") +
-          ". These records alone do not confirm current access or the earlier change.";
+          ". Check current access before making another change.";
       } else if (adminAttempt.name === "team_save_roster") {
         const list = await server.rows<{
           display_name: string;
@@ -2098,7 +2100,6 @@ function SharedTeam({
                       "stats.review",
                       "stats.publish",
                       "datasets.reopen",
-                      "roster.manage",
                       "members.manage",
                       "sessions.manage",
                       "sessions.record",
@@ -2608,7 +2609,7 @@ function SharedGame({
   const recordingBox = view === "Draft entry" && kind === "box_scores" && editing && boxAllowed &&
     access.can_propose_stats && (directSave || editing.status === "draft") && (dirty || !boxFinished);
   const [tracking,setTracking]=useState(false)
-  const exitMessage = tracking ? "Leave plus/minus? Only confirmed substitutions are saved." : recordingBox ? (dirty && bufferFailed ? "These entries are only in memory. Save or download them before leaving." :
+  const exitMessage = tracking ? "Leave plus/minus? Only confirmed substitutions are saved." : recordingBox ? (dirty && bufferFailed ? "These entries have no backup. Save or download them before leaving." :
     uncertain ? "Your save is unconfirmed. Return to this game to check its status." :
     busy ? "Team stats are updating. Return to this game to check what saved." :
     dirty ? "Your changes are backed up in this tab. Return to this box score here to continue." :
@@ -3736,11 +3737,7 @@ function SharedGame({
                         </section>
                       );
                     })()
-                  ) : (
-                    <p>
-                      First submission — no earlier published stats to compare.
-                    </p>
-                  )}
+                  ) : null}
                   <ManualSummary
                     manual={decodeManual([v], game.id)}
                     players={labelsFor(v)}

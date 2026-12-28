@@ -141,8 +141,9 @@ test("actual verified signup, owner-confirmed role admission, recovery and accou
   await receipt.getByRole("button", { name: "Got it", exact: true }).click();
   const pendingAccount = page.locator(".account-details > summary");
   await expect(pendingAccount).toContainText("verified");
-  if (!await page.getByText("Account verified", { exact: true }).isVisible()) await pendingAccount.click();
-  await expect(page.getByText("Account verified", { exact: true })).toBeVisible();
+  const pendingEmail = page.locator(".account-strip").getByText(email, { exact: true });
+  if (!await pendingEmail.isVisible()) await pendingAccount.click();
+  await expect(pendingEmail).toBeVisible();
   await expect(
     page.locator(".pending-access > .section-heading").getByRole("heading", {
       name: "Team access request received",

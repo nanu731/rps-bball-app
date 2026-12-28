@@ -58,8 +58,7 @@ export function ApplicantFields({
         </select>
       </label>
       <p className="muted">
-        The owner confirms or changes this role before granting team access.
-        Coaches and managers have the same plan and statistics tools.
+        The team owner reviews your role before granting access.
       </p>
     </>
   );
@@ -228,11 +227,7 @@ export function PendingAccess({
           Check approval status
         </button>
       </div>
-      <p>
-        {user.email_confirmed_at
-          ? "Your email is verified."
-          : "Verify an email address before requesting team access."}{" "}
-      </p>
+      {!user.email_confirmed_at && <p>Verify your email before requesting team access.</p>}
       <details><summary>Get help with team approval</summary>
         <p>Contact your coach or the team owner privately. Share only the email address you verified and your requested role. Keep passwords, codes and sign-in links private.</p>
       </details>
@@ -248,28 +243,20 @@ export function PendingAccess({
             {request.status === "pending"
               ? "You’re awaiting owner approval. Use this same account to check back."
               : request.status === "declined"
-                ? "The owner declined this access request. No team access was granted. Contact the owner about the decision; submitting another role does not change it."
-                : "Your current server-confirmed access does not open the team. Contact the owner; submitting a different role will not restore access."}
+                ? "Contact the team owner about this decision. Choosing another role won’t change it."
+                : "Contact the team owner to restore your access. Choosing another role won’t restore it."}
           </p>
-          {request.status === "pending" && <details>
-            <summary>About the owner email</summary>
-            <p>{request.notification === "sent"
-              ? "An email was sent to the owner."
-              : "Your request is saved. The owner can review it even if the email does not arrive."}</p>
           {request.status === "pending" &&
             request.notification_error !== "disabled" && request.notification_error !== "configuration" &&
-            !["disabled", "sent", "sending", "manual_review"].includes(
-              request.notification ?? "",
-            ) && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void notify()}
-              >
-                Retry owner notification
-              </button>
+            ["pending", "retry"].includes(request.notification ?? "") && (
+              <details>
+                <summary>Notify the team owner</summary>
+                <p>Your request is saved. The owner can review it even if the email doesn’t arrive.</p>
+                <button type="button" disabled={busy} onClick={() => void notify()}>
+                  Retry owner notification
+                </button>
+              </details>
             )}
-          </details>}
         </Notice>
       ) : status.configured ? (
         <form
@@ -291,9 +278,8 @@ export function PendingAccess({
           </fieldset>
         </form>
       ) : (
-        <Empty title="Owner approval setup is not ready">
-          Your verified account is retained. Ask the owner to finish configuring
-          access requests, then check again.
+        <Empty title="Access requests are unavailable">
+          Contact the team owner and check back later.
         </Empty>
       )}
       <section
@@ -465,12 +451,10 @@ export function OwnerApplications({
       if (active.current)
         setNoticeMessage(
           state === "sent"
-            ? "Notification accepted by the mail server; inbox delivery is unverified."
+            ? "Email sent. Delivery hasn’t been confirmed."
             : state === "retry_wait"
-              ? "The saved retry deadline has not arrived. Check later."
-              : "Notification status: " +
-                state +
-                ". The saved request can still be reviewed.",
+              ? "Please wait before trying again."
+              : "Email delivery is unconfirmed. You can still review the request.",
         );
     } catch (e) {
       if (active.current)
@@ -492,7 +476,6 @@ export function OwnerApplications({
       aria-label="Owner access requests"
     >
       <div className="section-heading">
-        <p className="muted">Check the applicant’s verified email and role.</p>
         <button type="button" disabled={busy} onClick={() => void load()}>
           {error ? "Retry loading signup requests" : "Refresh signup requests"}
         </button>
@@ -547,9 +530,7 @@ export function OwnerApplications({
                 </label>
               )}
               <p>
-                Coaches and managers receive the same plan/statistics
-                permissions. Player access is read-only. Owner authority is
-                unchanged.
+                Coaches and managers can edit plans and stats. Players can only view them.
               </p>
               <label className="check">
                 <input
@@ -595,7 +576,7 @@ export function OwnerApplications({
                   </div>
                 </ActionDialog>}
               </div>
-              {row.notification !== "sent" && (
+              {["pending", "retry", "manual_review", "sending"].includes(row.notification ?? "") && (
                 <details>
                   <summary>Owner notification</summary>
                   <p>{row.notification_error ? "Email delivery needs attention. The request is saved." :
@@ -607,7 +588,7 @@ export function OwnerApplications({
                   </label>}
                   <button type="button" disabled={row.notification_error === "uncertain" && !acknowledged[row.id]}
                     onClick={() => void notify(row, row.notification === "manual_review")}>
-                    {row.notification === "manual_review" ? "Allow notification retry" : "Check/send owner notification"}
+                    {row.notification === "manual_review" ? "Allow notification retry" : row.notification === "sending" ? "Check email status" : "Check or resend email"}
                   </button>
                 </details>
               )}
@@ -615,15 +596,10 @@ export function OwnerApplications({
           ) : (
             <p>
               {row.confirmed_role
-                ? `Confirmed role: ${row.confirmed_role}. Current permissions remain server-controlled.`
-                : "Request declined. No team permission was granted."}
+                ? `Confirmed role: ${row.confirmed_role}.`
+                : "No access granted."}
             </p>
           )}
-          {row.status !== "pending" && <details>
-            <summary>Owner notification</summary>
-            <p>{row.notification === "sent" ? "The mail server accepted the notification. Inbox delivery is unverified." :
-              row.notification_error ? "Email delivery needs attention." : "Email delivery is pending or unconfirmed."}</p>
-          </details>}
         </article>
       ))}
     </section>

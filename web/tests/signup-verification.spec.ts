@@ -36,7 +36,7 @@ test("verification resend is cooled down and email correction starts a separate 
     await form.getByLabel("Confirm password", { exact: true }).fill("SyntheticTestOnly!2037");
   };
   await fillPasswords();
-  await expect(page.getByText(/After you tap Create account, check your inbox or spam folder/)).toBeVisible();
+  await expect(page.getByText(/Check your inbox or spam folder for a verification link after you create your account/)).toBeVisible();
   const submit = form.getByRole("button", { name: "Create account", exact: true });
   await submit.click();
   await expect(page.getByRole("dialog")).toContainText("spam folder");
@@ -127,6 +127,7 @@ test("a returning signed applicant sees server-confirmed approval without return
   await page.getByRole("dialog").getByRole("button",{name:"Got it"}).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Team access request received" })).toBeVisible();
+  await expect(page.getByText(/About the owner email|Notify the team owner/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry owner notification" })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /Show my approval notice/ })).toHaveCount(0);
   await expect(page.getByText(/You’re awaiting owner approval/)).toBeVisible();
@@ -149,7 +150,7 @@ test("a returning signed applicant sees server-confirmed approval without return
     }).observe(document.body, { childList: true, subtree: true });
     window.dispatchEvent(new Event("focus"));
   });
-  await expect(page.getByText("The team server confirmed your access request was approved.")).toBeVisible();
+  await expect(page.getByText("Your team access was approved.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to TeamStats" })).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-sign-in-flash", "no");
