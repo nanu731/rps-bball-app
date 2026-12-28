@@ -78,6 +78,10 @@ test("the printed scorebook contains only the selected published game or season"
         snapshot_id: "test-published-chart", players: [], events: [
           { id: "court", kind: "shot", team: "ours", playerID: player, made: false, value: 2, x: .4, y: .6 },
           { id: "line", kind: "freeThrow", team: "ours", playerID: player, made: true, value: 1 },
+          { id: "missing", kind: "event", team: "opponent", period: "Q1", values: { count: "" },
+            template: { id: "deflections", name: "Deflections", definition: "Touches on passes", kind: "count", version: 1 } },
+          { id: "zero", kind: "event", team: "opponent", period: "Q1", values: { count: "0" },
+            template: { id: "charges", name: "Charges", definition: "Charges drawn", kind: "count", version: 1 } },
           { id: "visitor", kind: "shot", team: "opponent", made: true, value: 2, x: .7, y: .6, period: "Q1" },
           { id: "visitor-miss", kind: "shot", team: "opponent", made: false, value: 3, x: .7, y: .6, period: "Q3" },
           { id: "visitor-near", kind: "shot", team: "opponent", made: true, value: 2, x: .705, y: .6 },
@@ -120,7 +124,12 @@ test("the printed scorebook contains only the selected published game or season"
     .toHaveText("TEST ONLY updated opponent · 2037-01-02");
   const jump = page.getByRole("link", { name: "View shot chart", exact: true });
   await expect(page.locator(".published-court figcaption")).toContainText("0 of 1 field goals made");
+  await expect(page.getByRole("heading", { name: "Other recorded game stats" })).toHaveCount(0);
   await page.getByRole("button", { name: "Opponent", exact: true }).click();
+  await page.getByText("Deflections · 1 entry", {exact:true}).click();
+  await expect(page.getByText("Total unavailable", {exact:false})).toBeVisible();
+  await page.getByText("Charges · 1 entry", {exact:true}).click();
+  await expect(page.getByText("Total: 0", {exact:false})).toBeVisible();
   const spot = page.getByRole("button", { name: "2 shots at this location" });
   await spot.focus();
   await spot.press("Enter");

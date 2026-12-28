@@ -573,9 +573,7 @@ export function Results({
             {hasPossessions ? (
               <>
                 <p>
-                  Each team’s entered records are independent. These counts do
-                  not establish complete game coverage or chronological
-                  alignment between teams.
+                  Each team’s possessions are recorded separately and may cover different parts of the game.
                 </p>
                 {(["ours", "opponent"] as const).map((team) => {
                   const p = totals.possessions[team];
@@ -657,9 +655,8 @@ export function Results({
                   (charts.missing.length > 0 ||
                     charts.ambiguous.length > 0) && (
                     <Notice>
-                      {charts.missing.length} games have no included published
-                      chart. {charts.ambiguous.length} games need an explicit
-                      chart choice and are excluded until selected.
+                      {charts.missing.length > 0 && <>{charts.missing.length} {charts.missing.length === 1 ? "game has" : "games have"} no chart included. </>}
+                      {charts.ambiguous.length > 0 && <>Choose one chart per game below to include games with multiple charts.</>}
                     </Notice>
                   )}
                 {data.games
@@ -728,33 +725,28 @@ export function Results({
                         } · {e.period}{e.clock != null && `, ${e.clock} seconds remaining`}
                       </li>)}</ol>
                     </details>}
-                    <h4>Other recorded game stats</h4>
-                    <p>
-                      Only selected published charts are included. Rules and
-                      versions stay separate; event times and game-clock
-                      readings are not summed.
-                    </p>
-                    {!eventGroups.length && (
-                      <p>No other events recorded in these selected charts.</p>
-                    )}
+                    {eventGroups.length > 0 && <h4>Other recorded game stats</h4>}
                     {eventGroups.map((group) => (
                       <details
                         key={group.template.id + ":" + group.template.version}
                       >
                         <summary>
-                          {group.template.name} · rule {group.template.version}{" "}
-                          · {group.events.length} observations
+                          {group.template.name}
+                          {eventGroups.some(other => other !== group && other.template.name === group.template.name) &&
+                            ` · Rule ${group.template.version}`} · {group.events.length} {group.events.length === 1 ? "entry" : "entries"}
                         </summary>
                         <p>{group.template.definition}</p>
-                        {group.total && (
+                        {group.total && (group.total.missing === group.events.length ? (
+                          <p>Total unavailable. All entries are incomplete.</p>
+                        ) : (
                           <p>
                             {group.template.kind === "count"
-                              ? `${group.total.made} entered count`
-                              : `${group.total.made} makes / ${group.total.attempts} paired attempts${group.total.attempts ? ` · ${((100 * group.total.made) / group.total.attempts).toFixed(1)}%` : " · Percentage unavailable"}`}{" "}
-                            · {group.total.missing} incomplete observations.
-                            Entered-data subtotal; coverage may be incomplete.
+                              ? `Total: ${group.total.made}`
+                              : `${group.total.made} of ${group.total.attempts} made${group.total.attempts ? ` · ${((100 * group.total.made) / group.total.attempts).toFixed(1)}%` : " · Percentage unavailable"}`}{" "}
+                            {group.total.missing > 0 && `· ${group.total.missing} incomplete`}
+                            {" "}· Totals may be partial.
                           </p>
-                        )}
+                        ))}
                         <ol>
                           {group.events.map((event) => (
                             <li key={event.id}>

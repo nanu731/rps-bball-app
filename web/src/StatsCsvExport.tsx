@@ -62,6 +62,6 @@ export function StatsCsvExport({ server, team, scope, includedGameIds, roster, p
       <button type="button" disabled={busy} onClick={() => void exportCsv()}>{busy ? "Preparing CSV…" : "Download stats (CSV)"}</button>
     </div>}
     {error && <Notice error>{error} <button type="button" onClick={() => checkAgain(n => n + 1)}>Check export access</button></Notice>}
-    {allowed && <p className="muted">Exports include game rows and labeled totals. Blank values are unavailable. Keep downloaded team records private.</p>}
+    {allowed && <p className="muted">Blank cells indicate unavailable values. Keep downloaded team records private.</p>}
   </>;
 }
