@@ -1,3 +1,4 @@
+import { loadResults } from "./load-results.ts";
 import { PlusStats } from "./PlusStats.tsx";
 import type { Tracking } from "./plus-minus.ts";
 import { usePageValue, PageSkeleton } from "./PageMemory.tsx";
@@ -12,7 +13,7 @@ import { ReportCourt } from "./ReportCourt.tsx";
 import { entryError, GAME_TYPES, type Player } from "./domain.ts";
 import { GameBoxScore } from "./GameBoxScore.tsx";
 import {
-  finishedStatResults, publishedBoxRows, gamePoints,
+  publishedBoxRows, gamePoints,
   selectedCharts, selectResultGames,
   summarizeResults,
   type Results,
@@ -255,39 +256,12 @@ export function Stats({
     async function load() {
       setError("");
       try {
-        const result: Results = { games: [], versions: [], charts: [] };
-        const gameIds = new Set(games.map((g) => g.id));
-        async function read(gameId: string) {
-          const part = await server.command<Results>(team, "web_results", {
-            p_game_id: gameId,
-            p_season_id: null,
-          });
-          if (
-            !Array.isArray(part.games) ||
-            !Array.isArray(part.versions) ||
-            !Array.isArray(part.charts) ||
-            part.games.some(
-              (g) => !gameIds.has(g.id) || g.id !== gameId,
-            ) ||
-            part.charts.some((c) => !part.games.some((g) => g.id === c.game_id))
-          ) {
-            throw Error("These results could not be matched to this team.");
-          }
-          return finishedStatResults(part);
-        }
+        const gameIds = new Set(games.map(g => g.id));
         const ids = selection.startsWith("game:")
           ? [selection.slice(5)]
           : [...(includedGameIds ?? gameIds)];
-        for (let i = 0; current && i < ids.length; i += 4) {
-          const batch = await Promise.all(
-            ids.slice(i, i + 4).map((id) => read(id)),
-          );
-          for (const part of batch) {
-            result.games.push(...part.games);
-            result.versions.push(...part.versions);
-            result.charts.push(...part.charts);
-          }
-        }
+        if (ids.some(id => !gameIds.has(id))) throw Error("This game is no longer available.");
+        const result = await loadResults(server, team, ids, () => current);
         if (!current) return;
         summarizeResults(result);
         setData(includedGameIds ? selectResultGames(result, includedGameIds) : result);
