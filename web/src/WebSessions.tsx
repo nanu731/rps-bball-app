@@ -1246,7 +1246,7 @@ export function WebSessions({
               <div className={chartGame ? "session-banner" : "practice-date-heading"}>
                 <div>
                   <h2>{chartGame ? current!.title : practiceDate(current!.session_date)}</h2>
-                  {chartGame && <p>{current!.session_date} · {current!.kind}</p>}
+                  {chartGame && <p>{current!.session_date}</p>}
                 </div>
                 {current!.accepted_snapshot_id && <span>Shared with team</span>}
               </div>
@@ -1254,7 +1254,7 @@ export function WebSessions({
                 <details>
                   <summary>Pregame setup</summary>
                   <ul>
-                    <li>{withClock?.players.length ? `${withClock.players.length} players in this roster snapshot` : "No players in this session roster"}</li>
+                    <li>{withClock?.players.length ? `Game roster · ${withClock.players.length}` : "No players on the game roster"}</li>
                     <li>{canRecord ? "You are the assigned recorder" : "Confirm the recorder assignment"}</li>
                     <li>{shareOnSave ? "Saving makes your changes visible to the team." : "Your saves are visible to staff."}</li>
                   </ul>
@@ -1416,7 +1416,7 @@ export function WebSessions({
                               saveStatus={courtStatus && (
                                 <div className="capture-save" id="chart-save-status" ref={recoveryStatus} tabIndex={-1}>
                                   {recovery || <p role="status">{receipt || (dirty ? "Unsaved changes" : "Team entries loaded")}</p>}
-                                  {lastSaved && <small>Last saved version · <time dateTime={lastSaved}>
+                                  {lastSaved && <small>Last saved · <time dateTime={lastSaved}>
                                     {new Date(lastSaved).toLocaleTimeString()}
                                   </time></small>}
                                 </div>
@@ -1440,7 +1440,7 @@ export function WebSessions({
                       </>
                       <div className="shared-save">
                         {!courtStatus && reply.document?.session.savedAt && Number.isFinite(Date.parse(reply.document.session.savedAt)) &&
-                          <small>Last saved version · <time dateTime={reply.document.session.savedAt}>
+                          <small>Last saved · <time dateTime={reply.document.session.savedAt}>
                             {new Date(reply.document.session.savedAt).toLocaleTimeString()}
                           </time></small>}
                         <span>

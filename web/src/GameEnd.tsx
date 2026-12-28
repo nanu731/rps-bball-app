@@ -252,7 +252,7 @@ function GameEndPanel({
       {review && role && (
         <ActionDialog title="Confirm end game" onClose={() => { if (!busy) close(); }}>
           <h3>Finish your {roleTitle[role].toLowerCase()}?</h3>
-          <p>Your saved version will be available in the coach report.</p>
+          <p>The coach report will show your saved stats.</p>
           {review.zero_player_ids.length > 0 && (
             <p>
               Confirm participation for each player with no recorded stats.

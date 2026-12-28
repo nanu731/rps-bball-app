@@ -198,10 +198,10 @@ test("game court provisional selection, explicit value, FT, correction Undo and 
   await expect(
     page.getByRole("status").filter({hasText:"Undid TEST ONLY Player A · free throw miss · Quarter 1 · Saved in this browser"}),
   ).toBeVisible();
-  await expect(page.getByText("Quarter 1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("strong").filter({ hasText: /^Quarter 1$/ })).toBeVisible();
   await page.getByRole("button", { name: "Next quarter" }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByText("Quarter 1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("strong").filter({ hasText: /^Quarter 1$/ })).toBeVisible();
   for (const next of ["Quarter 2", "Quarter 3", "Quarter 4"]) {
     await page.getByRole("button", { name: "Next quarter" }).click();
     await page.getByRole("button", { name: "Confirm quarter change" }).click();

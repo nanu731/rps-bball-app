@@ -911,7 +911,7 @@ test("an assigned game recorder can switch among four historical rule types", as
   });
   const select = async (type: string) =>
     chooser.selectOption({
-      label: "TEST ONLY " + type + " · rule 1",
+      label: "TEST ONLY " + type,
     });
   const add = async () => {
     await recorder

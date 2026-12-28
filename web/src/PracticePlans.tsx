@@ -172,7 +172,7 @@ export function PracticePlans({
             (!value.teamSave?.operation || !Number.isSafeInteger(value.teamSave.revision)))
         )
           throw Error(
-            "Unreadable upload recovery details. Keep this tab and the original PDF, then ask the team owner for help.",
+            "We couldn’t recover your upload. Keep this tab and the original PDF, then ask the team owner for help.",
           );
         setUpload(value);
       }
@@ -180,7 +180,7 @@ export function PracticePlans({
         const value = JSON.parse(s);
         if (!value.operation || !Number.isSafeInteger(value.revision))
           throw Error(
-            "Unreadable plan-sharing recovery details. Keep this tab and ask for help.",
+            "We couldn’t recover your plan. Keep this tab and ask for help.",
           );
         setShare(value);
       }
@@ -225,7 +225,7 @@ export function PracticePlans({
       )
     )
       throw Error(
-        "Private PDF delivery is not configured for this team. The plan builder remains available.",
+        "Team PDFs are unavailable. You can still edit the practice plan.",
       );
     return target.href.replace(/\/$/, "");
   };
@@ -274,20 +274,20 @@ export function PracticePlans({
           // The worker confirmed absence; retain its reservation/history, release only this browser marker.
           remember("upload", null);
           throw Error(
-            "This upload is confirmed absent. Keep the original PDF and start a new upload.",
+            "The PDF wasn’t uploaded. Keep the original file.",
           );
         }
         throw Error(
           response.status === 429
             ? "Too many file requests. Wait before checking this upload again."
-            : "The private file service could not finish. Keep the original PDF and check upload status before trying another upload.",
+            : "We couldn’t confirm the upload. Keep the original PDF and check its status before trying again.",
         );
       }
       return { response, bytes };
     } catch (e) {
       if (e instanceof TypeError)
         throw Error(
-          "The private file service could not finish. Keep the original PDF and check upload status before trying another upload.",
+          "We couldn’t confirm the upload. Keep the original PDF and check its status before trying again.",
         );
       throw e;
     } finally {
@@ -339,7 +339,7 @@ export function PracticePlans({
   const finishUpload = async (ticket: Upload, saved: FileVersion) => {
     if (saved.id !== ticket.version || saved.status !== "ready" || saved.byte_count !== ticket.bytes ||
         !/^[a-f0-9]{64}$/.test(saved.sha256 ?? ""))
-      throw Error("PDF validation could not be confirmed. Check upload status.");
+      throw Error("We couldn’t verify the PDF. Check the upload status.");
     if (!active.current) return;
     setReady(saved);
     setFile(null);
@@ -380,7 +380,7 @@ export function PracticePlans({
         (file.type && file.type !== "application/pdf")
       )
         throw Error(
-          "Choose a PDF no larger than 5 MB. The server checks its contents before it can be shared.",
+          "Choose a PDF no larger than 5 MB.",
         );
       const resources = await server.rows<{
         id: string;
@@ -420,7 +420,7 @@ export function PracticePlans({
         );
         if (versions.length !== 1)
           throw Error(
-            "The upload reservation could not be found. Check again before starting a new upload.",
+            "We couldn’t find this upload. Check its status again before starting over.",
           );
         ticket = { ...upload, version: versions[0].id };
         remember("upload", ticket);
@@ -461,7 +461,7 @@ export function PracticePlans({
         result.response.headers.get("X-TeamStats-SHA256") !== digest
       )
         throw Error(
-          "The PDF did not match its saved receipt. It was not opened.",
+          "We couldn’t verify this PDF, so it wasn’t opened.",
         );
       if (!active.current || epoch !== server.epoch) return;
       previewRef.current = URL.createObjectURL(
@@ -606,7 +606,6 @@ export function PracticePlans({
           )}
           <details>
             <summary>Upload a practice plan PDF</summary>
-            <p>Choose a PDF up to 5 MB. Once checked, it will open from this practice for the team.</p>
             <label className="field">
               PDF plan title
               <input
@@ -637,8 +636,7 @@ export function PracticePlans({
             </button>
             {upload && (
               <Notice>
-                Upload outcome is not confirmed. Keep the original PDF; the
-                selected file itself is not backed up here.
+                Upload unconfirmed. Keep the original PDF. This tab has no backup.
                 {!upload.version && (
                   <button
                     type="button"
@@ -651,7 +649,7 @@ export function PracticePlans({
                       })
                     }
                   >
-                    Retry same upload reservation
+                    Retry upload setup
                   </button>
                 )}
                 <button type="button" disabled={busy || sessionBlocked} onClick={reconcile}>
@@ -672,20 +670,20 @@ export function PracticePlans({
                         versions[0].status !== "failed"
                       )
                         throw Error(
-                          "The previous upload is not confirmed failed. Check its status first.",
+                          "Check the upload status before starting over.",
                         );
                       remember("upload", null);
                       setReady(null);
                     })
                   }
                 >
-                  Start another upload after confirmed failure
+                  Start over if the upload failed
                 </button>
               </Notice>
             )}
             {ready && fileDrafts.every((v) => v.id !== ready.id) && (
               <Notice>
-                PDF uploaded and validated. It is not shared yet.
+                PDF uploaded. Save it to share with the team.
                 <button
                   type="button"
                   disabled={busy || sessionBlocked || !!upload || !!share}

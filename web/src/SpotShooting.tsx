@@ -496,11 +496,7 @@ export function SpotShooting({
           <div>
             {ranked === null && <fieldset>
               <legend>Who’s shooting at this hoop?</legend>
-              <p>
-                {round
-                  ? "New players join the end of the shooting order."
-                  : "Select the players at this hoop."}
-              </p>
+              {!!round && <p>New players join the end of the shooting order.</p>}
               <div className="spot-picker">
                 {s.players.map((p) => (
                   <label key={p.id}>

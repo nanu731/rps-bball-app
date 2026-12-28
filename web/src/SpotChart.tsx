@@ -120,8 +120,7 @@ export function SpotChart({
         <strong>O</strong> Make　<strong>X</strong> Miss
       </p>
       <p className="muted">
-        Each mark is one attempt at the named spot. Positions inside a circle
-        are spaced for readability.
+        Each mark shows the shooting spot, not the exact location.
       </p>
       <Scroller label={name + " shot chart court"}>
         <svg

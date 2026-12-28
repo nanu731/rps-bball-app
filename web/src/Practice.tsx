@@ -750,14 +750,11 @@ function PracticeEditor({
                                   `${k === "made" ? "Makes" : k === "attempts" ? "Attempts" : o.template.kind === "timed" ? "Time (seconds)" : "Count"}: ${shown(v)}`,
                               )
                               .join(" / ")}{" "}
-                            · {o.note}
+                            {o.note && `· ${o.note}`}
                           </small>
                           <details>
                             <summary>Rule used</summary>
-                            <p>
-                              {o.template.definition} · Rule version{" "}
-                              {o.template.version}
-                            </p>
+                            <p>{o.template.definition}</p>
                           </details>
                         </div>
                         <button
@@ -820,9 +817,7 @@ function PracticeEditor({
               </select>
             </label>
           </div>
-          <Notice>
-            {provenance} Percentages use the makes and attempts entered.
-          </Notice>
+          <Notice>{provenance}</Notice>
           {dailyRun && !historicalOnly && (
             <SpotShooting key={dailyRun.scope} session={s} playerFilter={resultPlayer}
               startRun={dailyRun.run} occurrence={dailyRun.drill} />
@@ -874,11 +869,8 @@ function PracticeEditor({
               </table>
             </Scroller>
           )}
-          {(!historicalOnly || resultObservations.length > 0) && <h3>Other activity results</h3>}
-          {resultObservations.length === 0 ? (
-            historicalOnly ? null : <p className="muted">No observations entered.</p>
-          ) : (
-            resultObservations.map((o) => (
+          {resultObservations.length > 0 && <h3>Other activity results</h3>}
+          {resultObservations.map((o) => (
               <p key={o.id}>
                 {o.template.name} ·{" "}
                 {s.players.find((p) => p.id === o.playerID)?.name ?? "Team"} ·{" "}
@@ -888,10 +880,9 @@ function PracticeEditor({
                       `${k === "made" ? "Makes" : k === "attempts" ? "Attempts" : o.template.kind === "timed" ? "Time (seconds)" : "Count"}: ${shown(v)}`,
                   )
                   .join(", ")}{" "}
-                · {o.note || "No note"} · Rule used: {o.template.definition}
+                {o.note && `· ${o.note} `}· Rule used: {o.template.definition}
               </p>
-            ))
-          )}
+          ))}
         </>
       )}
     </>

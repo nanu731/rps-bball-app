@@ -258,7 +258,7 @@ test("a conflicting legacy reservation cannot replace its original signed operat
   try {
     const { panel, storageKey } = await openRecovery(page, { ...unresolved, bytes: unresolved.bytes + 1 });
     const conflict = page.waitForResponse(response => response.url().endsWith("/rpc/file_reserve"));
-    await panel.getByRole("button", { name: "Retry same upload reservation" }).click();
+    await panel.getByRole("button", { name: "Retry upload setup" }).click();
     expect((await conflict).status()).toBe(409);
     await expect.poll(() => page.evaluate(key => sessionStorage.getItem(key), storageKey)).toBeNull();
     const response = await fetch(

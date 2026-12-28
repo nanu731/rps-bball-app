@@ -445,7 +445,7 @@ export function CaptureEntry({
             </details>}
             <fieldset className="entry-fields" disabled={blocked}>
               <div className="court-caption">
-                <span>Schematic half court · on the line counts as 2 points</span>
+                <span>On the line counts as 2 points</span>
                 <span>{point ? "Location selected" : "Select a location"}</span>
               </div>
               <details>
@@ -514,7 +514,7 @@ export function CaptureEntry({
                       : templates
                     ).map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.name} · rule {t.version}
+                        {t.name}{templates.some(other => other.id !== t.id && other.name === t.name) && ` · rule ${t.version}`}
                       </option>
                     ))}
                   </select>
@@ -623,14 +623,12 @@ export function CaptureEntry({
                       )
                       .join(", ")
                   : ""}{" "}
-                · {e.note || "No note"}{" "}
+                {e.note && `· ${e.note}`}
               </small>
-              {e.template && (
+              {e.template && correct !== e.id && (
                 <details>
                   <summary>Rule used</summary>
-                  <p>
-                    {e.template.definition} · Rule version {e.template.version}
-                  </p>
+                  <p>{e.template.definition}</p>
                 </details>
               )}
             </div>
@@ -806,14 +804,12 @@ export function ShotResults({
         <div>
           <CourtDiagram events={events} team={team} />
           <p className="muted">
-            Schematic locations. Circle = make; cross = miss. Free throws have
-            no location. {shots.length} field-goal attempts and {ft.length}{" "}
+            A circle marks a make and a cross marks a miss. Free throws aren’t plotted. {shots.length} field-goal attempts and {ft.length}{" "}
             free-throw attempts recorded.
           </p>
         </div>
         <div>
           <h3>{points} recorded points</h3>
-          <p className="muted">Recorded attempts only.</p>
           <Scroller label="Recorded-shot totals">
             <table>
               <thead>

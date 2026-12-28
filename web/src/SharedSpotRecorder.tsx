@@ -684,7 +684,7 @@ export function SharedSpotRecorder({
       {shareOnSave && !finishStatus && <p role="status">Hoop status unavailable. <button type="button" disabled={busy} onClick={() => void refresh().catch(e => setNotice(entryError(e), true))}>Check hoop status</button></p>}
       {!deviceID && <p role="alert">Turn on browser storage to record safely on this device.</p>}
       {needsDevice && (!practiceEnded || batch) && <p role="status">{needsAdoption
-        ? <>This hoop started in an older version. Save shots on the original device before choosing this one. <button type="button" onClick={() => setAdopt(binding)}>Use this device</button></>
+        ? <>Save shots on the original device before switching to this one. <button type="button" onClick={() => setAdopt(binding)}>Use this device</button></>
         : deviceError
           ? <>{deviceError} <button type="button" onClick={() => setRetryDevice(n => n + 1)}>Check again</button></>
           : "Checking this device’s hoop…"}
