@@ -42,6 +42,13 @@ for (const [role, width] of [["player", 390], ["player", 820], ["owner", 1180], 
       const request = route.request();
       if (request.method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
       const name = new URL(request.url()).pathname.split("/").at(-1)!;
+      if (name === "web_results_batch") {
+        const ids: string[] = request.postDataJSON().p_game_ids;
+        resultRequests.push(...ids);
+        const parts = ids.map(resultsFor);
+        return route.fulfill({ headers, json: { games: parts.flatMap(p => p.games),
+          versions: parts.flatMap(p => p.versions), charts: parts.flatMap(p => p.charts) } });
+      }
       if (name === "web_results") {
         const gameId = request.postDataJSON().p_game_id;
         resultRequests.push(gameId);

@@ -54,7 +54,7 @@ test("the printed scorebook contains only the selected published game or season"
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
     const name = new URL(route.request().url()).pathname.split("/").at(-1)!;
-    if (name === "web_results" && slowResults) { signalRequest(); await slowResults; }
+    if (name.startsWith("web_results") && slowResults) { signalRequest(); await slowResults; }
     if (name === "team_player_accounts" && failRosterLookup)
       return route.fulfill({ headers, status: 400, json: { code: "PGRST000" } });
     const replies: Record<string, unknown> = {
@@ -88,6 +88,14 @@ test("the printed scorebook contains only the selected published game or season"
         ] }], versions: [{ id: "test-published", game_id: game.id,
         dataset_type: "box_scores", records: [{ playerID: player.toUpperCase(), values: { points: 0, assists: null } }, { playerID: "test-former-player", values: {} }] }] },
     };
+    if (name === "web_results_batch") {
+      expect(route.request().postDataJSON().p_game_ids.sort()).toEqual([game.id, earlier.id].sort());
+      const data = replies.web_results as { games: unknown[]; versions: unknown[] };
+      data.games.push(earlier);
+      data.versions.push({id:"first-box",game_id:earlier.id,dataset_type:"box_scores",
+        records:[{playerID:player,values:{points:earlierPoints,assists:2}}]});
+      return route.fulfill({ headers, json: data });
+    }
     if (name === "web_results" && route.request().postDataJSON().p_game_id === earlier.id) {
       replies.web_results = { games:[earlier], charts:[], versions:[{id:"first-box",game_id:earlier.id,dataset_type:"box_scores",
         records:[{playerID:player,values:{points:earlierPoints,assists:2}}]}] };

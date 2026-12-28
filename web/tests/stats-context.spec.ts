@@ -28,7 +28,9 @@ for (const [role, width] of [["player", 375], ["manager", 820], ["coach", 1440]]
       const request = route.request();
       if (request.method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
       const name = new URL(request.url()).pathname.split("/").at(-1)!;
-      const id = name === "web_results" ? request.postDataJSON().p_game_id : null;
+      const ids = name === "web_results_batch" ? request.postDataJSON().p_game_ids :
+        name === "web_results" ? [request.postDataJSON().p_game_id] : [];
+      const id = ids.includes("recorded") ? "recorded" : null;
       const replies: Record<string, unknown> = {
         user: account, web_signup_status: { configured: true, has_access: true, request: null },
         teams: [{ id: team, name: "Test team" }], web_announcements: { can_post: staff, posts: [] },
@@ -37,7 +39,7 @@ for (const [role, width] of [["player", 375], ["manager", 820], ["coach", 1440]]
         games, roster_entries: roster.map(p => ({ id: p.id, display_name: p.name, jersey_number: p.number, version: 1, archived_at: null })),
         roster_entry_revisions: [], web_sessions: [], team_player_accounts: staff ? [] : [{ player_id: "linked" }],
         web_team_work: [], web_seasons: [], web_season_games: [], web_stats_export_access: { allowed: role === "coach" },
-        web_results: { games: games.filter(g => g.id === id).map(g => firstStation ? { ...g, finish_report: {
+        [name === "web_results_batch" ? name : "web_results"]: { games: games.filter(g => ids.includes(g.id)).map(g => firstStation && g.id === "recorded" ? { ...g, finish_report: {
           started: true, status: "partial", game_roster: roster, participation: {},
           box: firstStation === "box" ? { version_id: "v", records } : null,
           chart: firstStation === "chart" ? chart : null,
