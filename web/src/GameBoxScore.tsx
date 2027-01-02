@@ -40,6 +40,25 @@ export function BoxScoreHeading({ points, matchup, player, opponentPoints = null
   );
 }
 
+export function BoxTotals({ totals, teamLabel }: { totals: ReturnType<typeof boxFigures>; teamLabel: string }) {
+  const percentages = { FG: totals["FG%"], "3PT": totals["3P%"], FT: totals["FT%"] };
+  return (
+      <dl className="box-strip" aria-label={teamLabel + " totals"}>
+        {(["FG", "3PT", "FT", "TOV", "REB", "AST"] as const).map((k) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>
+              {totals[k] ?? "–"}
+              {(k === "FG" || k === "3PT" || k === "FT") && (
+                <small>{percentages[k] ?? "–"}</small>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+  );
+}
+
 export function GameBoxScore({
   rows,
   teamLabel = "Team",
@@ -64,23 +83,11 @@ export function GameBoxScore({
     : ["PTS", "REB", "AST", "PRA", "STL", "BLK", "TOV", "OREB", "DREB", "PF", "CHG"];
   const players = rows.map(row => ({ ...row, figures: withPra(boxFigures(row.lines)) }));
   const ordered = rankedRows(players, sort, row => row.figures[sort.key as keyof typeof summary]);
-  const percentages = { FG: totals["FG%"], "3PT": totals["3P%"], FT: totals["FT%"] };
+
   return (
     <section className="game-box" aria-label="Basketball box score">
       {showHeading && <BoxScoreHeading points={totals.PTS} player={teamLabel !== "Team"} />}
-      <dl className="box-strip" aria-label={teamLabel + " totals"}>
-        {(["FG", "3PT", "FT", "TOV", "REB", "AST"] as const).map((k) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>
-              {totals[k] ?? "–"}
-              {(k === "FG" || k === "3PT" || k === "FT") && (
-                <small>{percentages[k] ?? "–"}</small>
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <BoxTotals totals={totals} teamLabel={teamLabel} />
       {!columns && <div className="box-switch" role="group" aria-label="Box score columns">
         <button
           type="button"

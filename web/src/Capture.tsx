@@ -97,6 +97,7 @@ export function CaptureEntry({
       correction?.template ?? templates.find((t) => t.id === label),
     correctedKind = correction?.kind;
   const selected = shooters.find((p) => p.id === player);
+  const recipient = team === "opponent" ? "Opponent" : selected ? `#${selected.number} ${selected.name}` : "Choose a player";
   const shotDisabled = blocked || !point || (team === "ours" && !selected) ||
     (correctedKind !== undefined && correctedKind !== "shot");
   const chooseShooter = (next: Session["players"][number]) => {
@@ -364,6 +365,7 @@ export function CaptureEntry({
                     className="primary"
                     disabled={!shared && shotDisabled}
                     aria-disabled={shared && shotDisabled ? true : undefined}
+                    aria-description={`${value} points · ${recipient}`}
                     onClick={() => { if (!shotDisabled) void push("shot", true); }}
                   >
                     Make
@@ -373,6 +375,7 @@ export function CaptureEntry({
                     className="secondary"
                     disabled={!shared && shotDisabled}
                     aria-disabled={shared && shotDisabled ? true : undefined}
+                    aria-description={`${value} points · ${recipient}`}
                     onClick={() => { if (!shotDisabled) void push("shot", false); }}
                   >
                     Miss
@@ -388,6 +391,7 @@ export function CaptureEntry({
                     (team === "ours" && !selected) ||
                     (correctedKind !== undefined && correctedKind !== "freeThrow")
                   }
+                  aria-description={recipient}
                   onClick={() => void push("freeThrow", true)}
                 >
                   Free throw made
@@ -399,6 +403,7 @@ export function CaptureEntry({
                     (team === "ours" && !selected) ||
                     (correctedKind !== undefined && correctedKind !== "freeThrow")
                   }
+                  aria-description={recipient}
                   onClick={() => void push("freeThrow", false)}
                 >
                   Free throw missed
@@ -484,6 +489,7 @@ export function CaptureEntry({
             {history.slice(0, 6).map(e => <button type="button" key={e.id} disabled={blocked || !!correct}
               onClick={() => chooseCorrection(e)}>
               <small>{e.period} · {shooterName(e)}</small>{outcome(e)}
+              <span className="entry-edit">Correct</span>
             </button>)}
             {!events.length && <p>No entries yet</p>}
           </aside>}

@@ -1,0 +1,119 @@
+/* Entry controls inherit TeamStats' light and dark palettes. */
+.team-hub :is(.box-rail.with-matchup,.chart-score,[aria-label="Plus/minus recorder"],.drill-meta) {scroll-margin-top:3.55rem}
+:is(.box-rail,.chart-rail,.spot-drill,.pm-controls) {font-variant-numeric:tabular-nums}
+:is(.box-rail,.chart-rail,.spot-drill,.pm-controls) button:not([data-pm]) {touch-action:manipulation}
+:is(.box-rail,.chart-rail,.spot-drill,.pm-controls) button:active:not(:disabled,[aria-disabled=true]) {box-shadow:inset 0 0 0 3px currentColor;transform:none}
+:is(.box-rail,.chart-rail) .quick-player {font-size:.9rem;gap:.3rem}
+:is(.box-rail,.chart-rail) .quick-player strong {font-size:1rem}
+:is(.box-rail,.chart-rail) .quick-player[aria-pressed=true] strong {text-decoration:underline;text-underline-offset:4px}
+:is(.box-rail,.chart-rail) .quick-player:not([aria-pressed=true]) strong {color:var(--accent)}
+.box-rail .quick-controls {gap:.55rem;padding-block:.5rem}
+.box-rail .quick-matchup h3 {font-size:1.25rem}
+.box-rail .quick-matchup tbody tr:last-child > * {color:var(--text);background:var(--soft);border-top:1px solid var(--border)}
+.box-rail .quick-matchup thead th {background:var(--surface);border-bottom:1px solid var(--border)}
+.box-rail .quick-shots button {font-size:1rem;min-height:48px}
+.box-rail .quick-other-controls button {font-size:.9rem;min-height:48px}
+.box-rail .opponent-shooting {border-inline-start:3px solid var(--border);padding:.5rem}
+.box-rail .opponent-tools {gap:.2rem;font-size:.9rem;margin-top:.3rem}
+.box-rail .opponent-tools small {font-size:.875rem}
+.box-rail .opponent-tools button {width:100%}
+.box-rail .quick-slip {padding:.45rem .5rem;border-top-color:var(--accent);background:var(--soft)}
+.box-rail .quick-slip [role=status] strong {color:var(--accent);font-size:1.05rem}
+.quick-receipt-actions > span {font-size:.9rem;font-weight:600}
+.quick-receipt-actions > span[data-draft] {color:var(--accent);border-inline-start:3px solid;padding-left:.5rem}
+.quick-receipt-actions > .primary {min-inline-size:6rem;justify-content:center}
+.box-rail-plays ul li button {border-bottom:1px solid var(--border);padding-block:.55rem}
+.box-rail-plays button .entry-edit,.chart-plays button .entry-edit {display:block;color:var(--accent);font-weight:650;font-size:.85rem;text-decoration:underline;text-underline-offset:.15rem}
+.box-rail-dialog .actions {display:grid;grid-template-columns:1fr 1fr}
+.box-rail-dialog .actions .primary {grid-column:1/-1}
+.box-rail-dialog .actions button:nth-child(2) {color:var(--error)}
+.box-rail-dialog small {display:block;margin-top:.85rem;font-size:.95rem;font-weight:600}
+@container (min-width:43rem) {
+  .box-rail .quick-shot-totals small,.box-rail .opponent-shot-row strong small {display:inline;font-size:.875rem;margin-inline-start:.25rem}
+  .box-rail .quick-shot-totals,.box-rail .opponent-shot-row strong {min-height:2.7rem}
+  .box-rail .quick-slip {display:grid;grid-template-columns:1fr minmax(24rem,50%);min-height:5rem}
+  .box-rail .quick-receipt-actions {display:grid;grid-template-columns:1fr 11rem 6rem;align-items:stretch}
+  .box-rail .quick-receipt-actions > span {align-self:center}
+  .box-rail .quick-receipt-actions:has(.primary) > button:not(.primary) {width:100%;padding:.3rem .45rem}
+  .box-rail .quick-other-controls {grid-template-columns:repeat(3,minmax(0,1fr)) 1.4fr}
+}
+@container (min-width:55rem) {
+  .box-rail .quick-matchup th:first-child {width:4.4rem}
+  .box-rail .quick-matchup :is(td,th) {padding-block:.12rem}
+  .box-rail .quick-matchup td small {font-size:.8rem}
+  .box-rail .quick-matchup thead th {font-size:.74rem}
+}
+@container (max-width:23rem) {
+  .box-rail .quick-receipt-actions:has(.primary) {grid-template-columns:minmax(0,1fr) auto}
+}
+.chart-rail .player-header .segmented {max-width:100%}
+.chart-rail .segmented [aria-pressed=true] {box-shadow:inset 0 -3px var(--accent);font-weight:750}
+.chart-rail .court-commit > p.visually-hidden:last-child {position:static;width:auto;height:auto;clip-path:none;clip:auto;white-space:normal;overflow:visible;display:block;font-size:.9rem;margin:.65rem 0 0;color:var(--muted)}
+.chart-rail .chart-receipt {padding:.5rem;background:var(--surface);border-top-color:var(--accent)}
+.chart-rail .court-commit .make-miss [aria-disabled=true] {opacity:1;background:var(--soft);color:var(--muted);border:1px dashed var(--muted)}
+.chart-rail .chart-target {color:var(--text)}
+@media (min-width:60rem) {
+  .chart-rail.capture-layout {grid-template-columns:minmax(0,1fr) 10.5rem}
+  .chart-rail .chart-plays {display:grid;gap:.4rem;padding-inline-start:.65rem;border-left:1px solid var(--border);align-content:start}
+  .chart-rail .chart-plays button {text-align:left;display:grid;padding:.45rem;justify-content:start}
+  .chart-rail .court-commit button {padding-inline:.35rem}
+}
+.pm .pm-controls > p[role=status] {font-weight:700;font-size:1.125rem;margin:.85rem 0}
+.pm .pm-starters [data-pm] {min-height:3.65rem;padding:.4rem .6rem;justify-content:center;border:2px solid var(--border)}
+.pm .pm-starters [data-pm][aria-pressed=true],.pm .pm-bench [data-pm][aria-pressed=true] {color:white;background:var(--masthead);border-color:var(--masthead)}
+.pm .pm-roster [data-pm] {border-width:2px}
+.pm .pm-roster [data-pm] span {min-width:3.3rem;text-align:end}
+.pm .pm-roster h3 {padding-block:.45rem;font-weight:750}
+.pm .pm-confirm {background:var(--soft);padding:.6rem}
+.pm .pm-confirm b > span {display:block;margin:.3rem 0;font-weight:500}
+.pm .pm-confirm b,.entry-five {color:var(--accent);font-size:1.05rem}
+.entry-five {display:block;font-weight:700;min-height:2.6em;margin-top:.3rem}
+.pm .pm-confirm small {font-size:.9rem}
+@media (min-width:48rem) {
+  .pm .pm-starters {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .pm .pm-confirm {grid-template-columns:minmax(0,1fr) 8rem 9.75rem;align-items:start}
+  .pm .pm-controls:has(.pm-roster) > .pm-tools:not(.pm-confirm) span {flex:1;min-width:0}
+}
+.spot-setup .entry-count {display:block;color:var(--accent);font-size:.9rem;margin-top:.2rem}
+.spot-setup .spot-picker {gap:.3rem .5rem}
+.spot-setup .spot-picker label {cursor:pointer;min-width:0;padding:.25rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);gap:.3rem}
+.spot-setup .spot-picker label:has(:checked) {border-color:var(--accent);background:var(--soft);box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
+.spot-setup .spot-picker label:has(:disabled) {color:var(--muted);cursor:default}
+.spot-setup > div > .primary {width:100%;min-height:52px}
+.shared-shooting .drill-title {padding:.45rem 0;margin:0}
+.shared-shooting .spot-setup {padding-top:.4rem}
+.shared-shooting .drill-meta {color:var(--text)}
+.shared-shooting .drill-rail {scroll-margin-top:6.75rem}
+.drill-rail .turn-count {display:block;margin-top:.3rem}
+.drill-rail .drill-shooter-heading {min-height:7.1rem}
+.drill-rail .spot-actions button {font-size:1.6rem;min-height:84px}
+.drill-rail .spot-actions button:last-child {background:var(--surface);color:var(--text);border:2px solid var(--text)}
+.drill-rail .turn-receipt {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);row-gap:.45rem;align-items:stretch}
+.drill-rail .turn-receipt .drill-last {grid-column:1/-1;grid-row:1;display:block;min-height:3rem;padding:.35rem .5rem;background:var(--soft);border-inline-start:3px solid var(--accent);font-size:.95rem}
+.drill-rail .turn-receipt .hoop-save-action {grid-column:1/-1;border-top:1px solid var(--border);padding-top:.5rem}
+.drill-rail .hoop-save-action button {background:var(--surface);border:1px solid var(--accent);color:var(--accent);opacity:1}
+.drill-rail .hoop-save-action button[aria-disabled=true] {color:var(--muted);border-color:var(--border)}
+.drill-rail .turn-receipt > span {grid-column:1/-1;text-align:start;min-height:1.25rem;font-weight:600;color:var(--text)}
+.drill-rail .drill-up-next {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+.drill-rail .drill-up-next select {flex:1;width:auto}
+@container (max-width:18rem) {
+  .spot-setup .spot-picker {grid-template-columns:1fr}
+  .drill-rail .turn-receipt {grid-template-columns:1fr}
+}
+.shared-shooting:has(.spot-setup) .station-setup {scroll-margin-top:3.5rem}
+.shared-shooting:has(.spot-setup) > .hoop-save-action {margin-block:.35rem;padding-block:0}
+.shared-shooting:has(.spot-setup) > .hoop-save-action button[aria-disabled=true] {color:var(--muted);background:var(--surface);border-color:var(--border);opacity:1}
+.chart-rail .court-free-throws .actions {align-items:stretch}
+.chart-rail .court-free-throws .actions button {font-size:.95rem}
+.box-rail-plays ul li button {justify-content:stretch}
+@media (min-width:48rem) {
+  .pm .pm-controls:has(.pm-roster) > .pm-tools:not(.pm-confirm) span {min-height:2.45em;display:flex;align-items:center}
+}
+.drill-rail .drill-shooter-heading h3:focus-visible {outline:2px solid currentColor;outline-offset:3px}
+.pm .pm-starters [data-pm] span {min-width:1em}
+.pm .pm-starters [data-pm] b {flex:1}
+.quick-pad .entry-recipient {display:block;line-height:1.35;color:var(--accent);overflow-wrap:anywhere}
+.pm-confirm:has(.primary:not(:disabled)) b {border-inline-start:3px solid var(--accent);display:block;padding-inline-start:.65rem}
+.spot-setup .review-group {color:var(--accent);background:none;border:0;text-decoration:underline;text-underline-offset:.2em;min-height:44px;padding-inline:0}
+.spot-setup .review-group:disabled {color:var(--muted);text-decoration:none}
+.turn-receipt .next-shooter {min-height:48px}

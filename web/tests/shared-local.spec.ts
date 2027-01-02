@@ -1307,7 +1307,7 @@ test("coach opens the preassigned box and shot stations from Home after visiting
         observer.observe(document.body, {childList: true, subtree: true});
       }, titles.box);
     }
-    await page.getByRole("button", { name: "View my assignments" }).click();
+    await page.getByRole("button", { name: "All game assignments" }).click();
     const row = page.getByRole("region", { name: "Team work" }).getByRole("listitem").filter({ hasText: titles[seat] });
     const stationButton = row.getByRole("button", {name: seat === "box" ? "Box score" : "Shot chart"});
     if (station === "box") {
@@ -1335,7 +1335,7 @@ test("coach opens the preassigned box and shot stations from Home after visiting
   await goToTeamPage(page, "Announcements");
   await page.getByRole("dialog").getByRole("button", {name:"Leave recorder"}).click();
   await refreshed;
-  await Promise.all([feedRead(), page.getByRole("button", { name: "View my assignments" }).click()]);
+  await Promise.all([feedRead(), page.getByRole("button", { name: "All game assignments" }).click()]);
   const previousBox = page.getByRole("region", { name: "Team work" }).getByRole("listitem").filter({ hasText: titles.box });
   await expect(previousBox).toBeVisible();
   // Finish the handoff after activation, before the server rechecks the visible item.

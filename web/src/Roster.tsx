@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { entryError, id } from "./domain.ts";
 import { CoreServer, ServerError } from "./server.ts";
 import { rosterDuplicate } from "./roster-import.ts";
-import { Empty, Notice, useUnsavedGuard } from "./ui.tsx";
+import { Empty, Notice, useListSearch, useUnsavedGuard } from "./ui.tsx";
 import type { NavigationGuard } from "./ui.tsx";
 
 type RosterPlayer = {
@@ -101,6 +101,7 @@ export function Roster({
   const restoreEditFocus = useRef(false);
   const editOpener = useRef<HTMLButtonElement | null>(null);
   const draftID = draft?.id;
+  const { search, matches, clearSearch } = useListSearch(data?.players ?? [], row => row.number + " " + row.display_name, "player");
   useLayoutEffect(() => {
     if (draftID) firstName.current?.focus();
     else if (editOpener.current) {
@@ -235,6 +236,7 @@ export function Roster({
             "We could not confirm the save. Check the roster before trying again.",
           );
       }
+      clearSearch();
       setDraft(null);
       restoreEditFocus.current = true;
       setSavedPlayer({ id: draft.id, label: `${first} ${last} saved.` });
@@ -408,8 +410,10 @@ export function Roster({
               : "Players will appear here when a coach adds them."}
           </Empty>
         ) : (
+          <>
+          {!draft && search}
           <ul className="ledger-rows roster-list">
-            {data.players.map((player) => (
+            {(draft ? data.players : matches).map((player) => (
               <li className="roster-row" key={player.id}>
                 <button type="button" className="roster-profile-link" aria-label={`Open profile for ${player.display_name}`} onClick={() => setProfileId(player.id)}>
                 <span className="roster-number">#{player.number}</span>
@@ -437,6 +441,7 @@ export function Roster({
               </li>
             ))}
           </ul>
+          </>
         ))}
       {profile && <dialog ref={dialog} className="roster-profile-dialog" aria-labelledby="roster-profile-name" onClose={() => { setProfileId(""); setLinkReceipt(""); }}>
         <h2 id="roster-profile-name">{profile.display_name}</h2>

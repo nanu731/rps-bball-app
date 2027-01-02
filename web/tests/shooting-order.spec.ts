@@ -36,6 +36,14 @@ for (const minutes of [12, 25])
         page.getByRole("button", { name, exact: true });
       for (const name of ["Avery", "Jordan", "Bryce"].slice(0, size))
         await page.getByRole("checkbox", { name: new RegExp(name) }).check();
+      await b("Review selected").click();
+      await expect(page.locator(".spot-picker input")).toHaveCount(size);
+      await page.getByRole("checkbox", { name: size === 2 ? /Jordan/ : /Bryce/ }).click();
+      await expect(page.getByRole("checkbox", { name: size === 2 ? /Jordan/ : /Bryce/ })).toHaveCount(0);
+      await expect(b("Show full roster")).toBeFocused();
+      await b("Show full roster").click();
+      await page.getByRole("checkbox", { name: size === 2 ? /Jordan/ : /Bryce/ }).check();
+      await expect(page.locator(".spot-picker input:checked")).toHaveCount(size);
       await b("Set shooting order").click();
       await expect(b("Avery")).toBeFocused();
       await b("Jordan").click();

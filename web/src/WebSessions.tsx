@@ -216,6 +216,7 @@ export function WebSessions({
   const chartAllowed = !chartGame?.game_roster || (chartSeat?.user_id === actor && chartSeat.eligible);
   const [useBoxShooting, setUseBoxShooting] = useState(true);
   const [station, setStation] = useState<{ practice: string; occurrence?: ShootingOccurrence; assignedHoop?: string } | null>(null);
+  const [practiceFilter, setPracticeFilter] = useState("All");
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -769,6 +770,9 @@ export function WebSessions({
   const listedRows = chartGame
     ? rows.filter((row) => row.kind === "game" && row.game_id === chartGame.id)
     : rows.filter((row) => row.kind === "practice");
+  const reports = listedRows.filter(row => row.practice_ended_at).reverse();
+  const openPractices = listedRows.filter(row => !row.practice_ended_at);
+  const hasBoth = !chartGame && reports.length > 0 && openPractices.length > 0;
   const samePractice = listedRows.find(row => row.kind === "practice" && row.session_date === date && !row.practice_ended_at);
   const openPractice = (row: WebRow) => {
     setCreating(false);
@@ -1178,18 +1182,21 @@ export function WebSessions({
             <section
               aria-label={chartGame ? "Game shot charts" : "Team practices"}
             >
-              {!chartGame && listedRows.some(row => row.practice_ended_at) && listedRows.some(row => !row.practice_ended_at) &&
-                <button type="button" className="reports-jump" onClick={() => document.getElementById("practice-reports")?.focus()}>
-                  Practice reports <span aria-hidden="true">↓</span>
-                </button>}
+              {hasBoth && <div className="practice-switch" role="group" aria-label="Show practices">
+                {["All", "Open", "Reports"].map(option => <button key={option} className="hub-button" type="button"
+                  aria-pressed={option === practiceFilter} onClick={() => setPracticeFilter(option)}>
+                    {option}{option !== "All" && " " + (option === "Reports" ? reports.length : openPractices.length)}
+                  </button>)}
+              </div>}
               {!listedRows.length && <>
                 <p>{chartGame ? "No shot charts for this game yet." : "No practices yet."}</p>
                 {!chartGame && !canCreate && <p>Shared plans and practice reports will appear here.</p>}
               </>}
               {(chartGame ? [{heading:"", list:listedRows}] : [
-                {heading:"Open practices", list:listedRows.filter(row => !row.practice_ended_at)},
-                {heading:"Practice reports", list:listedRows.filter(row => row.practice_ended_at).reverse()},
-              ]).filter(group => group.list.length).map(group => <div key={group.heading}>
+                {heading:"Open practices", list:openPractices},
+                {heading:"Practice reports", list:reports},
+              ]).filter(group => group.list.length && (!hasBoth || practiceFilter === "All" ||
+                (practiceFilter === "Reports") === (group.heading === "Practice reports"))).map(group => <div key={group.heading}>
                 {group.heading && (group.heading === "Practice reports"
                   ? <h3 id="practice-reports" tabIndex={-1}>{group.heading}</h3>
                   : <h3>{group.heading}</h3>)}

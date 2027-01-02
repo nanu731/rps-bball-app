@@ -1120,6 +1120,8 @@ function SharedTeam({
     [linkedPlayer, setLinkedPlayer] = useState(""),
     [adminLocked, setAdminLocked] = useState(!!adminAttempt),
     [adminReceipt, setAdminReceipt] = useState("");
+  const gameFormTitle = useRef<HTMLHeadingElement>(null);
+  const addGameButton = useRef<HTMLButtonElement>(null);
   const gameSearchInput = useRef<HTMLInputElement>(null);
   const playing = roster.map(player => player.id).filter(id => !unavailable.includes(id));
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1683,7 +1685,14 @@ function SharedTeam({
   const targetLabel = targetIdentity?.email ?? targetIdentity?.phone ?? ("Account " + adminTarget);
   const targetMember = members.find(m => m.user_id === adminTarget);
   const rosterLabel = roster.find(player => player.id === linkedPlayer)?.name;
-  const gameMatches = games.filter((g) => (g.opponent + " " + g.date).toLowerCase().includes(gameSearch.trim().toLowerCase()));
+  const matchesSearch = (term: string) => games.filter(g => (g.opponent + " " + g.date).toLowerCase().includes(term.toLowerCase()));
+  const gameMatches = matchesSearch(gameSearch.trim());
+  const shorterSearch = gameSearch.trim().split(/\s+/).slice(0, -1).join(" ");
+  async function startNewGame() {
+    if (!(await navigationGuard.current())) return;
+    setGame(null); setGameShortcut(null); setSection("Game stats"); setUnavailable([]); setCreatingGame(true);
+    requestAnimationFrame(() => gameFormTitle.current?.focus());
+  }
   const focusSection = useRef(false);
   const scrollPositions = useRef(new Map<string, number>());
   useLayoutEffect(() => {
@@ -1826,7 +1835,9 @@ function SharedTeam({
       onClick={() => void navigate("Announcements")}><TeamLogo />TeamStats</button>
   </div>;
   const menuLinks = <>
+    <div className="menu-group">Team</div>
     <nav aria-label="Team section">{destinations.map(([value, label, icon]) => navButton(value, label, icon))}</nav>
+    <div className="menu-group">Account</div>
     <nav aria-label="Team preferences">{navButton("Settings", "Settings", "settings")}</nav>
     <div className="rail-profile">{navButton("My profile", "My profile", "user")}</div>
   </>;
@@ -2206,16 +2217,20 @@ function SharedTeam({
         </section>
       )}
       {access && section === "Settings" && <section className="hub-utility">
-        <h2>Personal preferences</h2>
+        <h2>Display</h2>
         <fieldset className="game-options"><legend>Appearance</legend>
           {[["system", "Use device setting"], ["light", "Light"], ["dark", "Dark"]].map(([value, label]) =>
             <label key={value}><input type="radio" name="appearance" value={value} checked={theme === value}
               onChange={() => setTheme(value)} />{label}</label>)}
         </fieldset>
+        <p className="preference-note theme-note" role="status">{theme === "system" ?
+          <>Follows your device. Now using <span className="system-light">light</span><span className="system-dark">dark</span> mode.</> : (theme === "dark" ? "Dark" : "Light") + " mode stays on when your device changes."}</p>
+        {gameTools && <h3 className="preference-note">Assignments</h3>}
         {gameTools && <label><input type="checkbox" checked={assignmentNotices} onChange={(event) => {
           setAssignmentNotices(event.target.checked);
           rememberPreference(assignmentKey, event.target.checked ? "on" : "off");
         }} /> Show my assignments shortcut on Announcements</label>}
+        {openDrafts && <h3 className="preference-note">Local drafts</h3>}
         {openDrafts && <button type="button" onClick={async () => { if (await navigationGuard.current()) openDrafts(); }}>Drafts on this device</button>}
       </section>}
       {section === "Announcements" && workPanel}
@@ -2227,12 +2242,13 @@ function SharedTeam({
           <section className="assigned-work" aria-label="Your assignments">
             <div className="section-heading">
               <h2>Your assignments</h2>
-              {gameWork.size > 0 && <button onClick={() => navigate("Game stats")}>View my assignments</button>}
+              {gameWork.size > 0 && <button onClick={() => navigate("Game stats")}>All game assignments</button>}
             </div>
             {work.filter(isAssignment).map(item => (
               <button type="button" className="assignment-jump" key={workKey(item)} onClick={() => void openWork(item)}>
-                <span><time dateTime={item.date}>{item.date}</time>{item.title}</span>
-                <strong>{workAction(item)} <span aria-hidden="true">→</span></strong>
+                <span><time dateTime={item.date}>{new Date(item.date + "T12:00:00").toLocaleDateString("en-US",
+                  {weekday: "short", month: "short", day: "numeric", year: "numeric"})}</time>{item.title}</span>
+                <strong>{item.kind === "box" ? "Open box score" : item.hoop ? "Open " + shootingHoopLabel(item.hoop).toLowerCase() : workAction(item)} <span aria-hidden="true">→</span></strong>
               </button>
             ))}
           </section>
@@ -2240,10 +2256,8 @@ function SharedTeam({
       </>}
       {gameTools && !creatingGame && !chartGame && !(game && section === "Game stats") && (section === "Published results" || section === "Game stats") && (
         <header className="games-page-heading"><h1>Games</h1><nav className="actions" aria-label="Game workspace">
-          {access.can_propose_stats && <button type="button" className="primary" onClick={async () => {
-            if (!(await navigationGuard.current())) return;
-            setGame(null); setGameShortcut(null); setSection("Game stats"); setUnavailable([]); setCreatingGame(true);
-          }}><Icon name="plus" />Add game</button>}
+          {access.can_propose_stats && (games.length > 0 || section !== "Game stats") &&
+            <button type="button" className="primary" ref={addGameButton} onClick={startNewGame}><Icon name="plus" />Add game</button>}
           <button type="button" onClick={async () => {
             if (!(await navigationGuard.current())) return;
             setGameShortcut(null);
@@ -2401,7 +2415,7 @@ function SharedTeam({
           <>
             {access.can_propose_stats && creatingGame && (
               <section className="game-create">
-                <h2>Add game</h2>
+                <h2 tabIndex={-1} ref={gameFormTitle}>Add game</h2>
                 <form
                   className="create-form"
                   onSubmit={async (e) => {
@@ -2458,7 +2472,10 @@ function SharedTeam({
                     >
                       {duplicateGame ? "Create another game anyway" : "Create team game"}
                     </button>
-                    <button type="button" disabled={busy || uncertain} onClick={() => setCreatingGame(false)}>Back to games</button>
+                    <button type="button" disabled={busy || uncertain} onClick={() => {
+                      setCreatingGame(false);
+                      requestAnimationFrame(() => addGameButton.current?.focus());
+                    }}>Back to games</button>
                   </div>
                   {uncertain && (
                     <p>
@@ -2477,16 +2494,23 @@ function SharedTeam({
             )}
             {!creatingGame && <>
             {games.length === 0 ? (
-              <p>{access.can_propose_stats ? "No games yet. Choose Add game to enter the first matchup." : "No games yet. Games will appear here when team staff add them."}</p>
+              <div className="games-empty">No games yet. {access.can_propose_stats ?
+                <button type="button" className="hub-button primary" ref={addGameButton} onClick={startNewGame}>Add first game</button>
+                : "Games will appear here when team staff add them."}</div>
             ) : <>
             <label className="field">Search games by date or opponent
-              <input ref={gameSearchInput} type="search" value={gameSearch} onChange={(e) => setGameSearch(e.target.value)} />
+              <input ref={gameSearchInput} type="search" placeholder="Opponent or date" value={gameSearch} onChange={(e) => setGameSearch(e.target.value)} />
             </label>
             <div className="actions">
               <span role="status">
                 {gameMatches.length === 0 ? "No games match this search." :
                   `${gameMatches.length} ${gameMatches.length === 1 ? "game" : "games"} shown`}
               </span>
+              {!gameMatches.length && shorterSearch && !!matchesSearch(shorterSearch).length &&
+                <button type="button" className="hub-button game-suggest" onClick={() => {
+                  setGameSearch(shorterSearch);
+                  gameSearchInput.current?.focus();
+                }}>Try “{shorterSearch}”</button>}
               {gameSearch && <button type="button" onClick={() => {
                 setGameSearch("");
                 gameSearchInput.current?.focus();

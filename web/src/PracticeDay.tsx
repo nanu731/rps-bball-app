@@ -11,7 +11,7 @@ import {
 import { isSpotObservation, readShots, SpotShooting } from "./SpotShooting.tsx";
 import { practiceActivities, type PracticeActivity as Activity } from "./practice-report.ts";
 import "./practice-day.css";
-import { Notice } from "./ui.tsx";
+import { Notice, useListSearch } from "./ui.tsx";
 import { confirmAction } from "./Dialog.tsx";
 
 export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAddActivity, onSavePractice,
@@ -30,6 +30,7 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
   const effective = currentObservations(session.observations);
   const { actual, activities, lastLog, started } = practiceActivities(session, effective.filter(isSpotObservation),
     new Set(readShots(effective, session.observations).map(shot => shot.id)));
+  const { search, matches } = useListSearch(actual, row => row.name, "activity");
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [receipt, setReceipt] = useState("");
@@ -224,11 +225,12 @@ export function PracticeDay({ session, ended = false, onAddPlannedActivity, onAd
       {session.protocol && <details><summary>Coach’s notes</summary><p>{session.protocol}</p></details>}
     </>}
     {ended && !actual.length && <p>No activities were recorded for this practice.</p>}
+    {ended && !!actual.length && search}
     <ol className="ledger-rows">
       {actual.filter(item => ended || !session.plan.some(row => row.id === item.key)).map(item => {
         const number = (sequence.get(item.name) ?? 0) + 1;
         sequence.set(item.name, number);
-        return <li key={item.key} className="observation">
+        return <li key={item.key} className="observation" data-filtered={ended && !matches.includes(item) || undefined}>
           <strong>{item.name}{ended && (labels.get(item.name) ?? 0) > 1 ? " · " + number : ""}</strong>
           {ended && item.run
             ? <SpotShooting tallies={tallies} embeddedResults session={session} startRun={item.run.run} occurrence={item.run.drill} />

@@ -6,7 +6,7 @@ import { GameFinishReport } from "./GameFinishReport.tsx";
 import { gameFinishInput, pendingStation } from "./game-finish.ts";
 import { readPreference, rememberPreference, teamLink } from "./team-tools.ts";
 import { boxFigures } from "./box-score.ts";
-import { BoxScoreHeading, GameBoxScore } from "./GameBoxScore.tsx";
+import { BoxScoreHeading, BoxTotals, GameBoxScore } from "./GameBoxScore.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Player } from "./domain.ts";
 import { BOX_FIELDS, POS_FIELDS, entryError, id } from "./domain.ts";
@@ -76,6 +76,13 @@ export function Results({
   const reportedGame = scope === "Game" ? data?.games.find(game => game.id === gameID) : undefined;
   const selectedGame = reportedGame ?? games.find(game => game.id === gameID);
   const gamesByDate = [...games].sort((a, b) => b.date.localeCompare(a.date));
+  const gameIndex = gamesByDate.findIndex(game => game.id === gameID);
+  const coachReport = useRef<HTMLDetailsElement>(null);
+  function chooseGame(id: string) {
+    setGameID(id);
+    setComparisonID("");
+    rememberPreference(prefs + ":game", id);
+  }
   const generation = useRef(0),
     active = useRef(true);
   const fail = (e: unknown) => {
@@ -310,7 +317,7 @@ export function Results({
         {scope === "Game" && games.length > 0 && (
           <label className="field">
             Game
-            <select value={gameID} onChange={(e) => {setGameID(e.target.value);setComparisonID("");rememberPreference(prefs+":game",e.target.value);}}>
+            <select value={gameID} onChange={e => chooseGame(e.target.value)}>
               <option value="">Choose a game</option>
               {gamesByDate.map((game) => {
                 const g = reportedGame?.id === game.id ? reportedGame : game;
@@ -356,6 +363,10 @@ export function Results({
             </>
           )}
       </div>
+      {scope === "Game" && gamesByDate.length > 1 && gameIndex >= 0 && <div className="game-step">
+        <button className="hub-button" type="button" disabled={!gameIndex} onClick={() => chooseGame(gamesByDate[gameIndex - 1].id)}>← Newer</button>
+        <button className="hub-button" type="button" disabled={gameIndex === gamesByDate.length - 1} onClick={() => chooseGame(gamesByDate[gameIndex + 1].id)}>Older →</button>
+      </div>}
       {!myStats && scope === "Game" && selectedGame && recordingActions?.(selectedGame.id)}
       {!error && (nowFigures || gameScore) && (
         <BoxScoreHeading
@@ -378,9 +389,21 @@ export function Results({
           </p>
         </details>
       )}
+      {!error && reportedGame && nowFigures && <div className="rep-strip">
+        <h3>{player ? "Player totals" : "Team totals"}</h3>
+        <BoxTotals totals={nowFigures} teamLabel={player ? "Player" : "Team"} />
+      </div>}
       {!error && (reportedGame || !!box?.rows.length || !!data?.charts.length) && (
         <div className="result-jumps">
           {reportedGame && <button className="primary" onClick={() => onGameStats(reportedGame.id, myStats, myStats ? "" : player.toLowerCase())}>View game stats <span aria-hidden="true">→</span></button>}
+          {!player && reportedGame?.finish_report?.started && totals && data && !!(data.versions.length || data.charts.length) &&
+            <button className="rep-action" type="button" onClick={() => {
+              const report = coachReport.current;
+              if (!report) return;
+              report.open = true;
+              report.querySelector("summary")?.focus();
+              report.scrollIntoView({ block: "start" });
+            }}>Coach report</button>}
           {!!box?.rows.length && <a href="#published-box-score">View box score</a>}
           {!!data?.charts.length && <a href="#published-shot-charts">View shot chart</a>}
         </div>
@@ -448,7 +471,7 @@ export function Results({
         data && (
           <>
             {scope === "Game" && !player && data.games[0]?.finish_report?.started && (
-              <details><summary>{data.games[0].finish_report.status === "final" ? "Coach report and shooting comparison" : "Partial coach report"}</summary>
+              <details ref={coachReport}><summary>{data.games[0].finish_report.status === "final" ? "Coach report and shooting comparison" : "Partial coach report"}</summary>
                 <PlusMinusReport key={data.games[0].id} server={server} team={team} game={data.games[0].id} input={gameFinishInput(data.games[0].finish_report, roster, data.games[0].date)}/>
                 <GameFinishReport game={data.games[0]} {...gameFinishInput(data.games[0].finish_report, roster, data.games[0].date)} />
               </details>

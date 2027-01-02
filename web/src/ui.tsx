@@ -379,3 +379,23 @@ export function GameChoices({venue, setVenue, gameType, setGameType}: {
     </fieldset>
   </>;
 }
+
+export function useListSearch<T>(rows: T[], label: (row: T) => string, kind: "player" | "activity") {
+  const [query, setQuery] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f#]/g, "").trim().toLowerCase();
+  const term = normalize(query);
+  const matches = term ? rows.filter(row => normalize(label(row)).includes(term)) : rows;
+  const placeholder = kind === "player" ? "Find by jersey or name" : "Find an activity";
+  const plural = kind === "player" ? "players" : "activities";
+  const search = <div className="list-find">
+    <input type="search" ref={input} aria-label={placeholder} placeholder={placeholder} maxLength={100}
+      value={query} onChange={event => setQuery(event.target.value)} />
+    <span role="status">{matches.length ? matches.length + " " + (matches.length === 1 ? kind : plural) : "No matches"}</span>
+    {query && <button type="button" className="hub-button" onClick={() => {
+      setQuery("");
+      input.current?.focus();
+    }}>Clear</button>}
+  </div>;
+  return { matches, search, clearSearch: () => setQuery("") };
+}

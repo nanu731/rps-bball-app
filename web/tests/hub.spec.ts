@@ -213,7 +213,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await work.getByRole("button", { name: "Refresh" }).click();
       const shortcut = page.getByRole("button", { name: /Open assigned practice/ });
       await expect(shortcut).toBeVisible();
-      await expect(page.getByRole("button", { name: "View my assignments" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "All game assignments" })).toHaveCount(0);
       practiceAssigned = false;
       await shortcut.click();
       await expect(page.getByText(/This assignment or review is no longer available/)).toBeVisible();
@@ -246,7 +246,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       if (view === "owner") {
         await expect(page.getByText("1 pending request", {exact:true})).toBeVisible();
         const chunks = page.getByRole("group", {name:"Settings", exact:true}).getByRole("heading", {level:2});
-        await expect(chunks).toHaveText(["Team management", "Personal preferences"]);
+        await expect(chunks).toHaveText(["Team management", "Display"]);
         await page.setViewportSize({width:320,height:800});
         const zoom = await page.addStyleTag({content:":root { font-size: 200%; }"});
         const menu = page.getByRole("button", {name:"Menu", exact:true});
@@ -413,7 +413,8 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
     if (staff || role === "reviewer") {
       await page.getByRole("button", { name: "Record stats", exact: true }).click();
       await expect(page.getByRole("searchbox")).toHaveCount(0);
-      await expect(page.getByText(staff ? /Choose Add game/ : /when team staff add them/)).toBeVisible();
+      if (staff) await expect(page.getByRole("button", { name: "Add first game" })).toBeVisible();
+      else await expect(page.getByText(/when team staff add them/)).toBeVisible();
       await page.getByRole("button", { name: "View results", exact: true }).click();
     }
     if (staff) {
@@ -421,7 +422,7 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await expect(page.getByLabel("Opponent", {exact: true})).toBeVisible();
       await page.getByRole("button",{name:"Back to games",exact:true}).click();
     }
-    await expect(page.getByText("Add game", { exact: true })).toHaveCount(
+    await expect(page.getByRole("button", { name: /^Add (first )?game$/ })).toHaveCount(
       staff ? 1 : 0,
     );
     await goToTeamPage(page, "Practices");
@@ -443,12 +444,16 @@ for (const view of ["player", "coach", "manager", "reviewer", "owner", "delayed 
       await goToTeamPage(page, "Roster");
     } else if (role === "coach") {
       await page.setViewportSize({width:390,height:844});
+      const finder = page.getByRole("searchbox", { name: "Find by jersey or name" });
+      await finder.fill("#45");
+      await expect(page.getByText("Fixture Player 14", { exact: true })).toHaveCount(0);
       const row = page.getByRole("listitem").filter({hasText:"Fixture Player 15"});
       const edit = row.getByRole("button",{name:"Edit Fixture Player 15"});
       await edit.click();
       await expect(row.getByLabel("First name")).toBeFocused();
       await row.getByLabel("Jersey number").fill("23");
       await row.getByRole("button",{name:"Save player",exact:true}).click();
+      await expect(finder).toHaveValue("");
       await expect(row.getByRole("status")).toHaveText("Fixture Player 15 saved.");
       await expect(row.getByRole("status")).toBeInViewport();
       await expect(edit).toBeFocused();

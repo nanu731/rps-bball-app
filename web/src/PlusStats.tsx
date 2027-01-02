@@ -202,6 +202,7 @@ function Spotlight({
 }
 
 export function PlusStats({
+  onBox,
   games,
   schedule,
   roster,
@@ -214,6 +215,7 @@ export function PlusStats({
   chosen,
   setChosen,
 }: {
+  onBox: () => void;
   chosen: Record<(typeof boards)[number], string>;
   setChosen: (next: Record<(typeof boards)[number], string>) => void;
   games: Game[];
@@ -384,6 +386,7 @@ export function PlusStats({
               </p>
             </>
           )}
+          <button type="button" className="rep-action" onClick={onBox}>View box score</button>
         </div>
       ) : (
         <>

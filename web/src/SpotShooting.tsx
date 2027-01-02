@@ -176,6 +176,8 @@ export function SpotShooting({
       station?.scrollIntoView({ block: "start" });
     }
   };
+  const [review, setReview] = useState(false);
+  const reviewButton = useRef<HTMLButtonElement>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [ranked, setRanked] = useState<string[] | null>(null);
   const [editingGroup, setEditingGroup] = useState(false);
@@ -254,6 +256,7 @@ export function SpotShooting({
     setRanked(null);
     setEditingGroup(false);
     setPicked([]);
+    setReview(false);
     setSpot("");
     setChart("");
     setMessage("");
@@ -495,10 +498,12 @@ export function SpotShooting({
         <div className="spot-setup">
           <div>
             {ranked === null && <fieldset>
-              <legend>Who’s shooting at this hoop?</legend>
+              <legend>Who’s shooting at this hoop?<span className="entry-count" role="status">{picked.length} selected</span></legend>
               {!!round && <p>New players join the end of the shooting order.</p>}
+              <button className="review-group" type="button" ref={reviewButton} disabled={!picked.length}
+                onClick={() => setReview(!review)}>{review ? "Show full roster" : "Review selected"}</button>
               <div className="spot-picker">
-                {s.players.map((p) => (
+                {s.players.filter(p => !review || picked.includes(p.id)).map((p) => (
                   <label key={p.id}>
                     <input
                       type="checkbox"
@@ -507,13 +512,14 @@ export function SpotShooting({
                         otherStations.has(p.id) && !picked.includes(p.id)
                       }
                       checked={picked.includes(p.id)}
-                      onChange={(e) =>
-                        setPicked(
-                          e.target.checked
-                            ? [...picked, p.id]
-                            : picked.filter((v) => v !== p.id),
-                        )
-                      }
+                      onChange={e => {
+                        const next = e.target.checked ? [...picked, p.id] : picked.filter(id => id !== p.id);
+                        if (review) {
+                          if (next.length) reviewButton.current?.focus();
+                          else setReview(false);
+                        }
+                        setPicked(next);
+                      }}
                     />{" "}
                     #{p.number} {p.name}
                     {otherStations.has(p.id)
@@ -583,6 +589,7 @@ export function SpotShooting({
               <button
                 type="button"
                 onClick={() => {
+                  setReview(false);
                   setPicked(group.map((p) => p.id));
                   setEditingGroup(true);
                 }}
@@ -626,8 +633,8 @@ export function SpotShooting({
                   {alternateSpot && <button type="button" onClick={() => setSpot(alternateSpot)}>Switch spot</button>}
                 </div>
                 <div className="spot-actions">
-                  <button type="button" className="primary" ref={focusAdvanceTarget} aria-label={"Make for " + shooter.name} onClick={() => score(true)}>Make</button>
-                  <button type="button" aria-label={"Miss for " + shooter.name} onClick={() => score(false)}>Miss</button>
+                  <button type="button" className="primary" ref={focusAdvanceTarget} aria-label={"Make for " + shooter.name} aria-description={shootingSpotLabel(spot)} onClick={() => score(true)}>Make</button>
+                  <button type="button" aria-label={"Miss for " + shooter.name} aria-description={shootingSpotLabel(spot)} onClick={() => score(false)}>Miss</button>
                 </div>
                 <div className="turn-receipt">
                   {undoButton}
