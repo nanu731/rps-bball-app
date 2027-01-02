@@ -2693,6 +2693,7 @@ button.quiet-action { color: var(--muted); border-color: transparent; background
   padding-block: clamp(1.5rem, 5vw, 3rem);
 }
 .team-bulletin .bulletin-empty h2 {
+  overflow-wrap: anywhere;
   margin: 0;
   font: 700 clamp(1.35rem, 3vw, 1.8rem)/1.2 var(--display);
 }

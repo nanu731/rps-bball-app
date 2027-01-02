@@ -1,6 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
+import "./recording-controls.css";
+import "./team-hub.css";
+import "./report-controls.css";
 // Bring newly reported errors into view even when the action is far down the page.
 new MutationObserver(records => {
   for (const record of records) {

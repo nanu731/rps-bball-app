@@ -500,10 +500,12 @@ function MissingShotCount({
 }
 
 function QuickShootingPad({
+  recipient,
   values,
   onRecord,
   onEdit,
 }: {
+  recipient: string;
   values: Values;
   onRecord: (next: Values, description: string, outcome?: QuickOutcome) => void;
   onEdit: () => void;
@@ -555,6 +557,7 @@ function QuickShootingPad({
                 type="button"
                 className={made ? "primary" : undefined}
                 aria-label={`Record ${description}`}
+                aria-description={recipient}
                 disabled={!next}
                 onClick={() =>
                   next &&
@@ -653,7 +656,7 @@ function QuickLastEntry({
         )}
       </div>
       <div className="quick-receipt-actions">
-        <span className="muted">{saveStatus}</span>
+        <span className="muted" aria-live="polite" data-draft={saveStatus === "Unsaved changes" || undefined}>{saveStatus}</span>
         <button
           type="button"
           disabled={!target}
@@ -1214,10 +1217,12 @@ function BoxEntryEditor({
               role="group"
               aria-label={`Record for ${player.name}`}
             >
+              {matchup && <strong className="entry-recipient">Recording for #{player.number} {player.name}</strong>}
               {!matchup && <PlayerLine player={player} values={values} shooting={scoringRows[player.id] ?? {}} />}
               {!courtShooting && (
                 <QuickShootingPad
                   key={player.id}
+                  recipient={`For #${player.number} ${player.name}`}
                   values={values}
                   onEdit={() => setMode("Single player")}
                   onRecord={(next, description, outcome) =>
@@ -1237,6 +1242,7 @@ function BoxEntryEditor({
                       key={field}
                       type="button"
                       aria-label={`Record ${label}: ${shown(values[field])}`}
+                      aria-description={`For #${player.number} ${player.name}`}
                       disabled={!next}
                       onClick={() =>
                         next &&
@@ -1273,6 +1279,7 @@ function BoxEntryEditor({
                     }}>
                       <strong>{shooter ? `#${shooter.number} ${shooter.name}` : "Opponent"}</strong>
                       <span>{play.description}</span>
+                      <span className="entry-edit">Correct</span>
                     </button>
                   </li>;
                 })}

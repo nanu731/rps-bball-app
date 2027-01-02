@@ -68,6 +68,12 @@ for (const [role, width] of [["player", 375], ["manager", 820], ["coach", 1440]]
     await expect(table.locator("tfoot td").first()).toHaveText("1");
     await expect(table.getByRole("row", { name: /Test linked/ }).locator('[data-metric="PTS"]')).toHaveText("0.0");
     await expect(table.getByRole("row", { name: /Test bench/ }).locator('[data-metric="PTS"]')).toHaveText("–");
+    const groups = stats.getByRole("combobox", { name: "Columns", exact: true });
+    await expect(groups).toHaveValue(width < 960 ? "Core stats" : "All columns");
+    await groups.selectOption("Defense");
+    await expect(table.locator("tfoot td[data-metric=STL]")).toBeVisible();
+    await expect(table.locator("tfoot td[data-metric=PTS]")).toBeHidden();
+    await groups.selectOption("All columns");
     await expect(stats.getByText(/percentages use combined attempts/i)).toBeVisible();
     const ranking = stats.getByRole("status").filter({ hasText: "Sorted by" });
     const initialOrder = "PRA (points + rebounds + assists) unavailable. Sorted by name, A to Z. Players with no games appear last.";
@@ -109,6 +115,10 @@ for (const [role, width] of [["player", 375], ["manager", 820], ["coach", 1440]]
       await page.evaluate(() => document.documentElement.style.fontSize = "");
     }
     await stats.getByRole("button", { name: "Shooting", exact: true }).click();
+    await expect(groups).toHaveValue(width < 960 ? "Field goals" : "All columns");
+    await groups.selectOption("3-pointers");
+    await expect(table.getByRole("button", { name: "Sort 3PT attempts" })).toBeVisible();
+    await groups.selectOption("All columns");
     const attempts = table.getByRole("button", { name: "Sort FG attempts" });
     const makes = table.getByRole("button", { name: "Sort FG makes" });
     const widths = () => table.locator(".courtside-pair-sorts button").evaluateAll(
@@ -123,6 +133,10 @@ for (const [role, width] of [["player", 375], ["manager", 820], ["coach", 1440]]
     await attempts.click();
     expect(await widths()).toEqual(sortedWidths);
     expect((await attempts.boundingBox())!.x).toBeCloseTo(left, 0);
+    await groups.selectOption("Free throws");
+    await stats.getByRole("button", { name: /Show sort column · FGA/ }).click();
+    await expect(attempts).toBeFocused();
+    await expect(groups).toHaveValue("All columns");
     if (width === 820) {
       await page.evaluate(() => document.documentElement.style.fontSize = "200%");
       await page.setViewportSize({ width: 1024, height: 768 });
@@ -166,13 +180,19 @@ for (const [role, width] of [["player", 375], ["manager", 820], ["coach", 1440]]
     await expect(splits).toContainText("1/2");
     await expect(stats.getByText("Box scores · All shot types, before chart filters")).toBeVisible();
     await expect(stats.locator("figcaption")).toContainText("1 of 1 field goals made");
-    await stats.getByText("Chart filters", { exact: true }).click();
+    await stats.locator("summary").filter({ hasText: /^Chart filters/ }).click();
     await stats.getByLabel("Shot type").selectOption("3");
     await stats.getByRole("combobox", { name: "Show", exact: true }).selectOption("misses");
-    await stats.getByText("Chart filters", { exact: true }).click();
+    await stats.locator("summary").filter({ hasText: /^Chart filters/ }).click();
     await expect(stats.locator("figcaption")).toContainText("Charted 3-pointers");
     await expect(stats.locator("figcaption")).toContainText("Misses only");
     await expect(stats.locator("figcaption")).toContainText("No recorded shots");
+    const filters = stats.locator("summary").filter({ hasText: /^Chart filters/ });
+    await expect(filters).toContainText("3-pointers");
+    await filters.click();
+    await stats.getByRole("button", { name: "Reset shot type & outcome" }).click();
+    await expect(filters).toBeFocused();
+    await expect(stats.locator("figcaption")).toContainText("1 of 1 field goals made");
     await expect(splits).toContainText("1/2");
     await stats.getByRole("button", { name: /Back to Games/ }).click();
     await expect(choice).toHaveValue("teammate");

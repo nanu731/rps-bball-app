@@ -1124,6 +1124,7 @@ function Recorder({
           )}
           <div className="pm-tools pm-confirm">
             <div>
+              {!live && <span className="entry-five">{listing(players, five)}</span>}
               {out.length || incoming.length ? (
                 <b>
                   Out {listing(players, out) || "—"} / In{" "}
